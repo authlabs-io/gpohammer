@@ -10,9 +10,10 @@ $ErrorActionPreference = 'Stop'
 # The setup view - project decision 497 items 1 to 5, ADR-0002 rule 5c.
 #
 # setup.ps1's questions as a full-screen terminal UI, yellow on black, drawn from what setup.ps1 -Check prints.
-# Pages: Checks (the bare check's rows), Folder, Role, Working mode, Interval (only for a mirror), GitHub (not
-# for a mirror), ADMX files (only when SYSVOL has no central store), gMSA, KDS root key (only when the forest has
-# none), Plan (-Check again with every answer) and Run. A folder that already holds a settings file has answered
+# Pages: Checks (the bare check's rows), Domain (only when the forest has several), Folder, Role, Working mode,
+# Interval (only for a mirror), GitHub (not for a mirror), ADMX files (only when SYSVOL has no central store),
+# gMSA, KDS root key (only when the forest has none), Plan (-Check again with every answer) and Run. A folder
+# that already holds a settings file has answered
 # Role, Working mode and Interval: leaving Folder reads it, and those pages are passed over. The Plan page offers
 # to move a mirror task from another folder (-ReplaceMirrorTask). The view changes nothing itself: Run starts
 # setup.ps1
@@ -45,6 +46,9 @@ $script:SetupViewChoice = @{
     GmsaRights     = @('Delegated', 'DomainAdmins')
     KdsRootKey     = @('No', 'Backdate', 'Wait')
 }
+
+# The DNS names of the domains of this computer's forest. A spec replaces it.
+$script:SetupViewForest = $script:InstallerScriptForest
 
 # The working modes a mirror offers: it never applies, so no pull request.
 $script:SetupViewMirrorMode = @('folder', 'git-push')
@@ -117,6 +121,14 @@ $script:SetupViewAnswer = {
     if ($View.Server.Length -gt 0) {
         '-Server'
         $View.Server
+    }
+
+    # With no Domain page (a forest of one domain) a -Domain the view was given still goes on to setup.
+    $domainAsked = @($View.Pages | Where-Object -FilterScript { $_.Title -ceq 'Domain' })
+
+    if ($domainAsked.Count -eq 0 -and $View.Domain.Length -gt 0) {
+        '-Domain'
+        $View.Domain
     }
 
     for ($at = 0; $at -le $Through; $at++) {
@@ -525,6 +537,44 @@ $script:SetupViewFolderLeft = {
     }
 }
 
+# Leaving the Domain page: runs -Check for the chosen domain. A domain other than the one the view has been
+# showing takes the report, the banner and the Folder page's default (C:\GPOHammer\<domain>) with it.
+$script:SetupViewDomainLeft = {
+    param ([hashtable]$View)
+
+    $problem = ''
+    $mark = $View.Mark
+
+    if (-not $View.Headless) {
+        $View.Status.Text = "Checking $($mark.Dots)"
+        [Terminal.Gui.Application]::Refresh()
+    }
+
+    try {
+        $through = & $View.AnswerList -View $View -Through $View.Index
+        $report = (& $View.Check -Script $View.Script -Argument $through).Report
+
+        foreach ($one in @($report.Checks)) {
+            if ($one.Text -ceq 'The domain is in this computer''s forest' -and $one.Result -ceq 'Fail') {
+                $problem = [string]$one.Detail
+            }
+        }
+
+        if ($problem.Length -eq 0 -and [string]$report.Domain -cne [string]$View.Report.Domain) {
+            $View.Report = $report
+            $View.Answer.Path = [string]$report.Path
+            $View.Banner.Text = "$($report.Domain)  $($mark.Dot)  PDC $($report.PdcEmulator)  $($mark.Dot)  " +
+            $View.Account
+        }
+    } catch [GpoHammerException] {
+        $problem = $_.Exception.Message
+    } finally {
+        $View.Status.Text = ''
+    }
+
+    $problem
+}
+
 # The pages, in order. When decides whether the bare check's report needs the page; Answers names what it asks.
 $script:SetupViewPage = @(
     @{
@@ -536,6 +586,23 @@ $script:SetupViewPage = @(
             $Page.Add((& $View.NewText -View $View -Tone Strong -Y 0 -Value "Checks on $($View.Report.Domain)"))
             & $View.CheckList -View $View -Page $Page -Item $items -Top 2 -Rerun 'setup.ps1'
         }
+    }
+    @{
+        Title    = 'Domain'
+        Answers  = @('Domain')
+        OwnFocus = $true
+        Render   = {
+            param ([hashtable]$View, $Page)
+
+            $Page.Add((& $View.NewText -View $View -Tone Strong -Y 0 -Value 'Which domain is this setup for?'))
+            $null = & $View.Radio -View $View -Page $Page -Name 'Domain' -Label $View.Choices.Domain -Y 2
+            $lower = 3 + $View.Choices.Domain.Count
+            $Page.Add((& $View.NewText -View $View -Tone Dim -Y $lower -Value (@(
+                            'The domains of this computer''s forest. The folder, the'
+                            'gMSA and the rights are made for the one you choose.'
+                        ) -join "`n")))
+        }
+        Leave    = $script:SetupViewDomainLeft
     }
     @{
         Title    = 'Folder'
@@ -1106,6 +1173,10 @@ function Invoke-SetupView {
         .PARAMETER Server
             The domain controller setup talks to, passed on as -Server.
 
+        .PARAMETER Domain
+            The domain to preselect on the Domain page, passed on to setup as -Domain. This computer's own
+            when empty.
+
         .PARAMETER Headless
             For specs only: draws on Terminal.Gui's fake driver and reads no keys.
 
@@ -1129,6 +1200,10 @@ function Invoke-SetupView {
         [Parameter()]
         [string]$Server = '',
 
+        # The domain to preselect on the Domain page, passed on to setup as -Domain.
+        [Parameter()]
+        [string]$Domain = '',
+
         # A spec's way in.
         [Parameter(DontShow)]
         [switch]$Headless
@@ -1146,8 +1221,26 @@ function Invoke-SetupView {
             $bareWith = @('-Server', $Server)
         }
 
+        if ($Domain.Length -gt 0) {
+            $bareWith += @('-Domain', $Domain)
+        }
+
         $report = (& $script:InstallerScriptCheck -Script $Script -Argument $bareWith).Report
+        $forest = [string[]]@(& $script:SetupViewForest)
+        $chosenDomain = [string]$report.Domain
+        $forestKey = @($forest | Where-Object -FilterScript {
+                $_.TrimEnd('.').ToLowerInvariant() -ceq $chosenDomain.TrimEnd('.').ToLowerInvariant()
+            })
+
+        if ($forestKey.Count -gt 0) {
+            $chosenDomain = $forestKey[0]
+        }
+
         $pages = @(foreach ($candidate in $script:SetupViewPage) {
+                if ($candidate.Title -ceq 'Domain' -and $forest.Count -lt 2) {
+                    continue
+                }
+
                 if (-not $candidate.ContainsKey('When') -or (& $candidate.When -Report $report)) {
                     $candidate
                 }
@@ -1180,6 +1273,7 @@ function Invoke-SetupView {
                 Leaving      = $script:SetupViewLeaving
                 Script       = $Script
                 Server       = $Server
+                Domain       = $Domain
                 Report       = $report
                 Pages        = $pages
                 Theme        = $look.Theme
@@ -1197,6 +1291,7 @@ function Invoke-SetupView {
                     Role           = 'Manage'
                     MirrorInterval = 'Hourly'
                     WorkingMode    = [string]$report.WorkingMode
+                    Domain         = $chosenDomain
                     Path           = [string]$report.Path
                     CentralStore   = $storeFolder
                     GmsaName       = [string]$report.Gmsa.Name
@@ -1262,6 +1357,9 @@ function Invoke-SetupView {
                 Pump         = $script:TerminalUiPartPump
             }
 
+            $view.Choices.Domain = $forest
+            $view.Account = & $script:SetupViewAccount
+
             # Ticked on the Plan page, when a mirror task serves another folder.
             $view.Answer.ReplaceMirrorTask = $false
 
@@ -1280,7 +1378,7 @@ function Invoke-SetupView {
             $window.Height = [Terminal.Gui.Dim]::Fill(1)
             $window.ColorScheme = $view.Theme.Base
 
-            $account = & $script:SetupViewAccount
+            $account = $view.Account
             $dot = $mark.Dot
             $banner = & $view.NewText -View $view -X 5 -Y 0 -Tone Dim -Value (
                 "$($report.Domain)  $dot  PDC $($report.PdcEmulator)  $dot  $account")

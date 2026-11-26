@@ -4,7 +4,7 @@
   "title": "GPOHammer settings file",
   "description": "policy/gpohammer.yaml: how a policy folder is run, set once for every run on it. Required: plan, apply and validate refuse a policy folder without it. Written by Import-DeclarationSet (when policy/ has none) and Set-SettingsFile; read by Get-SettingsFile (PRD-0028, project decisions 372, 373 and 408). Later settings are added under this $id.",
   "type": "object",
-  "required": ["kind", "workingMode", "reapplyInterval"],
+  "required": ["kind", "workingMode", "reapplyInterval", "domain"],
   "additionalProperties": false,
   "if": { "required": ["role"], "properties": { "role": { "const": "mirror" } } },
   "then": { "properties": { "workingMode": { "enum": ["folder", "git-push"] } } },
@@ -12,6 +12,15 @@
     "kind": {
       "description": "always settings",
       "enum": ["settings"]
+    },
+    "domain": {
+      "$comment": "The domain this policy folder manages: a folder belongs to one domain, so a run whose -Domain differs from it is refused. Required, so a server managing several domains of its forest never takes a folder for the wrong one. Fix an old folder with Set-SettingsFile -Domain.",
+      "x-label": "domain",
+      "x-means": "The domain this policy folder manages, by DNS name. Every command on the folder reads and writes that domain, and refuses a -Domain that names another.",
+      "x-keywords": ["domain", "DNS name", "child domain", "forest", "several domains"],
+      "description": "the DNS name of the domain this folder manages, such as child.corp.example",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\\.[A-Za-z0-9-]{1,63})*$"
     },
     "workingMode": {
       "$comment": "folder lifts apply's clean-tree gate on a plain folder; in a git repo only gpohammer.yaml must be committed (decision 372 item 3). git-push and git-pr keep the gate (decision 408 item 8).",

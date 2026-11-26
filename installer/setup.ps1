@@ -6,7 +6,8 @@
 
 <#
 .SYNOPSIS
-    Sets GPOHammer up for this domain: checks, then fills a working folder with the domain's policy.
+    Sets GPOHammer up for this domain, or another of its forest: checks, then fills a working folder with
+    the domain's policy.
 
 .DESCRIPTION
     Run once after install.ps1, in PowerShell 7.4 or later, elevated if the working mode is folder or the
@@ -60,6 +61,14 @@
     The working folder; its policy subfolder is where the module writes. Asked for when left out,
     unless -NonInteractive.
 
+.PARAMETER Domain
+    The DNS name of the domain to set up, which must be a domain of this computer's forest. Left out, this
+    computer's domain. For another domain the folder default, the PDC emulator, the import, the gMSA, the
+    apply group and the rights are that domain's; the gMSA is made there with this computer (read from its
+    own domain) allowed to retrieve its password, and setup waits up to 5 minutes for its name to be known
+    on this computer. The account running setup must be in Domain Admins of that domain or in Enterprise
+    Admins. A folder belongs to one domain: one whose settings file names another domain is refused.
+
 .PARAMETER Server
     The domain controller to read. Left out, the PDC emulator found from the domain.
 
@@ -103,7 +112,7 @@
     folder or git-push mode (git-pr is refused), and writes role: mirror and the interval to the settings
     file. It needs an elevated session in both modes: it registers the scheduled task "GPOHammer mirror
     <domain>", run as SYSTEM at that interval, and starts it once (running setup again replaces it). In
-    git-push mode it also makes an ed25519 deploy key under %ProgramData%\GPOHammer\mirror-key, kept if
+    git-push mode it also makes an ed25519 deploy key under %ProgramData%\GPOHammer\mirror-key\<domain>, kept if
     one is there, and prints its public key to add to the GitHub repository with write access.
     Asked first when left out, unless -NonInteractive (then Manage) or a parameter only Manage uses
     is given (-GmsaName, -GmsaRights, -GmsaGroup, -KdsRootKey, -Repository, or -WorkingMode git-pr).
@@ -131,8 +140,9 @@
 
 .PARAMETER Seam
     For specs only, never for a setup. The OS, domain and module calls as scriptblocks keyed by name,
-    to replace: ImportModule, DomainName, PdcEmulator, TestPort, IsDomainAdmin, ProfilesRoot, IsElevated, Prompt,
-    ImportDomain, SysvolStore, SetSettings, ImportScopes, ExportCatalog, ExportReports, ComputerName,
+    to replace: ImportModule, DomainName, ForestDomains, PdcEmulator, TestPort, IsDomainAdmin, ProfilesRoot,
+    IsElevated, Prompt, ComputerSid, AccountSid, WaitSeconds,
+    ImportDomain, ImportGpo, SysvolStore, SetSettings, ImportScopes, ExportCatalog, ExportReports, ComputerName,
     DomainNetbios, KdsRootKey, AddKdsRootKey, GetGmsa, NewGmsa, AllowGmsa, InstallGmsa, TestGmsa, IsGroupMember,
     AddGroupMember, GetTask, RegisterTask, GitReady, GitInit, GitCommit, GhStatus, GhRepo, NewGhRepo, GitPush,
     RunRunner, RunPlan, ShowTable, UseColour,
@@ -172,6 +182,11 @@ param (
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string]$Path,
+
+    # The domain of this computer's forest to set up; left out, this computer's domain.
+    [Parameter()]
+    [ValidateNotNullOrEmpty()]
+    [string]$Domain,
 
     # The domain controller to read.
     [Parameter()]
@@ -310,18 +325,66 @@ begin {
                 $client.Dispose()
             }
         }
+        # With no -Domain, Domain Admins of the account's own domain. With a -Domain (another domain of the
+        # forest), Domain Admins of that domain or Enterprise Admins of the forest root, read on -Server.
         IsDomainAdmin  = {
-            $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-            $domainSid = $identity.User.AccountDomainSid
+            param ([string]$Domain, [string]$Server)
 
-            if ($null -eq $domainSid) {
-                $false
-            } else {
-                $adminsSid = [System.Security.Principal.SecurityIdentifier]::new(
-                    [System.Security.Principal.WellKnownSidType]::AccountDomainAdminsSid, $domainSid)
+            $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+            $holder = [System.Security.Principal.WindowsPrincipal]::new($identity)
+
+            if ($Domain) {
+                $targetSid = (Get-ADDomain -Identity $Domain -Server $Server).DomainSID
+                $rootName = (Get-ADForest -Identity $Domain -Server $Server).RootDomain
+                $rootSid = (Get-ADDomain -Identity $rootName -Server $rootName).DomainSID
+                $wanted = @(
+                    [System.Security.Principal.SecurityIdentifier]::new("$targetSid-512")
+                    [System.Security.Principal.SecurityIdentifier]::new("$rootSid-519")
+                )
                 # IsInRole is false for a deny-only membership, which is what an unelevated token holds.
-                ([System.Security.Principal.WindowsPrincipal]::new($identity)).IsInRole($adminsSid)
+                @($wanted | Where-Object -FilterScript { $holder.IsInRole($_) }).Count -gt 0
+            } else {
+                $domainSid = $identity.User.AccountDomainSid
+
+                if ($null -eq $domainSid) {
+                    $false
+                } else {
+                    $adminsSid = [System.Security.Principal.SecurityIdentifier]::new(
+                        [System.Security.Principal.WellKnownSidType]::AccountDomainAdminsSid, $domainSid)
+                    # IsInRole is false for a deny-only membership, which is what an unelevated token holds.
+                    $holder.IsInRole($adminsSid)
+                }
             }
+        }
+        # The DNS names of the domains of this computer's forest.
+        ForestDomains  = { @((Get-ADForest -Current LocalComputer).Domains) }
+        # This computer's SID, read from its own domain.
+        ComputerSid    = {
+            param ([string]$Computer, [string]$Domain)
+
+            [string](Get-ADComputer -Identity $Computer -Server $Domain).SID
+        }
+        # The SID a DOMAIN\name translates to on this computer, or nothing while the name is not known here (a
+        # gMSA of another domain is not, for about 90 seconds after it is made).
+        AccountSid     = {
+            param ([string]$Account)
+
+            try {
+                [string]([System.Security.Principal.NTAccount]::new($Account)).Translate(
+                    [System.Security.Principal.SecurityIdentifier])
+            } catch {
+                $notMapped = $_.Exception.GetBaseException() -is (
+                    [System.Security.Principal.IdentityNotMappedException])
+
+                if (-not $notMapped) {
+                    throw
+                }
+            }
+        }
+        WaitSeconds    = {
+            param ([int]$Seconds)
+
+            Start-Sleep -Seconds $Seconds
         }
         # The folder that holds every profile (C:\Users), whose AppData folders are refused.
         ProfilesRoot   = { Split-Path -Path ([System.Environment]::GetFolderPath('UserProfile')) -Parent }
@@ -352,6 +415,16 @@ begin {
             }
             Import-DeclarationSet @importArgs
         }
+        # Imports one GPO again into the existing policy folder, replacing its definition (decision 522).
+        ImportGpo      = {
+            param ([string]$Path, [string]$Server, [string]$Domain, [string]$Gpo)
+
+            $importArgs = @{
+                Path = $Path; Gpo = $Gpo; Domain = $Domain; OverridePdcEmulator = $Server
+                InformationAction = 'Ignore'
+            }
+            Import-DeclarationSet @importArgs
+        }
         # True when the domain's central store in SYSVOL holds an .admx file (decision 465).
         SysvolStore    = {
             param ([string]$Server, [string]$Domain)
@@ -362,10 +435,16 @@ begin {
         }
         SetSettings    = {
             param (
-                [string]$Path, [string]$WorkingMode, [string]$CentralStore, [string]$Role, [string]$MirrorInterval
+                [string]$Path, [string]$WorkingMode, [string]$CentralStore, [string]$Role, [string]$MirrorInterval,
+                [string]$Domain
             )
 
             $settingsArgs = @{ Path = $Path; WorkingMode = $WorkingMode; Confirm = $false }
+
+            # The domain the folder belongs to: required in the settings file, written by the first setup.
+            if ($Domain) {
+                $settingsArgs['Domain'] = $Domain
+            }
 
             if ($CentralStore) {
                 $settingsArgs['CentralStore'] = $CentralStore
@@ -421,28 +500,61 @@ begin {
                 $null = Add-KdsRootKey -EffectiveImmediately
             }
         }
-        # Emits Name and Allowed (the sAMAccountNames allowed to retrieve the password), or nothing.
+        # Emits Name, Sid, Allowed (the sAMAccountNames of its own domain allowed to retrieve the password) and
+        # AllowedSid (the SIDs allowed, of any domain, read from msDS-GroupMSAMembership), or nothing.
         GetGmsa        = {
             param ([string]$Name, [string]$Server)
 
             $getArgs = @{
                 Filter     = "Name -eq '$Name'"
                 Server     = $Server
-                Properties = 'PrincipalsAllowedToRetrieveManagedPassword'
+                Properties = 'PrincipalsAllowedToRetrieveManagedPassword', 'msDS-GroupMSAMembership'
             }
             $found = Get-ADServiceAccount @getArgs
 
             if ($null -ne $found) {
+                # A principal of another domain (this computer, for a gMSA of another domain) cannot be read on
+                # $Server: only names in the gMSA's own domain are looked up.
+                $ownDn = $found.DistinguishedName.Substring($found.DistinguishedName.IndexOf('DC=',
+                        [System.StringComparison]::OrdinalIgnoreCase))
                 $allowedName = foreach ($principal in @($found.PrincipalsAllowedToRetrieveManagedPassword)) {
-                    (Get-ADObject -Identity $principal -Server $Server -Properties sAMAccountName).sAMAccountName
+                    if ($principal.EndsWith(",$ownDn", [System.StringComparison]::OrdinalIgnoreCase)) {
+                        $principalObject = Get-ADObject -Identity $principal -Server $Server -Properties (
+                            'sAMAccountName')
+                        $principalObject.sAMAccountName
+                    }
                 }
-                [pscustomobject]@{ Name = $found.Name; Allowed = [string[]]@($allowedName) }
+                $membership = $found.'msDS-GroupMSAMembership'
+                $allowedSid = @(if ($null -ne $membership) {
+                        $descriptorBytes = if ($membership -is [byte[]]) {
+                            $membership
+                        } else {
+                            $membership.GetSecurityDescriptorBinaryForm()
+                        }
+                        $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new(
+                            $descriptorBytes, 0)
+                        $allowedKind = [System.Security.AccessControl.AceQualifier]::AccessAllowed
+
+                        foreach ($ace in @($descriptor.DiscretionaryAcl)) {
+                            if ($ace.AceQualifier -eq $allowedKind) {
+                                [string]$ace.SecurityIdentifier
+                            }
+                        }
+                    })
+                [pscustomobject]@{
+                    Name       = $found.Name
+                    Sid        = [string]$found.SID
+                    Allowed    = [string[]]@($allowedName)
+                    AllowedSid = [string[]]$allowedSid
+                }
             }
         }
+        # $ComputerDomain, when given, is the computer's own domain, where it is read; otherwise $Server's.
         NewGmsa        = {
-            param ([string]$Name, [string]$Computer, [string]$Domain, [string]$Server)
+            param ([string]$Name, [string]$Computer, [string]$Domain, [string]$Server, [string]$ComputerDomain)
 
-            $computerObject = Get-ADComputer -Identity $Computer -Server $Server
+            $computerServer = if ($ComputerDomain) { $ComputerDomain } else { $Server }
+            $computerObject = Get-ADComputer -Identity $Computer -Server $computerServer
             $newArgs = @{
                 Name                                       = $Name
                 DNSHostName                                = "$Name.$Domain"
@@ -451,8 +563,10 @@ begin {
             }
             New-ADServiceAccount @newArgs
         }
+        # $ComputerDomain, when given, is the computer's own domain: the computer is read there and passed as
+        # its object, which the target's domain controller cannot look up by name.
         AllowGmsa      = {
-            param ([string]$Name, [string]$Computer, [string]$Server)
+            param ([string]$Name, [string]$Computer, [string]$Server, [string]$ComputerDomain)
 
             $getArgs = @{
                 Identity   = $Name
@@ -460,9 +574,15 @@ begin {
                 Properties = 'PrincipalsAllowedToRetrieveManagedPassword'
             }
             $found = Get-ADServiceAccount @getArgs
-            $computerObject = Get-ADComputer -Identity $Computer -Server $Server
-            $principalList = @($found.PrincipalsAllowedToRetrieveManagedPassword) +
-            @($computerObject.DistinguishedName)
+
+            if ($ComputerDomain) {
+                $computerObject = Get-ADComputer -Identity $Computer -Server $ComputerDomain
+                $principalList = @($found.PrincipalsAllowedToRetrieveManagedPassword) + @($computerObject)
+            } else {
+                $computerObject = Get-ADComputer -Identity $Computer -Server $Server
+                $principalList = @($found.PrincipalsAllowedToRetrieveManagedPassword) +
+                @($computerObject.DistinguishedName)
+            }
             $setArgs = @{
                 Identity                                   = $Name
                 Server                                     = $Server
@@ -1214,7 +1334,8 @@ begin {
 
             (& $ops['GpoEditLacking'] -Group $Group -Server $Server) -eq 0
         }
-        # Adds the entry where a side lacks it, and changes no other entry.
+        # Adds the entry where a side lacks it, and changes no other entry. Emits the GUID of each GPO whose
+        # directory list it wrote: AD may store that list in another form than the import read (decision 522).
         GrantGpoEdit   = {
             param ([string]$Group, [string]$Server)
 
@@ -1224,6 +1345,7 @@ begin {
                         DistinguishedName = $target.Dn; Server = $Server; Rule = @($target.DirectoryRule)
                     }
                     $null = & $ops['ObjectAccess'] @directoryArgs
+                    ($target.Dn -split ',', 2)[0] -replace '^CN=', ''
                 }
 
                 if (-not $target.FolderHeld) {
@@ -1307,11 +1429,17 @@ begin {
         }
         # Writes applyGroup (a SID and its name) to the settings file.
         SetApplyGroup  = {
-            param ([string]$Path, [string]$Sid, [string]$Name)
+            param ([string]$Path, [string]$Sid, [string]$Name, [string]$Domain)
 
             # Set-SettingsFile reads a principal's Sid and Name; New-Principal is the module's own, not exported.
             $principal = [pscustomobject]@{ PSTypeName = 'GpoHammer.Principal'; Sid = $Sid; Name = $Name }
-            $null = Set-SettingsFile -Path $Path -ApplyGroup $principal -Confirm:$false
+            $applyArgs = @{ Path = $Path; ApplyGroup = $principal; Confirm = $false }
+
+            if ($Domain) {
+                $applyArgs['Domain'] = $Domain
+            }
+
+            $null = Set-SettingsFile @applyArgs
         }
         # True when this console can draw the terminal UI and the GPOHammer module is loaded to draw it.
         TerminalUi     = {
@@ -1519,13 +1647,36 @@ begin {
                 "The module $($moduleLoad[0]) did not load: $loadFailure")
         }
 
-        $domainFound = & $ops['DomainName']
+        $ownFound = & $ops['DomainName']
+        $domainFound = $ownFound
+        $otherFound = $false
+        $outsideFound = $false
         $pdcFound = $null
-        & $addRow -AddText 'This computer is joined to a domain' -AddFact $domainFound -AddPassed (
-            -not [string]::IsNullOrEmpty($domainFound)) -AddFailure (
+        & $addRow -AddText 'This computer is joined to a domain' -AddFact $ownFound -AddPassed (
+            -not [string]::IsNullOrEmpty($ownFound)) -AddFailure (
             'This computer is not joined to a domain; GPOHammer manages a domain''s policy.')
 
-        if (-not [string]::IsNullOrEmpty($domainFound)) {
+        # -Domain: a domain of this computer's forest, in the forest's spelling. This computer's own domain, in
+        # any case or with a trailing dot, is no other domain and needs no forest read.
+        if (-not [string]::IsNullOrEmpty($ownFound) -and -not [string]::IsNullOrEmpty($Domain)) {
+            $givenKey = $Domain.TrimEnd('.').ToLowerInvariant()
+
+            if ($givenKey -cne $ownFound.TrimEnd('.').ToLowerInvariant()) {
+                $forestDomain = @(& $ops['ForestDomains'])
+                $forestMatch = @($forestDomain | Where-Object -FilterScript {
+                        ([string]$_).TrimEnd('.').ToLowerInvariant() -ceq $givenKey
+                    })
+                $otherFound = $forestMatch.Count -gt 0
+                $outsideFound = -not $otherFound
+                $domainFound = if ($otherFound) { [string]$forestMatch[0] } else { $Domain }
+                & $addRow -AddText 'The domain is in this computer''s forest' -AddFact $domainFound -AddPassed (
+                    $otherFound) -AddFailure (
+                    "The domain $Domain is not in this computer's forest ($($forestDomain -join ', ')); " +
+                    'setup.ps1 -Domain sets up a domain of the forest this computer is joined to.')
+            }
+        }
+
+        if (-not [string]::IsNullOrEmpty($domainFound) -and -not $outsideFound) {
             $pdcFound = & $ops['PdcEmulator'] -Domain $domainFound
             & $addRow -AddText 'The PDC emulator is found' -AddFact $pdcFound -AddPassed (
                 -not [string]::IsNullOrEmpty($pdcFound)) -AddFailure (
@@ -1545,10 +1696,19 @@ begin {
                 "Active Directory Web Services does not answer on $readFrom (TCP 9389); the AD cmdlets need it.")
         }
 
-        # Domain Admins is read here but judged by $adminRow once the role is known (decision 517).
+        # Domain Admins is read here but judged by $adminRow once the role is known (decision 517). For another
+        # domain, Domain Admins of that domain or Enterprise Admins, read on its domain controller once it answers.
+        $adminFound = if (-not $otherFound) {
+            [bool](& $ops['IsDomainAdmin'])
+        } elseif ($failureLine.Count -eq 0) {
+            [bool](& $ops['IsDomainAdmin'] -Domain $domainFound -Server $readFrom)
+        } else {
+            $false
+        }
+
         [pscustomobject]@{
             Failure = $failureLine.ToArray(); Row = $rowLine.ToArray(); Domain = $domainFound; Pdc = $pdcFound
-            DomainAdmin = [bool](& $ops['IsDomainAdmin'])
+            DomainAdmin = $adminFound; OwnDomain = $ownFound; OtherDomain = $otherFound
         }
     }
 
@@ -1556,10 +1716,11 @@ begin {
     # needs the membership; a mirror only reads the domain. Emits Row, and Failure (or $null).
     $adminRefusal = 'The running account is not an enabled member of Domain Admins, which a manage needs. Run ' +
     'in a PowerShell started as a Domain Admin (elevated, if the token holds the group deny-only).'
+    $adminRowText = 'The running account is an enabled member of Domain Admins'
     $adminRow = {
         param ([string]$AdminRole, [bool]$AdminFound)
 
-        $adminText = 'The running account is an enabled member of Domain Admins'
+        $adminText = $adminRowText
 
         if ($AdminFound) {
             [pscustomobject]@{ Row = (& $checkRowOf -RowText $adminText -RowResult 'Pass'); Failure = $null }
@@ -1833,6 +1994,7 @@ begin {
         $heldSettings = [System.IO.Path]::Combine($HeldFolder, 'policy', 'gpohammer.yaml')
         $heldRole = ''
         $heldInterval = 'PT1H'
+        $heldDomain = ''
 
         if (Test-Path -LiteralPath $heldSettings -PathType Leaf) {
             $heldRole = 'manage'
@@ -1842,11 +2004,26 @@ begin {
                     $heldRole = $Matches[1].Trim('"''')
                 } elseif ($heldLine -match '^mirrorInterval:\s*(\S+)') {
                     $heldInterval = $Matches[1].Trim('"''')
+                } elseif ($heldLine -match '^domain:\s*(\S+)') {
+                    $heldDomain = $Matches[1].Trim('"''')
                 }
             }
         }
 
-        [pscustomobject]@{ Role = $heldRole; Interval = $heldInterval }
+        [pscustomobject]@{ Role = $heldRole; Interval = $heldInterval; Domain = $heldDomain }
+    }
+
+    # Why the folder cannot serve the domain wanted: nothing, or one line. A folder belongs to one domain, the
+    # one its settings file names (compared without case or a trailing dot).
+    $heldDomainRefusal = {
+        param ([string]$FolderHeld, [string]$DomainHeld, [string]$DomainWanted)
+
+        if ($DomainHeld -ne '' -and $DomainWanted -ne '' -and
+            $DomainHeld.TrimEnd('.').ToLowerInvariant() -cne $DomainWanted.TrimEnd('.').ToLowerInvariant()) {
+            "The folder $FolderHeld keeps the policy of the domain $DomainHeld, and a folder belongs to one " +
+            "domain. Run setup.ps1 with -Domain $DomainHeld for this folder, or with a new -Path for " +
+            "$DomainWanted."
+        }
     }
 
     # The workingMode the folder declares when the role wanted may use it (manage: any; mirror: folder or
@@ -1983,16 +2160,17 @@ begin {
 
     # The watcher's scheduled task for a policy folder: Name, Execute, Argument and Account.
     $watcherTask = {
-        param ([string]$TaskPolicy, [string]$TaskNetbios)
+        param ([string]$TaskPolicy, [string]$TaskNetbios, [string]$TaskDomain)
 
         # Decisions 491, 494: a definition deleted in the Studio deletes its GPO at the next tick. No GPMC
         # backup is taken (an unattended run has no one to restore it); folder mode keeps a retired copy.
+        # Decision 521: the argument names the domain, and so does the task.
         $taskArgument = "-NoProfile -NonInteractive -File `"$stableScript`" -Mode Watch -Path `"$TaskPolicy`"" +
-        ' -AllowUnboundGpo -AllowDelete -InformationAction Continue'
+        " -Domain $TaskDomain -AllowUnboundGpo -AllowDelete -InformationAction Continue"
         # pwsh by its full path: as the gMSA, Task Scheduler did not find a bare pwsh.exe on the PATH
         # (0x80070002, lab 2026-11-13).
         [pscustomobject]@{
-            Name     = 'GPOHammer watcher'
+            Name     = "GPOHammer watcher $TaskDomain"
             Execute  = Join-Path -Path $PSHOME -ChildPath 'pwsh.exe'
             Argument = $taskArgument
             Account  = "$TaskNetbios\$GmsaName$"
@@ -2015,9 +2193,12 @@ begin {
         }
     }
 
-    # Where a git-push mirror's deploy key lives: the file src\cli\Mirror.ps1 reads.
-    $deployKeyFolder = Join-Path -Path $env:ProgramData -ChildPath 'GPOHammer\mirror-key'
-    $deployKeyFile = Join-Path -Path $deployKeyFolder -ChildPath 'id_ed25519'
+    # Where a git-push mirror's deploy key lives: the file src\cli\Mirror.ps1 reads, one folder per domain.
+    $deployKeyOf = {
+        param ([string]$KeyDomain)
+
+        [System.IO.Path]::Combine($env:ProgramData, 'GPOHammer', 'mirror-key', $KeyDomain, 'id_ed25519')
+    }
 
     # A mirror's interval in words: PT24H is daily, anything else hourly.
     $mirrorWordOf = {
@@ -2107,6 +2288,20 @@ process {
     $failures.AddRange([string[]]@($checked.Failure))
     $domainName = $checked.Domain
     $readServer = if ([string]::IsNullOrEmpty($Server)) { $checked.Pdc } else { $Server }
+    # Another domain of this computer's forest (-Domain): its gMSA allows this computer of its own domain.
+    $otherDomain = [bool]$checked.OtherDomain
+    $ownDomain = $checked.OwnDomain
+    # The domain the settings file names: the import writes it lower-cased, and so does setup.
+    $settingsDomain = if ([string]::IsNullOrEmpty($domainName)) { '' } else { $domainName.ToLowerInvariant() }
+    $deployKeyFile = & $deployKeyOf -KeyDomain $domainName
+
+    if ($otherDomain) {
+        $adminRowText = "The running account is an enabled member of Domain Admins of $domainName or of " +
+        'Enterprise Admins'
+        $adminRefusal = "The running account is not an enabled member of Domain Admins of $domainName or of " +
+        'Enterprise Admins, which a manage of another domain needs. Run in a PowerShell started as such an ' +
+        'account (elevated, if the token holds the group deny-only).'
+    }
 
     # The terminal UI (decision 497 items 4-6): a run that would ask questions, at a console that can draw it,
     # with the module loaded by the checks above, goes to the wizard, which runs this script again as a child
@@ -2116,6 +2311,10 @@ process {
 
         if ($PSBoundParameters.ContainsKey('Server')) {
             $viewArgument['Server'] = $Server
+        }
+
+        if ($PSBoundParameters.ContainsKey('Domain')) {
+            $viewArgument['Domain'] = $domainName
         }
 
         $viewResult = & $ops['View'] -Name 'Setup' -ViewArgument $viewArgument
@@ -2240,6 +2439,17 @@ process {
             $domainName)
         if ($checkHeld.Role -ne '') {
             & $addCheckRow -CheckText 'The folder keeps its role' -CheckProblem $checkHeldProblem
+        }
+
+        if ($checkHeld.Domain -ne '') {
+            $checkDomainArgs = @{
+                FolderHeld = $checkFolder; DomainHeld = $checkHeld.Domain; DomainWanted = $domainName
+            }
+            $folderDomainRow = @{
+                CheckText = 'The folder belongs to the domain'; CheckFact = $checkHeld.Domain
+                CheckProblem = & $heldDomainRefusal @checkDomainArgs
+            }
+            & $addCheckRow @folderDomainRow
         }
 
         $elevated = [bool](& $ops['IsElevated'])
@@ -2382,7 +2592,8 @@ process {
                     'filter, link order and the scopes file. This can take several minutes.')
             }
 
-            $settingsStale = -not ((& $declaredModeIn -SettingsPath $settingsPath) -ceq $checkMode)
+            $settingsStale = -not ((& $declaredModeIn -SettingsPath $settingsPath) -ceq $checkMode) -or
+            $checkHeld.Domain.TrimEnd('.').ToLowerInvariant() -cne $settingsDomain
 
             if ($checkMirror) {
                 $settingsStale = $settingsStale -or -not (
@@ -2390,10 +2601,10 @@ process {
             }
 
             if ($settingsStale -and $checkMirror) {
-                $stepLine.Add("Write workingMode: $checkMode, role: mirror and mirrorInterval: $checkInterval " +
-                    'to the settings file.')
+                $stepLine.Add("Write workingMode: $checkMode, role: mirror, mirrorInterval: $checkInterval and " +
+                    "domain: $settingsDomain to the settings file.")
             } elseif ($settingsStale) {
-                $stepLine.Add("Write workingMode: $checkMode to the settings file.")
+                $stepLine.Add("Write workingMode: $checkMode and domain: $settingsDomain to the settings file.")
             }
 
             $scopesPath = Join-Path -Path $checkPolicy -ChildPath 'scopes.yaml'
@@ -2427,17 +2638,41 @@ process {
                     }
                 }
 
-                if (-not $gmsaExists) {
-                    $stepLine.Add("Make the gMSA $GmsaName; $computerName may retrieve its password.")
-                } elseif (@($gmsaFound.Allowed) -notcontains ($computerName + '$')) {
-                    $stepLine.Add("Allow $computerName to retrieve the password of the gMSA $GmsaName.")
-                }
+                if ($otherDomain) {
+                    # Another domain's gMSA: this computer allowed by its SID, and the gMSA's name known here.
+                    $checkComputerSid = & $ops['ComputerSid'] -Computer $computerName -Domain $ownDomain
+                    $checkGmsaNetbios = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
+                    $checkGmsaAccount = "$checkGmsaNetbios\$GmsaName$"
+                    $checkAllowed = $gmsaExists -and @($gmsaFound.AllowedSid) -contains $checkComputerSid
 
-                # A failed test warns; the step below says it, and a warning would break the JSON.
-                $gmsaTested = $gmsaExists -and [bool](& $ops['TestGmsa'] -Name $GmsaName 3> $null)
+                    if (-not $gmsaExists) {
+                        $stepLine.Add("Make the gMSA $GmsaName in $domainName; $computerName of $ownDomain may " +
+                            'retrieve its password.')
+                    } elseif (-not $checkAllowed) {
+                        $stepLine.Add("Allow $computerName of $ownDomain to retrieve the password of the gMSA " +
+                            "$GmsaName in $domainName.")
+                    }
 
-                if (-not $gmsaTested) {
-                    $stepLine.Add("Install the gMSA $GmsaName on $computerName and test it.")
+                    $gmsaTested = $checkAllowed -and
+                    [string](& $ops['AccountSid'] -Account $checkGmsaAccount) -ceq [string]$gmsaFound.Sid
+
+                    if (-not $gmsaTested) {
+                        $stepLine.Add("Check that $checkGmsaAccount is known on ${computerName}: a gMSA of " +
+                            'another domain takes about 90 seconds after it is made, up to 5 minutes.')
+                    }
+                } else {
+                    if (-not $gmsaExists) {
+                        $stepLine.Add("Make the gMSA $GmsaName; $computerName may retrieve its password.")
+                    } elseif (@($gmsaFound.Allowed) -notcontains ($computerName + '$')) {
+                        $stepLine.Add("Allow $computerName to retrieve the password of the gMSA $GmsaName.")
+                    }
+
+                    # A failed test warns; the step below says it, and a warning would break the JSON.
+                    $gmsaTested = $gmsaExists -and [bool](& $ops['TestGmsa'] -Name $GmsaName 3> $null)
+
+                    if (-not $gmsaTested) {
+                        $stepLine.Add("Install the gMSA $GmsaName on $computerName and test it.")
+                    }
                 }
 
                 if ($checkRights -eq 'DomainAdmins') {
@@ -2482,12 +2717,23 @@ process {
                     }
 
                     $stepLine.Add('Write applyGroup to the settings file.')
+
+                    $editMissing = @($checkItem | Where-Object -FilterScript {
+                            $_.Id -eq 'gpo-edit' -and -not $_.Held
+                        })
+                    if ($editMissing.Count -gt 0) {
+                        $stepLine.Add(('Import again each GPO whose permissions setup changes, so the policy ' +
+                                'folder holds what AD stores.'))
+                    }
                 }
             }
 
             if ($checkMode -eq 'folder' -and -not $checkMirror) {
                 $checkNetbios = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
-                $checkWatcher = & $watcherTask -TaskPolicy $checkPolicy -TaskNetbios $checkNetbios
+                $watcherArgs = @{
+                    TaskPolicy = $checkPolicy; TaskNetbios = $checkNetbios; TaskDomain = $domainName
+                }
+                $checkWatcher = & $watcherTask @watcherArgs
                 $checkTaskState = & $taskStateOf -WantedTask $checkWatcher -ExistingTask (
                     & $ops['GetTask'] -Name $checkWatcher.Name)
                 $taskProblem = $null
@@ -2619,7 +2865,7 @@ process {
     # asked. Without -Path the folder is only asked for later, so the role is not known yet: the question is
     # asked, and the refusal below still stops a different role. Read before the -WorkingMode check, which
     # needs the role to know which modes the folder's declared mode may be.
-    $held = [pscustomobject]@{ Role = ''; Interval = 'PT1H' }
+    $held = [pscustomobject]@{ Role = ''; Interval = 'PT1H'; Domain = '' }
 
     if ($PSBoundParameters.ContainsKey('Path')) {
         $held = & $heldRoleIn -HeldFolder $Path
@@ -2783,6 +3029,16 @@ process {
         & $refuse -RefusalLine $heldProblem
     }
 
+    $domainHeldArgs = @{
+        FolderHeld = [System.IO.Path]::GetFullPath($folder); DomainHeld = $heldAtFolder.Domain
+        DomainWanted = $domainName
+    }
+    $domainHeldProblem = @(& $heldDomainRefusal @domainHeldArgs)
+
+    if ($domainHeldProblem.Count -gt 0) {
+        & $refuse -RefusalLine $domainHeldProblem
+    }
+
     $elevationProblem = & $elevationRefusal -ElevationMode $mode -ElevationMirror $isMirror
 
     if ($null -ne $elevationProblem) {
@@ -2884,7 +3140,10 @@ process {
             if ($null -ne $earlyGroup) {
                 $earlyNetbios = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
                 $earlyName = "$earlyNetbios\$($earlyGroup.Name)"
-                & $ops['SetApplyGroup'] -Path $policy -Sid $earlyGroup.Sid -Name $earlyName
+                $earlyArgs = @{
+                    Path = $policy; Sid = $earlyGroup.Sid; Name = $earlyName; Domain = $settingsDomain
+                }
+                & $ops['SetApplyGroup'] @earlyArgs
                 $applyWritten = [string]$earlyGroup.Sid
                 & $say ("The group $groupName exists: wrote applyGroup to the settings file first, so the " +
                     'import leaves it out of the definitions.')
@@ -2913,7 +3172,9 @@ process {
     $settingsFile = Join-Path -Path $policy -ChildPath 'gpohammer.yaml'
     $declared = & $declaredModeIn -SettingsPath $settingsFile
 
-    $settingsDone = $declared -ceq $mode
+    # The domain too: a folder whose file names no domain yet (one set up before the setting) gets it written.
+    $domainDeclared = (& $heldRoleIn -HeldFolder $folder).Domain.TrimEnd('.').ToLowerInvariant()
+    $settingsDone = $declared -ceq $mode -and $domainDeclared -ceq $settingsDomain
 
     if ($isMirror) {
         $settingsDone = $settingsDone -and (
@@ -2922,18 +3183,22 @@ process {
 
     if ($settingsDone -and $isMirror) {
         & $say -Tone 'Skip' -SayText (
-            "The settings file already declares workingMode: $mode, role: mirror and mirrorInterval: " +
-            "$mirrorDuration; skipped.")
+            "The settings file already declares workingMode: $mode, role: mirror, mirrorInterval: " +
+            "$mirrorDuration and domain: $settingsDomain; skipped.")
     } elseif ($settingsDone) {
-        & $say -Tone 'Skip' -SayText "The settings file already declares workingMode: $mode; skipped."
+        & $say -Tone 'Skip' -SayText (
+            "The settings file already declares workingMode: $mode and domain: $settingsDomain; skipped.")
     } elseif ($isMirror) {
-        $mirrorArgs = @{ Path = $policy; WorkingMode = $mode; Role = 'mirror'; MirrorInterval = $mirrorDuration }
+        $mirrorArgs = @{
+            Path = $policy; WorkingMode = $mode; Role = 'mirror'; MirrorInterval = $mirrorDuration
+            Domain = $settingsDomain
+        }
         $setting = & $ops['SetSettings'] @mirrorArgs
         & $say ("Wrote the settings file: workingMode: $($setting.WorkingMode), role: mirror, " +
-            "mirrorInterval: $mirrorDuration.")
+            "mirrorInterval: $mirrorDuration, domain: $settingsDomain.")
     } else {
-        $setting = & $ops['SetSettings'] -Path $policy -WorkingMode $mode
-        & $say "Wrote the settings file: workingMode: $($setting.WorkingMode)."
+        $setting = & $ops['SetSettings'] -Path $policy -WorkingMode $mode -Domain $settingsDomain
+        & $say "Wrote the settings file: workingMode: $($setting.WorkingMode), domain: $settingsDomain."
     }
 
     # Step 5.3: the scopes file.
@@ -2997,7 +3262,10 @@ process {
 
         if ($storeFolder) {
             $storeFolder = [System.IO.Path]::GetFullPath($storeFolder)
-            $null = & $ops['SetSettings'] -Path $policy -WorkingMode $mode -CentralStore $storeFolder
+            $storeArgs = @{
+                Path = $policy; WorkingMode = $mode; CentralStore = $storeFolder; Domain = $settingsDomain
+            }
+            $null = & $ops['SetSettings'] @storeArgs
             & $say "Wrote centralStore: $storeFolder in the settings file."
         }
 
@@ -3063,7 +3331,63 @@ process {
         $computerName = & $ops['ComputerName']
         $gmsa = & $ops['GetGmsa'] -Name $GmsaName -Server $readServer
 
-        if ($null -eq $gmsa) {
+        if ($otherDomain) {
+            # A gMSA of another domain of the forest (live, 2026-11-26): made with -Server on that domain's DC,
+            # this computer read from its own domain and allowed by its SID. Test-ADServiceAccount cannot see
+            # it, so the check is the SID in msDS-GroupMSAMembership, then the name translating to the gMSA's
+            # SID here, which took about 90 seconds after the create ("No mapping" before).
+            $computerText = "$computerName of $ownDomain"
+            $gmsaText = "$GmsaName in $domainName"
+            $computerSid = & $ops['ComputerSid'] -Computer $computerName -Domain $ownDomain
+            $foreignArgs = @{
+                Name = $GmsaName; Computer = $computerName; Server = $readServer; ComputerDomain = $ownDomain
+            }
+
+            if ($null -eq $gmsa) {
+                $null = & $ops['NewGmsa'] @foreignArgs -Domain $domainName
+                & $say "Made the gMSA $gmsaText; $computerText may retrieve its password."
+                $gmsa = & $ops['GetGmsa'] -Name $GmsaName -Server $readServer
+            } elseif (@($gmsa.AllowedSid) -contains $computerSid) {
+                & $say -Tone 'Skip' -SayText (
+                    "The gMSA $gmsaText exists and $computerText may retrieve its password; skipped.")
+            } else {
+                & $ops['AllowGmsa'] @foreignArgs
+                & $say "The gMSA $gmsaText exists; allowed $computerText to retrieve its password."
+                $gmsa = & $ops['GetGmsa'] -Name $GmsaName -Server $readServer
+            }
+
+            if ($null -eq $gmsa -or @($gmsa.AllowedSid) -notcontains $computerSid) {
+                & $refuse -RefusalLine ("The gMSA $gmsaText does not allow $computerText to retrieve its " +
+                    'password, though setup set it. Check its PrincipalsAllowedToRetrieveManagedPassword on ' +
+                    "$readServer, and run setup.ps1 again.")
+            }
+
+            $gmsaNetbios = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
+            $gmsaAccount = "$gmsaNetbios\$GmsaName$"
+            $gmsaSid = [string]$gmsa.Sid
+            $waitCount = 0
+            $gmsaKnown = [string](& $ops['AccountSid'] -Account $gmsaAccount) -ceq $gmsaSid
+
+            if (-not $gmsaKnown) {
+                & $say ("Waiting for $gmsaAccount to be known on ${computerName}: a gMSA of another domain " +
+                    'takes about 90 seconds after it is made, up to 5 minutes.')
+            }
+
+            # Every 15 seconds, for up to 5 minutes.
+            while (-not $gmsaKnown -and $waitCount -lt 20) {
+                & $ops['WaitSeconds'] -Seconds 15
+                $waitCount++
+                $gmsaKnown = [string](& $ops['AccountSid'] -Account $gmsaAccount) -ceq $gmsaSid
+            }
+
+            if (-not $gmsaKnown) {
+                & $refuse -RefusalLine ("The name $gmsaAccount does not translate to the gMSA's SID on " +
+                    "$computerName after 5 minutes, so a scheduled task cannot run as it. Check that " +
+                    "$domainName has replicated the gMSA, and run setup.ps1 again.")
+            }
+
+            & $say "The gMSA $gmsaAccount is known on $computerName, which may retrieve its password."
+        } elseif ($null -eq $gmsa) {
             $newGmsaArgs = @{
                 Name = $GmsaName; Computer = $computerName; Domain = $domainName; Server = $readServer
             }
@@ -3077,12 +3401,12 @@ process {
             & $say "The gMSA $GmsaName exists; allowed $computerName to retrieve its password."
         }
 
-        if (-not (& $ops['TestGmsa'] -Name $GmsaName)) {
+        if (-not $otherDomain -and -not (& $ops['TestGmsa'] -Name $GmsaName)) {
             & $ops['InstallGmsa'] -Name $GmsaName
             & $say "Installed the gMSA $GmsaName on $computerName."
         }
 
-        if (-not (& $ops['TestGmsa'] -Name $GmsaName)) {
+        if (-not $otherDomain -and -not (& $ops['TestGmsa'] -Name $GmsaName)) {
             & $refuse -RefusalLine ("Test-ADServiceAccount is false for $GmsaName on ${computerName}: the " +
                 'account cannot retrieve its password here. Check the KDS root key has taken effect and ' +
                 'replicated, and ' +
@@ -3160,6 +3484,8 @@ process {
             }
 
             $netbiosName = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
+            # The GPOs whose directory list the grant wrote, by GUID: imported again below (decision 522).
+            $rewrittenGpo = [System.Collections.Generic.List[string]]::new()
 
             foreach ($listedItem in $rightItem) {
                 if ($listedItem.Held -or -not $rightGrantOp.ContainsKey($listedItem.Id)) {
@@ -3174,7 +3500,13 @@ process {
                 $rightArgs = & $rightArgsFor @forArgs
 
                 try {
-                    & $ops[$rightGrantOp[$listedItem.Id]] @rightArgs
+                    $grantOutput = @(& $ops[$rightGrantOp[$listedItem.Id]] @rightArgs)
+
+                    if ($listedItem.Id -eq 'gpo-edit') {
+                        foreach ($gpoGuid in $grantOutput) {
+                            $rewrittenGpo.Add([string]$gpoGuid)
+                        }
+                    }
                 } catch {
                     # Setup is an exit-code boundary (decision 489 item 3.5): an account that may not write
                     # CN=Sites is told what to run, and the other rights still go in. Any other error goes up.
@@ -3241,8 +3573,26 @@ process {
 
             if ($applyWritten -cne [string]$applyGroup.Sid) {
                 $applyName = "$netbiosName\$($applyGroup.Name)"
-                & $ops['SetApplyGroup'] -Path $policy -Sid $applyGroup.Sid -Name $applyName
+                $applyArgs = @{
+                    Path = $policy; Sid = $applyGroup.Sid; Name = $applyName; Domain = $settingsDomain
+                }
+                & $ops['SetApplyGroup'] @applyArgs
                 & $say 'Wrote applyGroup to the settings file.'
+            }
+
+            # Writing a GPO's directory list can make AD store it in another form than the import read: the
+            # Default GPOs' repeated Domain Admins entry is merged (live-probes). Import each such GPO again,
+            # now that applyGroup is written, so policy\ holds what AD stores (decision 522).
+            if ($rewrittenGpo.Count -gt 0) {
+                foreach ($gpoGuid in $rewrittenGpo) {
+                    $againArgs = @{ Path = $policy; Server = $readServer; Domain = $domainName; Gpo = $gpoGuid }
+                    $again = & $ops['ImportGpo'] @againArgs
+                    & $checkResult -Result $again -StepName "The import of GPO $gpoGuid again"
+                }
+
+                & $say ('Imported again ' +
+                    (& $count -Number $rewrittenGpo.Count -Singular 'GPO' -Plural 'GPOs') +
+                    ' whose permissions setup changed, so the policy folder holds what AD stored.')
             }
         }
     }
@@ -3251,7 +3601,7 @@ process {
     if ($mode -eq 'folder' -and -not $isMirror) {
         & $say -SayText 'Scheduled task' -Tone 'Heading'
         $netbios = & $ops['DomainNetbios'] -Domain $domainName -Server $readServer
-        $watcher = & $watcherTask -TaskPolicy $policy -TaskNetbios $netbios
+        $watcher = & $watcherTask -TaskPolicy $policy -TaskNetbios $netbios -TaskDomain $domainName
         $taskName = $watcher.Name
         $taskAccount = $watcher.Account
         $existingTask = & $ops['GetTask'] -Name $taskName

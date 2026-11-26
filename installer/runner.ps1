@@ -37,11 +37,16 @@
 .PARAMETER GmsaName
     The gMSA the runner's service will run as, without the trailing dollar sign. gmsa-gpohammer unless named.
 
+.PARAMETER Domain
+    The domain the runner serves, as its DNS name. This computer's domain unless named. The domain's
+    NetBIOS name goes in the service account, and its DNS name in the runner's name and folder.
+
 .PARAMETER Path
-    The runner's folder. %ProgramData%\GPOHammer\runner unless named.
+    The runner's folder. %ProgramData%\GPOHammer\runner\<domain> unless named.
 
 .PARAMETER RunnerName
-    The name the runner shows on GitHub. gpohammer-<this computer's name, lower case> unless named.
+    The name the runner shows on GitHub. gpohammer-<this computer's name, lower case>-<the domain's DNS name,
+    lower case, dots as hyphens> unless named.
 
 .PARAMETER Token
     A registration token from the repository's Settings, Actions, Runners, New runner page (valid one hour).
@@ -55,7 +60,7 @@
     For specs only, never for an install. The OS and module calls as scriptblocks keyed by name, to
     replace: ListModule, ListYaml, IsElevated, TestGmsa, ComputerName, ReadRunner, UseColour,
     LatestRelease, DownloadFile, FileHash, ExpandZip, HasRunner, GhToken, Prompt, ConfigRunner,
-    ReadServiceName, DomainNetbios, GrantFolder, GmsaSid, ServiceLogonSids, GrantServiceLogon,
+    ReadServiceName, ComputerDomain, DomainNetbios, GrantFolder, GmsaSid, ServiceLogonSids, GrantServiceLogon,
     SetServiceLogon, RestartService, GetServiceState, Sleep, GhSignedIn, GhRunners, Now, StartPlan,
     PlanRuns, ApplyState.
 
@@ -83,6 +88,11 @@ param (
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string]$GmsaName = 'gmsa-gpohammer',
+
+    # The domain the runner serves.
+    [Parameter()]
+    [ValidateNotNullOrEmpty()]
+    [string]$Domain,
 
     # The runner's folder.
     [Parameter()]
@@ -230,8 +240,14 @@ begin {
                 (@(Get-Content -LiteralPath $serviceFile -TotalCount 1) -join '').Trim()
             }
         }
-        # This computer's domain's NetBIOS name.
-        DomainNetbios     = { (Get-ADDomain -Current LocalComputer).NetBIOSName }
+        # This computer's domain's DNS name.
+        ComputerDomain    = { (Get-ADDomain -Current LocalComputer).DNSRoot }
+        # The NetBIOS name of the domain given (the target domain, which may be another of the forest).
+        DomainNetbios     = {
+            param ([string]$Domain)
+
+            (Get-ADDomain -Identity $Domain).NetBIOSName
+        }
         # Grants the account Modify on the folder and everything in it. Emits icacls' exit code.
         GrantFolder       = {
             param ([string]$Folder, [string]$Account)
@@ -491,15 +507,21 @@ process {
     }
 
     $computerName = [string](& $ops['ComputerName'])
+    # Decision 521: every per-machine name carries the domain, so one computer can serve several domains.
+    $domainName = if ($PSBoundParameters.ContainsKey('Domain')) {
+        $Domain.TrimEnd('.').ToLowerInvariant()
+    } else {
+        ([string](& $ops['ComputerDomain'])).TrimEnd('.').ToLowerInvariant()
+    }
     $runnerFolder = if ($PSBoundParameters.ContainsKey('Path')) {
         $Path
     } else {
-        Join-Path -Path (Join-Path -Path $env:ProgramData -ChildPath 'GPOHammer') -ChildPath 'runner'
+        [System.IO.Path]::Combine($env:ProgramData, 'GPOHammer', 'runner', $domainName)
     }
     $runnerLabel = if ($PSBoundParameters.ContainsKey('RunnerName')) {
         $RunnerName
     } else {
-        'gpohammer-' + $computerName.ToLowerInvariant()
+        'gpohammer-' + $computerName.ToLowerInvariant() + '-' + $domainName.Replace('.', '-')
     }
 
     & $say -SayText 'Checks' -Tone 'Heading'
@@ -679,7 +701,7 @@ process {
 
         & $say -SayText "Service: $serviceName"
 
-        $gmsaAccount = (@(& $ops['DomainNetbios']) -join '') + '\' + $GmsaName + '$'
+        $gmsaAccount = (@(& $ops['DomainNetbios'] -Domain $domainName) -join '') + '\' + $GmsaName + '$'
         $folderExit = [int](@(& $ops['GrantFolder'] -Folder $runnerFolder -Account $gmsaAccount) -join '')
 
         if ($folderExit -ne 0) {
@@ -754,7 +776,7 @@ process {
             (Join-Path -Path $runnerFolder -ChildPath '.service') + ', so its service cannot be checked.')
     }
 
-    $checkAccount = (@(& $ops['DomainNetbios']) -join '') + '\' + $GmsaName + '$'
+    $checkAccount = (@(& $ops['DomainNetbios'] -Domain $domainName) -join '') + '\' + $GmsaName + '$'
     $checkState = & $ops['GetServiceState'] -ServiceName $checkService
 
     if ([string]$checkState.UserName -ine $checkAccount -or [string]$checkState.Status -ne 'Running') {

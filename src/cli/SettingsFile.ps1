@@ -32,11 +32,16 @@ function Set-SettingsFile {
             Makes policy/gpohammer.yaml, or changes the working mode it declares.
 
         .DESCRIPTION
-            Writes policy/gpohammer.yaml (kind: settings, workingMode) with the mode -WorkingMode
+            Writes policy/gpohammer.yaml (kind: settings, domain, workingMode) with the mode -WorkingMode
             names. Without one, a file that has a mode keeps it; otherwise the mode is the default
             for where policy/ is: git-pr when a .git folder or file is in policy/ or a folder above
             it, folder when none is. git-push is only ever
             asked for. The file is read back after it is written.
+
+            The file also declares domain, the DNS name of the one domain the folder manages: the one
+            -Domain names, else the one the file has. A file with neither is refused before anything is
+            written, so this is also how a folder made before the domain setting is fixed: the file is
+            read without its required domain, its other settings kept.
 
             The file also declares reapplyInterval: the one -ReapplyInterval names,
             else the one the file has, else PT24H.
@@ -56,7 +61,8 @@ function Set-SettingsFile {
             set', or the default and where policy/ is.
 
             Refused with a GpoHammerException, Category Precondition: a policy/ folder that does
-            not exist. Category Schema: a -ReapplyInterval that is not an ISO 8601 duration in
+            not exist, or no domain named by -Domain or the file. Category Schema: a -Domain that is not a
+            DNS name, and a -ReapplyInterval that is not an ISO 8601 duration in
             whole days and hours, at least an hour, before anything is written. A file the reader
             refuses is written again whole, keeping a mode and an interval the schema takes; when
             it holds no such mode and -WorkingMode is not given, its refusal passes through.
@@ -65,6 +71,10 @@ function Set-SettingsFile {
 
         .PARAMETER Path
             The policy/ folder. A relative path is taken from the current location.
+
+        .PARAMETER Domain
+            The DNS name of the domain this folder manages (child.contoso.com). Left out, the file's own;
+            a file with none is refused.
 
         .PARAMETER WorkingMode
             folder, git-push or git-pr. Left out, the file's mode, or the default by place.
@@ -95,12 +105,13 @@ function Set-SettingsFile {
             parameter overrides it.
 
         .EXAMPLE
-            $made = Set-SettingsFile -Path 'C:\gpo\policy'
+            $made = Set-SettingsFile -Path 'C:\gpo\policy' -Domain 'contoso.com'
 
-            Makes the settings file; $made.WorkingMode is folder when no git repo holds the folder.
+            Makes the settings file for the domain contoso.com; $made.WorkingMode is folder when no git
+            repo holds the folder.
 
         .EXAMPLE
-            $null = Set-SettingsFile -Path './policy' -WorkingMode 'git-push'
+            $null = Set-SettingsFile -Path './policy' -WorkingMode 'git-push' -Domain 'contoso.com'
 
             Changes the folder's mode to git-push.
     #>
@@ -111,6 +122,11 @@ function Set-SettingsFile {
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
         [string]$Path,
+
+        # The domain to declare.
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$Domain,
 
         # The mode to declare.
         [Parameter()]
@@ -164,6 +180,14 @@ function Set-SettingsFile {
             throw [GpoHammerException]::new($text, 'Schema', $script:SettingsFileAdr)
         }
 
+        $domainAsked = $PSBoundParameters.ContainsKey('Domain')
+
+        if ($domainAsked -and $Domain -cnotmatch $script:SettingsFileDomainRule.pattern) {
+            $text = "-Domain '$Domain' is not $($script:SettingsFileDomainRule.description); " +
+            'nothing was written'
+            throw [GpoHammerException]::new($text, 'Schema', $script:SettingsFileAdr)
+        }
+
         $mirrorAsked = $PSBoundParameters.ContainsKey('MirrorInterval')
 
         if ($mirrorAsked -and -not (& $script:SettingsFileIsInterval -Value $MirrorInterval)) {
@@ -181,6 +205,7 @@ function Set-SettingsFile {
         $heldRole = $script:SettingsFileRoleDefault
         $heldMirror = $script:SettingsFileMirrorIntervalDefault
         $heldDc = ''
+        $heldDomain = ''
         $isClean = $true
         $asked = $PSBoundParameters.ContainsKey('WorkingMode')
 
@@ -218,6 +243,12 @@ function Set-SettingsFile {
 
                 if (& $script:SettingsFileIsInterval -Value $givenMirror) {
                     $heldMirror = $givenMirror
+                }
+
+                $givenDomain = $heldRead.Parsed.Content['domain']
+
+                if ($givenDomain -is [string] -and $givenDomain -cmatch $script:SettingsFileDomainRule.pattern) {
+                    $heldDomain = $givenDomain
                 }
 
                 $givenDc = $heldRead.Parsed.Content['overridePdcEmulator']
@@ -282,6 +313,18 @@ function Set-SettingsFile {
             $mirrorNow = $MirrorInterval
         }
 
+        $domainNow = $heldDomain
+
+        if ($domainAsked) {
+            $domainNow = $Domain
+        }
+
+        if ($domainNow.Length -eq 0) {
+            $text = "'$file' names no domain and -Domain was not given; pass -Domain with the DNS name of the " +
+            'domain this folder manages; nothing was written'
+            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingsFileAdr)
+        }
+
         $dcNow = $heldDc
 
         if ($PSBoundParameters.ContainsKey('OverridePdcEmulator')) {
@@ -302,7 +345,7 @@ function Set-SettingsFile {
             $action = 'Written'
         } elseif (-not $isClean -or $held -cne $mode -or $heldInterval -cne $interval -or
             $heldStore -cne $store -or $heldGroupKey -cne $groupKey -or $heldRole -cne $roleNow -or
-            $heldMirror -cne $mirrorNow -or $heldDc -cne $dcNow) {
+            $heldMirror -cne $mirrorNow -or $heldDc -cne $dcNow -or $heldDomain -cne $domainNow) {
             $action = 'Edited'
         }
 
@@ -321,6 +364,7 @@ function Set-SettingsFile {
                     Role                = $roleNow
                     MirrorInterval      = $mirrorNow
                     OverridePdcEmulator = $dcNow
+                    Domain              = $domainNow
                 }
                 $null = & $script:SettingsFileWrite @writeArgs
             }

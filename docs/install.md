@@ -11,6 +11,7 @@ Return here to run setup.
 - [Set up](#set-up)
 - [The gMSA's rights](#the-gmsas-rights)
 - [The runner](#the-runner)
+- [Several domains from one server](#several-domains-from-one-server)
 - [Run it](#run-it)
 - [Remove it](#remove-it)
 
@@ -137,19 +138,22 @@ It checks these items first, before any change:
 - setup finds the PDC emulator
 - for a manage, you are a Domain Admin (a mirror only reads the domain)
 
-Then it asks three things, unless you pass them:
+Then it asks four things, unless you pass them:
 
-1. **The role:** *Manage* (GPOHammer changes the domain) or *Mirror* (it only keeps a copy). See
+1. **The domain:** this computer's domain unless you choose another domain of its forest. Setup
+   asks only when the forest has more than one domain. See
+   [Several domains from one server](#several-domains-from-one-server).
+2. **The role:** *Manage* (GPOHammer changes the domain) or *Mirror* (it only keeps a copy). See
    [Roles](modes.md#roles).
-2. **The working mode:** `folder`, `git-push` or `git-pr`. See
+3. **The working mode:** `folder`, `git-push` or `git-pr`. See
    [Working modes](modes.md#working-modes).
-3. **The folder:** `C:\GPOHammer\<domain>` unless you name another. Setup refuses a folder under
+4. **The folder:** `C:\GPOHammer\<domain>` unless you name another. Setup refuses a folder under
    AppData, Program Files or Windows, because the Studio's folder picker will not open one.
 
 Then, in `<folder>\policy`, it:
 
 1. imports the whole domain, one YAML file per GPO, WMI filter and OU's links.
-2. writes the settings file, `gpohammer.yaml`, with the working mode.
+2. writes the settings file, `gpohammer.yaml`, with the domain and the working mode.
 3. reads the domain's OUs and sites into the scopes file the Studio uses.
 4. builds the ADMX catalog from SYSVOL's central store. If the domain has none, it asks for a
    folder of ADMX files and builds the catalog from that folder.
@@ -177,6 +181,7 @@ draw one.
 
 | Parameter | Meaning |
 |---|---|
+| `-Domain` | The DNS name of a domain of this computer's forest. If you omit it, this computer's domain |
 | `-Role` | `Manage` or `Mirror` |
 | `-WorkingMode` | `folder`, `git-push` or `git-pr` (a mirror: `folder` or `git-push`) |
 | `-Path` | The working folder. The policy folder is its `policy` subfolder |
@@ -350,8 +355,9 @@ self-hosted runner. It is valid for one hour. With `-NonInteractive`, `runner.ps
 |-------------------|----------------------------------------|--------------------------------------|
 | `-Repository`     | The repository, `owner/name`           | none                                 |
 | `-GmsaName`       | The gMSA, without the trailing `$`     | `gmsa-gpohammer`                     |
-| `-Path`           | The runner's folder                    | `%ProgramData%\GPOHammer\runner`     |
-| `-RunnerName`     | The name GitHub shows                  | `gpohammer-<computer name>`          |
+| `-Domain`         | The domain the runner applies to       | this computer's domain               |
+| `-Path`           | The runner's folder                    | `%ProgramData%\GPOHammer\runner\<domain>` |
+| `-RunnerName`     | The name GitHub shows                  | `gpohammer-<computer name>-<domain, dots as hyphens>` |
 | `-Token`          | A registration token                   | from `gh`, else a prompt             |
 | `-NonInteractive` | Never prompt. Use `gh`, then `-Token`  | off                                  |
 
@@ -396,6 +402,25 @@ Upgrade GPOHammer on every runner server together: each run's summary names the 
 and the server that ran it.
 
 Running `runner.ps1` again on a registered server only validates it.
+
+## Several domains from one server
+
+One server can manage each domain of its forest, for example `child.root.corp` from a server in
+`root.corp`. Run setup once for each domain:
+
+```powershell
+pwsh -NoProfile -File 'C:\Program Files\GPOHammer\setup.ps1' -Domain child.root.corp
+```
+
+- **The gMSA is made in that domain,** and this server is allowed to retrieve its password. Setup
+  then waits until this server can resolve the gMSA's name, which can take a few minutes.
+- **You must be a Domain Admin of that domain, or an Enterprise Admin.**
+- **Each domain has its own names on the server:** the folder `C:\GPOHammer\<domain>`, the watcher
+  task `GPOHammer watcher <domain>`, the deploy key folder, and the runner
+  (`runner.ps1 -Domain <domain>`).
+- **Put each domain in its own GitHub repository.** A policy folder is for one domain, and each
+  domain's runner registers with that domain's repository.
+- **Setup refuses a domain of a different forest.**
 
 ## Run it
 

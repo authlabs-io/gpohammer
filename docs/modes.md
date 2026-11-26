@@ -129,7 +129,7 @@ Run `setup.ps1` in an elevated PowerShell and answer **Mirror** to the Role ques
 - setup registers the scheduled task *GPOHammer mirror \<domain\>*, which runs as SYSTEM on the
   interval. SYSTEM reads the domain as this computer's account. Authenticated Users' Read already
   covers that account for most GPOs.
-- in git-push mode, setup makes a deploy key in `C:\ProgramData\GPOHammer\mirror-key\` and prints
+- in git-push mode, setup makes a deploy key in `C:\ProgramData\GPOHammer\mirror-key\<domain>\` and prints
   its public half. Add it to the repository as a deploy key **with write access**, and add the
   repository as `origin`. The next run pushes.
 

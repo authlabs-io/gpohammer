@@ -447,15 +447,23 @@ function Import-ScopesFile {
 
         # The one catch that does not rethrow (ADR-0006 rules 3b and 5): a refusal becomes the result.
         try {
-            if ([string]::IsNullOrEmpty($Domain)) {
+            # The domain setting (decision 521): a settings file that names a domain, names this run's.
+            $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+            $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $domainName = $Domain
+            }
+
+            if ([string]::IsNullOrEmpty($domainName)) {
                 $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
                 ' name'
                 throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
             }
 
-            $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-            $server = (Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName).Name
+            $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
             $null = Test-Prerequisite -Server $server
             $set = Get-DeclarationSet -Path $full
             $scopesPath = Join-Path -Path $full -ChildPath $script:ScopesFileLeaf

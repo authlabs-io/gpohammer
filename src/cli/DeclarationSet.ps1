@@ -221,15 +221,24 @@ function Import-DeclarationSet {
         # The one catch that does not rethrow (ADR-0006 rules 3b and 5): a refusal becomes the
         # result. Every other exception passes through untouched.
         try {
-            if ([string]::IsNullOrEmpty($Domain)) {
+            # The domain setting (decision 521): a settings file that names a domain, names this run's; a
+            # folder with none yet takes the run's.
+            $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+            $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $domainName = $Domain
+            }
+
+            if ([string]::IsNullOrEmpty($domainName)) {
                 $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
                 ' name'
                 throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
             }
 
-            $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-            $server = (Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName).Name
+            $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
             $null = Test-Prerequisite -Server $server
 
             if ($one) {
@@ -295,7 +304,7 @@ function Import-DeclarationSet {
 
                 # Decision 408 item 6: a policy/ with no settings file gets one.
                 if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
-                    $made = Set-SettingsFile -Path $full -Confirm:$false
+                    $made = Set-SettingsFile -Path $full -Domain $domainName.ToLowerInvariant() -Confirm:$false
                     $settingsArgs = @{ Path = $made.Path; Kind = 'settings'; Action = 'Written' }
                     $settingsFile = & $script:DeclarationSetFile @settingsArgs
                     $file = [object[]]@($file) + @($settingsFile)
@@ -323,7 +332,7 @@ function Import-DeclarationSet {
                 $scopesPath = Join-Path -Path $full -ChildPath $script:ScopesFileLeaf
                 $null = Set-ScopesFile -Path $scopesPath -Scope $every -Confirm:$false
                 # The settings file, its mode the default by place (decision 408 item 6).
-                $made = Set-SettingsFile -Path $full -Confirm:$false
+                $made = Set-SettingsFile -Path $full -Domain $domainName.ToLowerInvariant() -Confirm:$false
                 $note = [string[]]@(
                     & $script:DeclarationSetSettingsNote -Made $made
                     & $script:ScopesFileImportNoSite -Scope $every

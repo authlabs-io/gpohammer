@@ -92,14 +92,22 @@ function Export-CentralStore {
             throw [GpoHammerException]::new($text, 'Precondition', $script:CentralStoreExportAdr)
         }
 
-        if ([string]::IsNullOrEmpty($Domain)) {
+        # The domain setting (decision 521): a settings file that names a domain, names this run's.
+        $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+        $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+        $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+        if ([string]::IsNullOrEmpty($domainName)) {
+            $domainName = $Domain
+        }
+
+        if ([string]::IsNullOrEmpty($domainName)) {
             $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS name'
             throw [GpoHammerException]::new($text, 'Precondition', $script:CentralStoreExportAdr)
         }
 
-        $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
         $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-        $pdc = Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName
+        $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
         $source = & $script:CentralStoreCopySysvol -Server $pdc.Name -DnsRoot $pdc.Domain
         $repo = Split-Path -Path $full.TrimEnd('\', '/') -Parent
         $folder = Join-Path -Path $repo -ChildPath 'PolicyDefinitions'

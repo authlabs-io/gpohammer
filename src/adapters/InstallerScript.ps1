@@ -119,6 +119,11 @@ $script:InstallerScriptStart = {
     @{ Read = $read }
 }
 
+# The DNS names of the domains of this computer's forest.
+$script:InstallerScriptForest = {
+    @((Get-ADForest -Current LocalComputer).Domains)
+}
+
 # Runs the script with -Check and the answers, and emits @{ ExitCode; Report }: the JSON object it printed, read.
 # Refuses an exit code other than 0 or 4 (quoting its last error line), output that is not JSON, and JSON of
 # another format version.

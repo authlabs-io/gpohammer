@@ -2064,12 +2064,6 @@ function Invoke-Run {
             # The one catch that does not rethrow (ADR-0006 rules 3b and 5): a refusal becomes the
             # result. Every other exception passes through untouched.
             try {
-                if ([string]::IsNullOrEmpty($Domain)) {
-                    $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s' +
-                    ' DNS name'
-                    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-                }
-
                 # Decision 408: the settings file is read before the domain is asked anything.
                 # -SkipCleanTreeGate's staging folder holds none, and passes no gate.
                 if ($SkipCleanTreeGate.IsPresent -and $isApply) {
@@ -2097,9 +2091,24 @@ function Invoke-Run {
                     $lock = & $script:ApplyLockOpen -PolicyPath $full
                 }
 
+                # The domain setting (decision 521): the settings file names the domain, and a -Domain that
+                # differs is refused. The staging folder (-SkipCleanTreeGate) holds none: the run's is used.
                 $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+                $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+                $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+                if ([string]::IsNullOrEmpty($domainName)) {
+                    $domainName = $Domain
+                }
+
+                if ([string]::IsNullOrEmpty($domainName)) {
+                    $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s' +
+                    ' DNS name'
+                    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+                }
+
                 $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-                $server = (Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName).Name
+                $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
                 $null = Test-Prerequisite -Server $server
                 $read = & $script:GpoHammerRead -Path $full -Server $server -Gate $gate -ApplyGroup $applyGroup
                 $binding = $read.Binding

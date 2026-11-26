@@ -253,6 +253,33 @@ To build the domain in the same play, add tasks from the `microsoft.ad` collecti
 
 The same play then rebuilds a lab from nothing, so a lab you break is a re-run, not a weekend.
 
+### Optional: every OU from the scopes file
+
+To copy the whole OU tree of a real domain into the lab, make the OUs from the policy folder's
+scopes file instead of one task per OU. `policy/scopes.yaml` lists the domain, every OU and every
+site by distinguished name, parents before children. `Import-ScopesFile` writes it, or the
+`sync-scopes.yml` workflow.
+
+```yaml
+    - name: Make every OU in the scopes file (optional)
+      microsoft.ad.ou:
+        name: "{{ item.split(',')[0][3:] }}"
+        path: "{{ item.split(',', 1)[1] | regex_replace(scopes_source_dn ~ '$', scopes_target_dn) }}"
+        state: present
+      loop: >-
+        {{ (lookup('ansible.builtin.file', playbook_dir ~ '/lab/policy/scopes.yaml') | from_yaml).scopes
+           | map(attribute='dn') | select('match', '^OU=') | list }}
+      vars:
+        scopes_source_dn: DC=contoso,DC=com   # the domain the scopes file came from
+        scopes_target_dn: DC=lab,DC=example   # the lab domain
+```
+
+- **Keep the file's order.** The loop makes each parent before its children.
+- **Only OUs.** The `^OU=` filter leaves out the domain itself and the sites.
+- **An OU name with an escaped comma** (`OU=Sales\, EMEA`) breaks the split. Make that OU with
+  its own task.
+- **`state: present` changes nothing** for an OU that already exists, so a re-run is safe.
+
 ## Offline hosts
 
 If the host cannot reach GitHub, download the PowerShell MSI on the controller, copy it over first,

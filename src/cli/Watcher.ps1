@@ -383,11 +383,12 @@ function Invoke-Watcher {
                 $applyArgs = @{
                     Mode            = 'Apply'
                     Path            = $full
-                    Domain          = $Domain
                     AllowUnboundGpo = $AllowUnboundGpo.IsPresent
                     AllowDelete     = $AllowDelete.IsPresent
                 }
-                foreach ($bound in 'OverridePdcEmulator', 'BackupPath') {
+                # The domain setting (decision 521): only a -Domain the user gave is handed on, so a folder's
+                # own domain is used otherwise.
+                foreach ($bound in 'Domain', 'OverridePdcEmulator', 'BackupPath') {
                     if ($PSBoundParameters.ContainsKey($bound)) {
                         $applyArgs[$bound] = $PSBoundParameters[$bound]
                     }

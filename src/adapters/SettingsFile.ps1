@@ -30,6 +30,11 @@ $script:SettingsFileReader = [pscustomobject]@{
 $script:SettingsFileMissing = 'does not exist; every policy folder says how its changes reach the domain ' +
 '(workingMode: folder, git-push or git-pr) in gpohammer.yaml: make it with Set-SettingsFile'
 
+# What a refusal of a file with no domain adds: the one command that fixes an old folder (decision 408
+# made the file required; the domain setting added a key to it).
+$script:SettingsFileDomainFix = '; fix it with Set-SettingsFile -Path <the policy folder> ' +
+'-Domain <the domain''s DNS name>'
+
 # The settings file read, collecting instead of refusing (validate, project decision 261): Errors, its
 # error records, each with its Adr; Entry, its parse, null for no file or one with an error; and
 # Parsed, the parse even when the schema refused it (null only when it did not parse). A
@@ -51,6 +56,11 @@ $script:SettingsFileReadAll = {
             $loaded = & $script:DeclarationSchemaLoad -Path $script:SettingsFileSchemaPath
 
             foreach ($record in @(& $script:DeclarationSchemaError -Loaded $loaded -Entry $entry)) {
+                if ($record.Message -cmatch "^the top level is missing .*'domain'") {
+                    $record.Message += $script:SettingsFileDomainFix
+                    $record.Text += $script:SettingsFileDomainFix
+                }
+
                 $errors.Add($record)
             }
         }
@@ -106,6 +116,7 @@ $script:SettingsFileObject = {
     [pscustomobject]@{
         PSTypeName          = 'GpoHammer.SettingsFile'
         Path                = $Path
+        Domain              = [string]$Entry.Content['domain']
         WorkingMode         = [string]$Entry.Content['workingMode']
         ReapplyInterval     = [string]$Entry.Content['reapplyInterval']
         CentralStore        = $storeNamed
@@ -130,6 +141,50 @@ $script:SettingsFileController = {
 
         if ($null -ne $all.Entry -and $all.Entry.Content.Contains('overridePdcEmulator')) {
             $chosen = [string]$all.Entry.Content['overridePdcEmulator']
+        }
+    }
+
+    $chosen
+}
+
+# What two DNS names are compared by: no trailing dot, any case.
+$script:SettingsFileDomainKey = {
+    param ([string]$Name)
+
+    $Name.TrimEnd('.').ToLowerInvariant()
+}
+
+# The domain a command works in (the domain setting): the one the settings file at Path names, else the
+# run parameter, else ''. A run parameter that names another domain than the file's is refused, as a
+# policy folder belongs to one domain; DNS names compare in any case, a trailing dot ignored. Reads the
+# file as validate does, so a file refused for another setting still holds its domain; a missing file, or
+# one that names none, gives the run parameter (Get-SettingsFile refuses it where the file is required).
+$script:SettingsFileDomain = {
+    param ([string]$Path, [string]$Domain)
+
+    $chosen = $Domain
+
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $all = & $script:SettingsFileReadAll -Path $Path -Collect $true
+        $held = ''
+
+        if ($null -ne $all.Parsed -and $all.Parsed.Content -is [System.Collections.IDictionary] -and
+            $all.Parsed.Content.Contains('domain')) {
+            $held = [string]$all.Parsed.Content['domain']
+        }
+
+        if ($held.Length -gt 0) {
+            $isDifferent = $Domain.Length -gt 0 -and
+            (& $script:SettingsFileDomainKey -Name $Domain) -cne (& $script:SettingsFileDomainKey -Name $held)
+
+            if ($isDifferent) {
+                $text = "The run names domain '$Domain', but '$Path' names domain '$held': a policy folder " +
+                "belongs to one domain. Use -Domain '$held' (or leave -Domain out) with this folder, or " +
+                "make a folder for '$Domain'"
+                throw [GpoHammerException]::new($text, 'Precondition', $script:SettingsFileAdr)
+            }
+
+            $chosen = $held
         }
     }
 
@@ -173,6 +228,10 @@ $script:SettingsFileIntervalDefault = 'PT24H'
 $script:SettingsFileRoleDefault = 'manage'
 $script:SettingsFileMirrorIntervalDefault = 'PT1H'
 
+# The schema's own rule for a domain name, so a value is checked before anything is written.
+$script:SettingsFileDomainRule = (Get-Content -LiteralPath $script:SettingsFileSchemaPath -Raw |
+        ConvertFrom-Json).properties.domain
+
 # The schema's own rule for an interval, so a value is checked before anything is written.
 $script:SettingsFileIntervalRule = (Get-Content -LiteralPath $script:SettingsFileSchemaPath -Raw |
         ConvertFrom-Json).properties.reapplyInterval
@@ -200,9 +259,12 @@ $script:SettingsFilePrincipalKey = {
 $script:SettingsFileWrite = {
     param ([System.Management.Automation.PSCmdlet]$Cmdlet, [string]$Path, [string]$WorkingMode,
         [string]$Interval, [string]$CentralStore, [object]$ApplyGroup = $null,
-        [string]$Role = 'manage', [string]$MirrorInterval = 'PT1H', [string]$OverridePdcEmulator = '')
+        [string]$Role = 'manage', [string]$MirrorInterval = 'PT1H', [string]$OverridePdcEmulator = '',
+        [string]$Domain = '')
 
-    $content = [ordered]@{ kind = 'settings'; workingMode = $WorkingMode; reapplyInterval = $Interval }
+    $content = [ordered]@{
+        kind = 'settings'; domain = $Domain; workingMode = $WorkingMode; reapplyInterval = $Interval
+    }
 
     if ($CentralStore.Length -gt 0) {
         $content['centralStore'] = $CentralStore
@@ -228,7 +290,8 @@ $script:SettingsFileWrite = {
     & $script:DeclarationWrite -Cmdlet $Cmdlet -Path $Path -Text $text -New $false -Adr $script:SettingsFileAdr
     $read = Get-SettingsFile -Path $Path
 
-    if ($read.WorkingMode -cne $WorkingMode -or $read.ReapplyInterval -cne $Interval -or
+    if ($read.Domain -cne $Domain -or $read.WorkingMode -cne $WorkingMode -or
+        $read.ReapplyInterval -cne $Interval -or
         $read.CentralStore -cne $CentralStore -or $read.Role -cne $Role -or
         $read.MirrorInterval -cne $MirrorInterval -or $read.OverridePdcEmulator -cne $OverridePdcEmulator -or
         (& $script:SettingsFilePrincipalKey -Principal $read.ApplyGroup) -cne
@@ -257,14 +320,15 @@ function Get-SettingsFile {
             of the group the file's applyGroup names, or $null when it names none; Role, manage or
             mirror, 'manage' when the file names none; and MirrorInterval, the interval a mirror
             takes a copy at, as written, 'PT1H' when the file names none; and OverridePdcEmulator, the domain
-            controller the file names, as written, or '' when it names none.
+            controller the file names, as written, or '' when it names none; and Domain, the DNS name of
+            the one domain the folder manages, as written.
 
             A file that does not exist refuses with a GpoHammerException, Category Precondition,
             naming the file and Set-SettingsFile, which makes it (decision 408 item 2).
 
             Any other error refuses the read with one GpoHammerException, Category Schema, that
             lists each error as 'file:line:column  message', by position: an empty file, or one
-            holding more than one YAML document; a missing kind, workingMode or reapplyInterval; a
+            holding more than one YAML document; a missing kind, domain, workingMode or reapplyInterval; a
             kind that is not settings; a working mode that is not folder, git-push or git-pr; an
             interval under an hour or not in whole days and hours; an unknown key. A YAML
             syntax error or duplicate key refuses at once, at YamlDotNet's position.

@@ -35,22 +35,31 @@ $script:ModelingReportRefused = {
 # One read of the repo and the domain, then the report: Computer and User are names or $null.
 $script:ModelingReportRead = {
     param ([string]$Path, [string]$Computer, [string]$User, [string]$Site, [string]$Domain,
-        [string]$Override)
+        [string]$Override, [bool]$DomainGiven)
 
     if ([string]::IsNullOrEmpty($Computer) -and [string]::IsNullOrEmpty($User)) {
         $text = 'Name a computer, a user or both: pass -Computer, -User or both. The model is for one of them'
         throw [GpoHammerException]::new($text, 'Precondition', $script:ModelingReportCommandAdr)
     }
 
-    if ([string]::IsNullOrEmpty($Domain)) {
+    # The domain setting (decision 521): a settings file that names a domain, names this run's; the
+    # run's own default (the signed-in user's) does not count as one the user gave.
+    $dcFile = Join-Path -Path $Path -ChildPath $script:SettingsFileLeaf
+    $givenDomain = if ($DomainGiven) { $Domain } else { '' }
+    $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+    if ([string]::IsNullOrEmpty($domainName)) {
+        $domainName = $Domain
+    }
+
+    if ([string]::IsNullOrEmpty($domainName)) {
         $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS name'
         throw [GpoHammerException]::new($text, 'Precondition', $script:ModelingReportCommandAdr)
     }
 
     $set = Get-DeclarationSet -Path $Path
-    $dcFile = Join-Path -Path $Path -ChildPath $script:SettingsFileLeaf
     $dcName = & $script:SettingsFileController -Path $dcFile -Override $Override
-    $pdc = Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName
+    $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
     $server = $pdc.Name
 
     $subjectArgs = @{ Server = $server; Domain = $pdc.Domain }
@@ -256,12 +265,13 @@ function Get-ModelingReport {
     process {
         $full = $PSCmdlet.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
         $readArgs = @{
-            Path     = $full
-            Computer = $Computer
-            User     = $User
-            Site     = $Site
-            Domain   = $Domain
-            Override = $OverridePdcEmulator
+            Path        = $full
+            Computer    = $Computer
+            User        = $User
+            Site        = $Site
+            Domain      = $Domain
+            Override    = $OverridePdcEmulator
+            DomainGiven = $PSBoundParameters.ContainsKey('Domain')
         }
 
         # The one catch that does not rethrow (ADR-0006 rule 3b): a refusal becomes the result. Every

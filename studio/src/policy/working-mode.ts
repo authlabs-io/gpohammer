@@ -78,7 +78,7 @@ export function workingModeProblems(settings: Read<SettingsFile>, lastApply: Rea
       path: SETTINGS_FILE,
       message:
         'This folder has no settings file, so GPOHammer refuses to plan, apply or validate it. ' +
-        `A senior admin makes it with GPOHammer: Set-SettingsFile -Path .\\policy.`,
+        `A senior admin makes it with GPOHammer: Set-SettingsFile -Path .\\policy -Domain <domain>.`,
     })
   if (settings.state === 'unreadable')
     problems.push({

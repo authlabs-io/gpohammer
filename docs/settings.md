@@ -18,6 +18,7 @@ one for you. To change it, edit the file or use `Set-SettingsFile`.
 
 ```yaml
 kind: settings
+domain: contoso.com
 workingMode: git-pr
 reapplyInterval: PT24H
 ```
@@ -25,6 +26,7 @@ reapplyInterval: PT24H
 | Setting | Required | Default | What it does |
 |---|---|---|---|
 | `kind` | Yes | None | Always `settings` |
+| `domain` | Yes | None. Setup and import write it | The DNS name of the domain that the policy folder is for. See [Which domain GPOHammer uses](#which-domain-gpohammer-uses) |
 | `workingMode` | Yes | None. Setup asks you | How a change gets to the domain: `folder`, `git-push` or `git-pr`. See [Working modes](modes.md#working-modes) |
 | `reapplyInterval` | Yes | `PT24H`, written by import and `Set-SettingsFile` | How often GPOHammer applies again, to undo changes that someone made outside GPOHammer |
 | `role` | No | `manage` | `manage` (plan and apply) or `mirror` (keep a copy of the domain, never apply). A mirror cannot use `git-pr`. See [Roles](modes.md#roles) |
@@ -82,8 +84,39 @@ read and write through the same domain controller, so that plan and apply see th
 
 ## Which domain GPOHammer uses
 
-By default, GPOHammer uses the domain of the signed-in user. To use a different domain, add
-`-Domain` with its DNS name.
+Each policy folder is for one domain. The `domain` setting in `gpohammer.yaml` names that domain.
+Every command on the folder uses it, also the watcher, the mirror and the workflows. You do not
+have to add `-Domain` to a run.
+
+- **Setup and import write the setting.** Import writes the domain that it imported.
+- **A run with a different `-Domain` is refused.** A folder is for one domain, so a different
+  domain is always a mistake. GPOHammer writes nothing.
+- **A settings file without `domain` is refused.** A folder that you made with an earlier version
+  does not have it. To add it:
+
+  ```powershell
+  Set-SettingsFile -Path 'C:\GPOHammer\contoso\policy' -Domain contoso.com
+  ```
+
+A command without a policy folder, for example import into a new folder, uses `-Domain`. If you
+do not add `-Domain`, it uses the domain of the signed-in user.
+
+### Manage a different domain of the forest
+
+One server can manage each domain of its forest. For example, a server in `root.corp` can manage
+`child.root.corp`. Run setup on that server with `-Domain`, or choose the domain on the first page
+of setup:
+
+```powershell
+pwsh -File .\setup.ps1 -Domain child.root.corp
+```
+
+Setup makes the gMSA in that domain and lets this server use it. It makes one folder for each
+domain (`C:\GPOHammer\<domain>` by default). The scheduled tasks and the Actions runner have the
+domain in their names, so the setups of different domains do not conflict. Put each domain in a
+different git repository.
+
+Setup refuses a domain of a different forest.
 
 ## Other run parameters
 

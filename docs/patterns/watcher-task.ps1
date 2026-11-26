@@ -21,7 +21,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$taskName = 'GPOHammer watcher'
+$domainName = 'corp.example.com'  # the domain the folder manages (decision 521)
+$taskName = "GPOHammer watcher $domainName"
 $policyFolder = 'D:\gpo\policy'
 $account = 'CORP\gpohammer$'  # the gMSA, with its trailing $
 # The stable script install.ps1 keeps: it loads the newest installed module, so an upgrade changes no task
@@ -33,7 +34,7 @@ $script = 'C:\Program Files\GPOHammer\GPOHammer.ps1'
 # No GPMC backup is taken; folder mode keeps a retired copy in .gpohammer\retired\. Folder mode has no
 # review; the Studio's confirmation is the gate.
 $argument = "-NoProfile -NonInteractive -File `"$script`" -Mode Watch -Path `"$policyFolder`"" +
-" -AllowUnboundGpo -AllowDelete -InformationAction Continue"
+" -Domain $domainName -AllowUnboundGpo -AllowDelete -InformationAction Continue"
 # pwsh by its full path: as a gMSA, Task Scheduler did not find a bare pwsh.exe (0x80070002, lab 2026-11-13).
 $pwsh = Join-Path -Path $PSHOME -ChildPath 'pwsh.exe'
 $action = New-ScheduledTaskAction -Execute $pwsh -Argument $argument -WorkingDirectory $policyFolder

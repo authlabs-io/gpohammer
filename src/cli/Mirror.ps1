@@ -364,8 +364,9 @@ $script:MirrorReports = {
 }
 
 $script:MirrorGitAdr = 'docs/adr/0006-output-and-errors.md'
-# Where a git-push mirror's deploy key lives; a seam so a spec points it at a scratch file.
-$script:MirrorDeployKey = 'C:\ProgramData\GPOHammer\mirror-key\id_ed25519'
+# Where a git-push mirror's deploy keys live, one folder per domain (<root>\<domain>\id_ed25519); a seam so a
+# spec points it at a scratch folder.
+$script:MirrorDeployKeyRoot = 'C:\ProgramData\GPOHammer\mirror-key'
 
 # Runs git with the arguments, giving ExitCode, Stdout and Stderr as lines. A seam: a spec swaps it.
 $script:MirrorGitRun = {
@@ -565,8 +566,9 @@ $script:MirrorGit = {
             $pushed = $null
             $mergeCount = 0
             try {
-                if (Test-Path -LiteralPath $script:MirrorDeployKey -PathType Leaf) {
-                    $keyText = $script:MirrorDeployKey.Replace('\', '/')
+                $deployKey = [System.IO.Path]::Combine($script:MirrorDeployKeyRoot, $Domain, 'id_ed25519')
+                if (Test-Path -LiteralPath $deployKey -PathType Leaf) {
+                    $keyText = $deployKey.Replace('\', '/')
                     $ssh = "ssh -i `"$keyText`" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
                     [System.Environment]::SetEnvironmentVariable($sshVariable, $ssh)
                 }
@@ -806,7 +808,17 @@ function Invoke-Mirror {
                 # From here the folder is a mirror: whatever the run's outcome, last-mirror.json says it.
                 $pastRole = $true
 
-                if ([string]::IsNullOrEmpty($Domain)) {
+                # The domain setting (decision 521): the settings file names the domain, and a -Domain that
+                # differs is refused.
+                $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+                $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+                $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+                if ([string]::IsNullOrEmpty($domainName)) {
+                    $domainName = $Domain
+                }
+
+                if ([string]::IsNullOrEmpty($domainName)) {
                     $text = 'No domain is named and the signed-in user has none; pass -Domain with the ' +
                     'domain''s DNS name'
                     throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
@@ -814,9 +826,8 @@ function Invoke-Mirror {
 
                 # PRD-0038 key decision 5: a mirror run holds the apply lock, so two runs never overlap.
                 $lock = & $script:ApplyLockOpen -PolicyPath $full
-                $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
                 $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-                $server = (Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName).Name
+                $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
                 $null = Test-Prerequisite -Server $server
                 $snapshot = Get-DomainSnapshot -Server $server -SkipUnreadable
                 $skipped = @($snapshot.Unreadable)
@@ -887,7 +898,7 @@ function Invoke-Mirror {
                 }
 
                 if ($settings.WorkingMode -ceq 'git-push') {
-                    $git = & $script:MirrorGit -Policy $full -Domain $Domain
+                    $git = & $script:MirrorGit -Policy $full -Domain $domainName
                     $pushOutcome = $git.PushOutcome
                     $note = [string[]]@(@($note) + @($git.Note))
                 }

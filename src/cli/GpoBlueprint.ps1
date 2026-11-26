@@ -361,12 +361,6 @@ function Export-GpoBlueprint {
         # result. Every other exception passes through untouched; the finally removes the staging
         # folder either way (decision 342 item 12).
         try {
-            if ([string]::IsNullOrEmpty($Domain)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
-
             # Decision 421: a request file stands for the parameters it names.
             if ($null -ne $requestFile) {
                 $asked = & $script:GpoBlueprintRequestRead -Path $requestFile -Kind 'gpo-blueprint-export'
@@ -387,15 +381,29 @@ function Export-GpoBlueprint {
 
             # As import: the prerequisites load powershell-yaml, which the repo read needs.
             $dcFile = if ($direct) { '' } else { [System.IO.Path]::Combine($full, $script:SettingsFileLeaf) }
+            # The domain setting (decision 521): a repo's settings file that names a domain, names this run's.
+            $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $domainName = $Domain
+            }
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
+                ' name'
+                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            }
+
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-            $pdc = Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName
+            $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
             $null = Test-Prerequisite -Server $pdc.Name
 
             # Decision 342 item 3: the GPO imported alone into a staging folder, then exported from it.
             if ($direct) {
                 $stage = New-StagingFolder -Confirm:$false
                 $full = $stage.FullName
-                $importArgs = @{ Path = $full; Domain = $Domain }
+                $importArgs = @{ Path = $full; Domain = $domainName }
 
                 if ($PSBoundParameters.ContainsKey('OverridePdcEmulator')) {
                     $importArgs.OverridePdcEmulator = $OverridePdcEmulator
@@ -1324,12 +1332,6 @@ function Import-GpoBlueprint {
         # result. Every other exception passes through untouched; the finally removes the staging
         # folder (decision 342 item 12).
         try {
-            if ([string]::IsNullOrEmpty($Domain)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
-
             # Decision 421: a request file stands for the parameters it names; its blueprint path is
             # relative to the folder holding policy/.
             if ($null -ne $requestFile) {
@@ -1354,8 +1356,22 @@ function Import-GpoBlueprint {
             }
 
             $dcFile = if ($direct) { '' } else { [System.IO.Path]::Combine($full, $script:SettingsFileLeaf) }
+            # The domain setting (decision 521): a repo's settings file that names a domain, names this run's.
+            $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
+            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $domainName = $Domain
+            }
+
+            if ([string]::IsNullOrEmpty($domainName)) {
+                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
+                ' name'
+                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            }
+
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
-            $pdc = Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName
+            $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
             $server = $pdc.Name
             $null = Test-Prerequisite -Server $pdc.Name
             $blueprint = Get-GpoBlueprint -Path $source
@@ -1392,7 +1408,7 @@ function Import-GpoBlueprint {
                 $full = $stage.FullName
 
                 if ($null -ne $existing) {
-                    $importArgs = @{ Path = $full; Gpo = $existing.Id; Domain = $Domain }
+                    $importArgs = @{ Path = $full; Gpo = $existing.Id; Domain = $domainName }
 
                     if ($PSBoundParameters.ContainsKey('OverridePdcEmulator')) {
                         $importArgs.OverridePdcEmulator = $OverridePdcEmulator
@@ -1819,7 +1835,7 @@ function Import-GpoBlueprint {
             if ($direct) {
                 # The staging folder no repo holds has no settings file and passes no gate (decisions
                 # 356 and 408).
-                $runArgs = @{ Mode = 'Plan'; Path = $full; Domain = $Domain; SkipCleanTreeGate = $true }
+                $runArgs = @{ Mode = 'Plan'; Path = $full; Domain = $domainName; SkipCleanTreeGate = $true }
 
                 if (-not $PlanOnly.IsPresent) {
                     # The domain's other GPOs are unbound in the staging folder (decision 356).
