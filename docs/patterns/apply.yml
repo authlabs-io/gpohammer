@@ -1,0 +1,196 @@
+# The apply workflow for a policy repo in workingMode git-push or git-pr (decisions 345 item 3, 410,
+# 411 item 16). Copy it to .github/workflows/apply.yml. It applies main's policy/ to the domain after a
+# merge, commits bindings.yaml back, then plans again to show the domain now matches. It also wakes
+# every hour and re-applies once the last successful run is older than reapplyInterval in
+# policy/gpohammer.yaml, so a GPMC edit to a managed GPO is undone within one interval; such a run
+# reports what it undid in one open issue (decision 483). The only workflow that writes to the domain.
+# Apply always passes -AllowDelete (decisions 491, 494): deletes are reviewed in the PR, no GPMC backup is
+# taken, and the PR's history keeps the definition.
+#
+# bindings.yaml (which GPO each definition is) changes when apply creates a GPO. In git-pr nothing pushes
+# to main (decision 482): the file goes to the branch gpohammer/bindings and one PR, opened with
+# SYNC_TOKEN, for an approver to merge. Until then each run finds the GPO by its name, so none is made
+# twice. In git-push the file is pushed to main. The checkout uses SYNC_TOKEN (decision 414), so the
+# bindings PR gets its plan.
+name: apply
+
+on:
+  push:
+    branches: [main]
+    paths: ['policy/**', '!policy/bindings.yaml']
+  schedule:
+    - cron: '23 * * * *'  # hourly; the Due step decides whether this hour re-applies
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read  # the Due step lists this workflow's runs
+  issues: write  # the Report step (decision 483)
+
+# One run against the domain at a time, shared with plan and the scopes sync; a queued run is never
+# cancelled.
+concurrency:
+  group: domain
+  cancel-in-progress: false
+
+env:
+  BINDINGS_BRANCH: gpohammer/bindings
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, gpohammer]
+    steps:
+      - name: Runner
+        # Every runner server must run the same GPOHammer version; the summary says which ran this.
+        shell: pwsh
+        run: |
+          $hammer = Get-Module -ListAvailable -Name GPOHammer | Sort-Object -Property Version -Descending |
+              Select-Object -First 1
+          "GPOHammer $($hammer.Version) on $env:COMPUTERNAME" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Token
+        shell: pwsh
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if (-not $env:SYNC_TOKEN) { throw 'SYNC_TOKEN is not set: add the repository secret (see the header)' }
+
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.SYNC_TOKEN }}  # the bindings push uses it, so plan runs on the bindings PR
+
+      - name: Due
+        id: due
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A push or "Run now" always applies. An hourly run applies only when the last successful
+          # run of this workflow, of any trigger, finished longer ago than reapplyInterval.
+          if ('${{ github.event_name }}' -ne 'schedule') {
+              'due=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+              exit 0
+          }
+          Import-Module -Name powershell-yaml -RequiredVersion 0.4.12
+          $settings = Get-Content -LiteralPath 'policy/gpohammer.yaml' -Raw | ConvertFrom-Yaml
+          $interval = [System.Xml.XmlConvert]::ToTimeSpan([string]$settings['reapplyInterval'])
+          $last = gh run list --workflow apply.yml --branch main --status success --limit 1 --json updatedAt --jq '.[0].updatedAt'
+          $due = -not $last -or [datetime]::UtcNow -ge ([datetime]$last).ToUniversalTime() + $interval
+          if (-not $due) {
+              "Not due: the last successful apply finished $last; reapplyInterval is $($settings['reapplyInterval'])." |
+                  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
+          "due=$($due.ToString().ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: Apply
+        id: apply
+        if: steps.due.outputs.due == 'true'
+        shell: pwsh
+        env:
+          PDC_OVERRIDE: ${{ vars.PDC_OVERRIDE }}
+        run: |
+          $script = Join-Path -Path $env:ProgramFiles -ChildPath 'GPOHammer\GPOHammer.ps1'
+          $policy = Join-Path -Path $PWD -ChildPath 'policy'
+          $extra = @()
+          if ($env:PDC_OVERRIDE) { $extra += '-OverridePdcEmulator', $env:PDC_OVERRIDE }
+
+          # -AllowUnboundGpo: the domain holds GPOs this repo does not declare; apply never touches them.
+          # The result JSON is kept for the Report step and shown here.
+          # -AllowDelete: a merged PR that removed a definition deletes its GPO; the PR's history keeps the
+          # definition (decision 494).
+          $json = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'apply.json'
+          & pwsh -NoProfile -File $script -Mode Apply -Path $policy -AllowUnboundGpo -AllowDelete -Output Json @extra |
+              Set-Content -LiteralPath $json -Encoding utf8
+          "exit=$LASTEXITCODE" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          Get-Content -LiteralPath $json -Raw
+          exit 0  # the code is judged in "Pass on 0"; a non-zero step would skip the steps after it
+
+      - name: Report
+        # GPOHammer decision 483: a run not started by a push that wrote anything undid changes made
+        # outside GPOHammer. One open issue holds the reports; repo watchers get GitHub's email.
+        # A skipped Apply's exit is null, and null == '0' is true: hence the outcome test first.
+        if: always() && github.event_name != 'push' && steps.apply.outcome == 'success' && (steps.apply.outputs.exit == '0' || steps.apply.outputs.exit == '5')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $json = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'apply.json'
+          $writes = @((Get-Content -LiteralPath $json -Raw | ConvertFrom-Json).Write)
+          if ($writes.Count -eq 0) { exit 0 }
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $lines = @("Apply ($env:GITHUB_EVENT_NAME) put back $($writes.Count) change(s) made outside GPOHammer: [the run]($run).", '')
+          foreach ($write in @($writes | Select-Object -First 100)) {
+              $was, $now = foreach ($text in $write.CurrentText, $write.DesiredText) {
+                  if ([string]::IsNullOrEmpty($text)) { '(none)' } else { "``$text``" }
+              }
+              $lines += "- **$($write.Definition)** $($write.Kind) ``$($write.Target)``: $($write.Action), was $was, now $now"
+          }
+          if ($writes.Count -gt 100) { $lines += "- and $($writes.Count - 100) more; see the run." }
+          $body = $lines -join "`n"
+          $body | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+          $title = 'Changes made outside GPOHammer were undone'
+          $open = gh issue list --state open --search "in:title `"$title`"" --json number,title |
+              ConvertFrom-Json | Where-Object -Property title -EQ -Value $title | Select-Object -First 1
+          if ($open) {
+              gh issue comment $open.number --body $body
+          } else {
+              gh issue create --title $title --body $body
+          }
+
+      - name: Keep bindings.yaml
+        if: always() && steps.apply.outputs.exit != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          # After a partial apply too (GPOHammer decision 116 item 3): a created GPO stays bound.
+          if (-not (git status --porcelain -- policy/bindings.yaml)) { exit 0 }
+          Import-Module -Name powershell-yaml -RequiredVersion 0.4.12
+          $mode = (Get-Content -LiteralPath 'policy/gpohammer.yaml' -Raw | ConvertFrom-Yaml)['workingMode']
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          $message = "Bind the GPOs apply created (run $env:GITHUB_RUN_ID)"
+          if ($mode -ne 'git-pr') {
+              git add -- policy/bindings.yaml
+              git commit -m $message
+              git push origin HEAD:main
+              exit 0
+          }
+          # One branch, rebuilt from main each run: this run's bindings.yaml holds every GPO found by name
+          # since, so the open PR always shows all that main lacks.
+          git switch --force-create $env:BINDINGS_BRANCH
+          git add -- policy/bindings.yaml
+          git commit -m $message
+          git push --force origin "HEAD:refs/heads/$env:BINDINGS_BRANCH"
+          $body = 'Apply created GPOs. This records which GPO each definition is (policy/bindings.yaml); ' +
+              'merge it so a later rename of one of them stays a rename. Until then each run finds them by name.'
+          $open = gh pr list --head $env:BINDINGS_BRANCH --state open --json number --jq '.[0].number'
+          if ($open) {
+              gh pr edit $open --body $body
+          } else {
+              gh pr create --base main --head $env:BINDINGS_BRANCH --title 'Bind the GPOs apply created' --body $body
+          }
+
+      - name: Plan again
+        if: steps.apply.outcome == 'success' && steps.apply.outputs.exit == '0'
+        shell: pwsh
+        env:
+          PDC_OVERRIDE: ${{ vars.PDC_OVERRIDE }}
+        run: |
+          $script = Join-Path -Path $env:ProgramFiles -ChildPath 'GPOHammer\GPOHammer.ps1'
+          $extra = @()
+          if ($env:PDC_OVERRIDE) { $extra += '-OverridePdcEmulator', $env:PDC_OVERRIDE }
+          & pwsh -NoProfile -File $script -Mode Plan -Path (Join-Path -Path $PWD -ChildPath 'policy') -AllowUnboundGpo @extra
+          if ($LASTEXITCODE -ne 0) { throw "the plan after apply exited $LASTEXITCODE; 0 means the domain matches" }
+
+      - name: Pass on 0
+        if: always()
+        shell: pwsh
+        run: |
+          if ('${{ steps.due.outputs.due }}' -eq 'false') { exit 0 }
+          $given = '${{ steps.apply.outputs.exit }}'
+          if ($given -eq '') { throw 'a step failed before Apply gave an exit code (a bug); see it' }
+          $code = [int]$given
+          if ($code -ne 0) { throw "apply exited $code (5 partial, 4 refusal, 1 bug); see the Apply step" }

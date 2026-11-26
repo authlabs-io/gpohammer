@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:watcher-tick:1",
+  "title": "GPOHammer watcher tick file",
+  "description": "<repo>/.gpohammer/watcher-tick.json, which the watcher (Invoke-Watcher, GPOHammer.ps1 -Mode Watch) writes at the end of every tick on a workingMode: folder policy folder, quiet and locked-out ones included, so a reader can tell a running watcher from a stopped one within minutes (decision 430). It is outside policy/, so it is no change to the content fingerprint. Not written by a tick refused for a git workingMode. Written beside the file and moved over it. The watcher's own state, watcher.json beside it, is no contract. A versioned contract: within one FormatVersion an added property is optional (decision 423); renaming or removing one, or changing its meaning, increments it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["FormatVersion", "At", "Outcome", "Account", "Computer"],
+  "properties": {
+    "FormatVersion": { "const": 1 },
+    "At": {
+      "description": "When the tick started: a UTC time, ISO 8601 to the second with Z (decision 411 item 11).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "Outcome": {
+      "description": "What the tick did. Quiet: nothing to apply. LockedOut: it was due, but another apply held the apply lock, so it was skipped. Applied: it applied and the apply exited 0. Refused: apply refused (last-apply.json holds the refusal). Failed: apply ran and did not exit 0 for another reason, or threw (last-apply.json holds the Bug).",
+      "enum": ["Quiet", "LockedOut", "Applied", "Refused", "Failed"]
+    },
+    "Account": { "description": "The account the watcher ran as, DOMAIN\\name.", "type": "string", "minLength": 1 },
+    "Computer": { "description": "The computer the watcher ran on.", "type": "string", "minLength": 1 }
+  }
+}

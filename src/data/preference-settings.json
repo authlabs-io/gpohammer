@@ -1,0 +1,776 @@
+{
+  "comment": "The preference setting types (project decisions 205, 206): each preference type read and written through one shared table, with its key under <side>.preferences, the sides captured, and each item kind captured (by element, as preference-types.json lists it; declared, the word a declaration names it by; sides, when GPMC offers it on fewer sides than its type). Every value is what probe-random and probe-random-02 held on 2026-10-28 (tests/fixtures/gpp/*/probe-random*.xml), probe-defaults-01 on 2026-10-29 (tests/fixtures/gpp/*/probe-defaults-01-*.xml), or a test domain's Services file, and every declared name and word is GPMC's dialog's, as its report (Get-GPOReport) spells it (decision 206): the actions captured; each Properties attribute in the order GPMC writes it, with what it holds (action: the item's action; text: any text; flag: 0 or 1; number: a decimal; choice: one of the codes its words name; fixed: the one value GPMC writes) and declared, its name in a declaration (a dotted name nests one map in another, Power Plan's pluggedIn and onBattery); words, the dialog's word for each code (a flag's for 1 and 0); invert, a flag declared as the dialog's opposite; scale, the written value per declared unit; absent, the word declared when GPMC writes none; optional when GPMC writes it only for some items; the item's name and status, as the first rule whose 'when' holds ('*' present, else the value written), {attribute} the attribute's value, {attribute:leaf} what follows its last backslash; its image, by action (create 0, replace 1, update 2, delete 3) or by an attribute's value, or null when GPMC writes none; together (all or none written), oneOf (exactly one written) and presentWhen (written exactly when 'when' holds); a list child, each field typed as a property is; and hidden targets GPMC writes on every item, first among its Filters, with filtersFirst when GPMC writes Filters before Properties. Anything else is refused by name.",
+  "types": [
+    {
+      "type": "DataSources",
+      "key": "dataSources",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "DataSource",
+          "declared": "dataSource",
+          "actions": [ "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "userDSN", "declared": "context", "kind": "flag", "words": { "1": "user", "0": "system" } },
+            { "name": "dsn", "declared": "dataSourceName", "kind": "text" },
+            { "name": "driver", "declared": "driver", "kind": "text" },
+            { "name": "description", "declared": "description", "kind": "text" },
+            { "name": "username", "declared": "userName", "kind": "text" },
+            { "name": "cpassword", "kind": "fixed", "value": "" }
+          ],
+          "list": {
+            "element": "Attributes",
+            "item": "Attribute",
+            "key": "attributes",
+            "fields": [
+              { "name": "name", "declared": "name", "kind": "text" },
+              { "name": "value", "declared": "value", "kind": "text" }
+            ]
+          },
+          "name": [ { "text": "{dsn}" } ],
+          "status": [],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "Devices",
+      "key": "devices",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "Device",
+          "declared": "device",
+          "actions": null,
+          "properties": [
+            {
+              "name": "deviceAction",
+              "declared": "deviceAction",
+              "kind": "choice",
+              "words": { "ENABLE": "useThisDevice", "DISABLE": "doNotUseThisDevice" }
+            },
+            { "name": "deviceClass", "declared": "deviceClass", "kind": "text" },
+            { "name": "deviceType", "declared": "deviceType", "kind": "text" },
+            { "name": "deviceClassGUID", "declared": "deviceClassGuid", "kind": "text" },
+            { "name": "deviceTypeID", "declared": "deviceTypeId", "kind": "text" }
+          ],
+          "name": [ { "text": "{deviceType}" } ],
+          "status": [],
+          "image": { "by": "deviceAction", "map": { "ENABLE": "0", "DISABLE": "1" } }
+        }
+      ]
+    },
+    {
+      "type": "EnvironmentVariables",
+      "key": "environmentVariables",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "EnvironmentVariable",
+          "declared": "environmentVariable",
+          "actions": [ "create", "replace", "update", "delete" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "name", "declared": "variable", "kind": "text" },
+            { "name": "value", "declared": "value", "kind": "text" },
+            { "name": "user", "declared": "context", "kind": "flag", "words": { "1": "user", "0": "system" } },
+            { "name": "partial", "declared": "addValueToVariable", "kind": "flag" }
+          ],
+          "name": [ { "text": "{name}" } ],
+          "status": [ { "when": { "action": "D" }, "text": "{name}" }, { "text": "{name} = {value}" } ],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "FolderOptions",
+      "key": "folderOptions",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "FileType",
+          "declared": "fileType",
+          "sides": [ "Machine" ],
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "fileExt", "declared": "fileExtension", "kind": "text" },
+            { "name": "application", "declared": "associatedClass", "kind": "text" },
+            { "name": "appProgID", "declared": "associatedClassProgId", "kind": "text" },
+            { "name": "configActions", "declared": "configureClassSettings", "kind": "flag" },
+            { "name": "iconPath", "declared": "iconFilePath", "kind": "text", "optional": true },
+            { "name": "iconIndex", "declared": "iconIndex", "kind": "number", "maximum": 2147483647, "optional": true },
+            { "name": "confirmOpen", "declared": "confirmOpenAfterDownload", "kind": "flag", "optional": true },
+            { "name": "alwaysShow", "declared": "alwaysShowExtension", "kind": "flag", "optional": true },
+            { "name": "sameWindow", "declared": "browseInSameWindow", "kind": "flag", "optional": true }
+          ],
+          "presentWhen": [
+            { "field": "iconPath", "when": { "configActions": "1" } },
+            { "field": "iconIndex", "when": { "configActions": "1" } },
+            { "field": "confirmOpen", "when": { "configActions": "1" } },
+            { "field": "alwaysShow", "when": { "configActions": "1" } },
+            { "field": "sameWindow", "when": { "configActions": "1" } }
+          ],
+          "list": {
+            "element": "Actions",
+            "item": "Action",
+            "key": "actions",
+            "fields": [
+              { "name": "name", "declared": "action", "kind": "text" },
+              { "name": "appUsed", "declared": "application", "kind": "text" },
+              { "name": "default", "declared": "setAsDefault", "kind": "flag" },
+              { "name": "useDDE", "declared": "useDde", "kind": "flag" },
+              { "name": "ddeMessage", "declared": "ddeMessage", "kind": "text" },
+              { "name": "ddeApplication", "declared": "ddeApplication", "kind": "text" },
+              { "name": "ddeAppNotRunning", "declared": "ddeApplicationNotRunning", "kind": "text" },
+              { "name": "ddeTopic", "declared": "ddeTopic", "kind": "text" }
+            ]
+          },
+          "name": [ { "text": "{fileExt}" } ],
+          "status": [],
+          "image": { "by": "action" }
+        },
+        {
+          "element": "OpenWith",
+          "declared": "openWith",
+          "sides": [ "User" ],
+          "actions": [ "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "fileExtension", "declared": "fileExtension", "kind": "text" },
+            { "name": "applicationPath", "declared": "associatedProgram", "kind": "text" },
+            { "name": "default", "declared": "setAsDefault", "kind": "flag" }
+          ],
+          "name": [ { "text": "{fileExtension}" } ],
+          "status": [],
+          "image": { "by": "action" }
+        },
+        {
+          "element": "GlobalFolderOptionsVista",
+          "declared": "folderOptions",
+          "sides": [ "User" ],
+          "actions": null,
+          "properties": [
+            { "name": "alwaysShowIcons", "declared": "alwaysShowIconsNeverThumbnails", "kind": "flag" },
+            { "name": "alwaysShowMenus", "declared": "alwaysShowMenus", "kind": "flag" },
+            { "name": "displayIconThumb", "declared": "displayFileIconOnThumbnails", "kind": "flag" },
+            { "name": "displayFileSize", "declared": "displayFileSizeInFolderTips", "kind": "flag" },
+            { "name": "displaySimpleFolders", "declared": "displaySimpleFolderViewInNavigationPane", "kind": "flag" },
+            { "name": "fullPath", "declared": "displayFullPathInTitleBar", "kind": "flag" },
+            {
+              "name": "hidden",
+              "declared": "hiddenFilesAndFolders",
+              "kind": "choice",
+              "words": { "SHOW": "showHiddenFilesAndFolders" }
+            },
+            { "name": "hideFileExt", "declared": "hideExtensionsForKnownFileTypes", "kind": "flag" },
+            {
+              "name": "showSuperHidden",
+              "declared": "hideProtectedOperatingSystemFiles",
+              "kind": "flag",
+              "invert": true
+            },
+            { "name": "separateProcess", "declared": "launchFolderWindowsInSeparateProcess", "kind": "flag" },
+            {
+              "name": "classicViewState",
+              "declared": "rememberEachFolderViewSettings",
+              "kind": "flag",
+              "invert": true
+            },
+            { "name": "persistBrowsers", "declared": "restorePreviousFolderWindowsAtLogon", "kind": "flag" },
+            { "name": "showDriveLetter", "declared": "showDriveLetters", "kind": "flag", "invert": true },
+            { "name": "showCompColor", "declared": "showEncryptedOrCompressedFilesInColor", "kind": "flag" },
+            { "name": "showInfoTip", "declared": "showPopUpDescriptionForItems", "kind": "flag" },
+            { "name": "showPreviewHandlers", "declared": "showPreviewHandlersInPreviewPane", "kind": "flag" },
+            { "name": "useCheckBoxes", "declared": "useCheckBoxesToSelectItems", "kind": "flag" },
+            { "name": "useSharingWizard", "declared": "useSharingWizard", "kind": "flag" },
+            {
+              "name": "listViewTyping",
+              "declared": "whenTypingIntoListView",
+              "kind": "choice",
+              "words": { "SELECT": "selectTheTypedItemInTheView" }
+            }
+          ],
+          "name": [ { "text": "Folder Options (At least Windows Vista)" } ],
+          "status": [],
+          "image": null,
+          "filtersFirst": true,
+          "hidden": [
+            {
+              "name": "FilterCollection",
+              "attribute": [ [ "hidden", "1" ], [ "bool", "AND" ], [ "not", "0" ] ],
+              "child": [
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "XP" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                },
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "2K3" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                },
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "2K3R2" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "IniFiles",
+      "key": "iniFiles",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "Ini",
+          "declared": "iniFile",
+          "actions": [ "replace", "update" ],
+          "properties": [
+            { "name": "path", "declared": "filePath", "kind": "text" },
+            { "name": "section", "declared": "sectionName", "kind": "text" },
+            { "name": "value", "declared": "propertyValue", "kind": "text" },
+            { "name": "property", "declared": "propertyName", "kind": "text" },
+            { "name": "action", "kind": "action" }
+          ],
+          "name": [ { "text": "{property}" } ],
+          "status": [ { "text": "{property}" } ],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "NetworkOptions",
+      "key": "networkOptions",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "DUN",
+          "declared": "networkConnection",
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            {
+              "name": "user",
+              "declared": "context",
+              "kind": "flag",
+              "words": { "1": "userConnection", "0": "allUsersConnection" }
+            },
+            { "name": "name", "declared": "connectionName", "kind": "text" },
+            { "name": "phoneNumber", "declared": "phoneNumber", "kind": "text" }
+          ],
+          "name": [ { "text": "{name}" } ],
+          "status": [],
+          "image": { "by": "action" }
+        },
+        {
+          "element": "VPN",
+          "declared": "vpnConnection",
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            {
+              "name": "user",
+              "declared": "context",
+              "kind": "flag",
+              "words": { "1": "userConnection", "0": "allUsersConnection" }
+            },
+            { "name": "name", "declared": "connectionName", "kind": "text" },
+            { "name": "ipAddress", "declared": "ipAddress", "kind": "text" },
+            { "name": "useDNS", "declared": "useDnsName", "kind": "flag" },
+            { "name": "useIPv6", "declared": "useIPv6Address", "kind": "flag", "optional": true },
+            { "name": "dialFirst", "declared": "connectToPublicNetworkFirst", "kind": "text" },
+            { "name": "trayIcon", "declared": "showIconWhenConnected", "kind": "flag" }
+          ],
+          "presentWhen": [ { "field": "useIPv6", "when": { "useDNS": "0" } } ],
+          "name": [ { "text": "{name}" } ],
+          "status": [],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "NetworkShares",
+      "key": "networkShares",
+      "sides": [ "Machine" ],
+      "kinds": [
+        {
+          "element": "NetShare",
+          "declared": "networkShare",
+          "actions": [ "create", "replace", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "name", "declared": "shareName", "kind": "text" },
+            { "name": "path", "declared": "folderPath", "kind": "text", "optional": true },
+            { "name": "comment", "declared": "comment", "kind": "text" },
+            { "name": "allRegular", "declared": "allRegularShares", "kind": "flag", "optional": true },
+            { "name": "allHidden", "declared": "allHiddenNonAdministrativeShares", "kind": "flag", "optional": true },
+            {
+              "name": "allAdminDrive",
+              "declared": "allAdministrativeDriveLetterShares",
+              "kind": "flag",
+              "optional": true
+            },
+            {
+              "name": "limitUsers",
+              "declared": "userLimit",
+              "kind": "choice",
+              "words": { "SET_LIMIT": "specifiedNumber", "MAX_ALLOWED": "maximumAllowed", "NO_CHANGE": "noChange" }
+            },
+            { "name": "userLimit", "declared": "allowThisNumberOfUsers", "kind": "number", "unit": "users", "maximum": 9999, "optional": true },
+            {
+              "name": "abe",
+              "declared": "accessBasedEnumeration",
+              "kind": "choice",
+              "words": { "ENABLE": "enable", "DISABLE": "disable", "NO_CHANGE": "noChange" }
+            }
+          ],
+          "together": [ [ "allRegular", "allHidden", "allAdminDrive" ] ],
+          "presentWhen": [ { "field": "userLimit", "when": { "limitUsers": "SET_LIMIT" } } ],
+          "name": [
+            {
+              "when": { "allRegular": "1", "allHidden": "1", "allAdminDrive": "1" },
+              "text": "All regular and hidden and drive-letter shares"
+            },
+            { "when": { "path": "*" }, "text": "{name}" }
+          ],
+          "status": [],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "PowerOptions",
+      "key": "powerOptions",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "GlobalPowerOptionsV2",
+          "declared": "powerPlan",
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            {
+              "name": "nameGuid",
+              "declared": "name",
+              "kind": "choice",
+              "words": {
+                "{381B4222-F694-41F0-9685-FF5BB260DF2E}": "balanced",
+                "{8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C}": "highPerformance",
+                "{A1841308-3541-4FAB-BC81-F71556F20B4A}": "powerSaver"
+              }
+            },
+            { "name": "default", "declared": "makeActive", "kind": "flag" },
+            {
+              "name": "requireWakePwdAC",
+              "declared": "requirePasswordOnWakeup.pluggedIn",
+              "kind": "choice",
+              "words": { "YES": "yes" }
+            },
+            {
+              "name": "requireWakePwdDC",
+              "declared": "requirePasswordOnWakeup.onBattery",
+              "kind": "choice",
+              "words": { "YES": "yes" }
+            },
+            { "name": "turnOffHDAC", "declared": "turnOffHardDiskAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "turnOffHDDC", "declared": "turnOffHardDiskAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "sleepAfterAC", "declared": "sleepAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "sleepAfterDC", "declared": "sleepAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            {
+              "name": "allowHybridSleepAC",
+              "declared": "allowHybridSleep.pluggedIn",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            {
+              "name": "allowHybridSleepDC",
+              "declared": "allowHybridSleep.onBattery",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            { "name": "hibernateAC", "declared": "hibernateAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "hibernateDC", "declared": "hibernateAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            {
+              "name": "lidCloseAC",
+              "declared": "lidCloseAction.pluggedIn",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "lidCloseDC",
+              "declared": "lidCloseAction.onBattery",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "pbActionAC",
+              "declared": "powerButtonAction.pluggedIn",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "pbActionDC",
+              "declared": "powerButtonAction.onBattery",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "strtMenuActionAC",
+              "declared": "startMenuPowerButton.pluggedIn",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "strtMenuActionDC",
+              "declared": "startMenuPowerButton.onBattery",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "linkPwrMgmtAC",
+              "declared": "linkStatePowerManagement.pluggedIn",
+              "kind": "choice",
+              "words": { "OFF": "off", "MODERATE": "moderatePowerSavings", "MAXIMUM": "maximumPowerSavings" }
+            },
+            {
+              "name": "linkPwrMgmtDC",
+              "declared": "linkStatePowerManagement.onBattery",
+              "kind": "choice",
+              "words": { "OFF": "off", "MODERATE": "moderatePowerSavings", "MAXIMUM": "maximumPowerSavings" }
+            },
+            { "name": "procStateMinAC", "declared": "minimumProcessorStatePercent.pluggedIn", "kind": "number" },
+            { "name": "procStateMinDC", "declared": "minimumProcessorStatePercent.onBattery", "kind": "number" },
+            { "name": "procStateMaxAC", "declared": "maximumProcessorStatePercent.pluggedIn", "kind": "number" },
+            { "name": "procStateMaxDC", "declared": "maximumProcessorStatePercent.onBattery", "kind": "number" },
+            { "name": "displayOffAC", "declared": "turnOffDisplayAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "displayOffDC", "declared": "turnOffDisplayAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            {
+              "name": "adaptiveAC",
+              "declared": "adaptiveDisplay.pluggedIn",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            {
+              "name": "adaptiveDC",
+              "declared": "adaptiveDisplay.onBattery",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            {
+              "name": "critBatActionAC",
+              "declared": "criticalBatteryAction.pluggedIn",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "critBatActionDC",
+              "declared": "criticalBatteryAction.onBattery",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            { "name": "lowBatteryLvlAC", "declared": "lowBatteryLevelPercent.pluggedIn", "kind": "number" },
+            { "name": "lowBatteryLvlDC", "declared": "lowBatteryLevelPercent.onBattery", "kind": "number" },
+            { "name": "critBatteryLvlAC", "declared": "criticalBatteryLevelPercent.pluggedIn", "kind": "number" },
+            { "name": "critBatteryLvlDC", "declared": "criticalBatteryLevelPercent.onBattery", "kind": "number" },
+            {
+              "name": "lowBatteryNotAC",
+              "declared": "lowBatteryNotification.pluggedIn",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            {
+              "name": "lowBatteryNotDC",
+              "declared": "lowBatteryNotification.onBattery",
+              "kind": "choice",
+              "words": { "ON": "on", "OFF": "off" }
+            },
+            {
+              "name": "lowBatteryActionAC",
+              "declared": "lowBatteryAction.pluggedIn",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            },
+            {
+              "name": "lowBatteryActionDC",
+              "declared": "lowBatteryAction.onBattery",
+              "kind": "choice",
+              "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
+            }
+          ],
+          "name": [ { "text": "Power Plan (At least Windows 7)" } ],
+          "status": [],
+          "image": { "by": "action" },
+          "filtersFirst": true,
+          "hidden": [
+            {
+              "name": "FilterCollection",
+              "attribute": [ [ "hidden", "1" ], [ "bool", "AND" ], [ "not", "0" ] ],
+              "child": [
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "XP" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                },
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "2K3" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                },
+                {
+                  "name": "FilterOs",
+                  "attribute": [
+                    [ "hidden", "1" ], [ "not", "1" ], [ "bool", "AND" ], [ "class", "NT" ], [ "version", "2K3R2" ],
+                    [ "type", "NE" ], [ "edition", "NE" ], [ "sp", "NE" ]
+                  ],
+                  "child": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Printers",
+      "key": "printers",
+      "sides": [ "Machine", "User" ],
+      "kinds": [
+        {
+          "element": "SharedPrinter",
+          "declared": "sharedPrinter",
+          "sides": [ "User" ],
+          "actions": [ "update", "delete" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "comment", "kind": "fixed", "value": "" },
+            { "name": "path", "declared": "sharePath", "kind": "text" },
+            { "name": "location", "kind": "fixed", "value": "" },
+            { "name": "default", "declared": "setAsDefault", "kind": "flag" },
+            { "name": "skipLocal", "declared": "onlyIfLocalPrinterNotPresent", "kind": "flag" },
+            { "name": "deleteAll", "declared": "deleteAll", "kind": "flag" },
+            { "name": "persistent", "declared": "reconnect", "kind": "flag" },
+            { "name": "deleteMaps", "declared": "unmapAllLocalPorts", "kind": "flag" },
+            { "name": "port", "declared": "localPort", "kind": "text" }
+          ],
+          "name": [ { "when": { "deleteAll": "1" }, "text": "Delete All" }, { "text": "{path:leaf}" } ],
+          "status": [ { "when": { "deleteAll": "1" }, "text": "Delete All" }, { "text": "{path:leaf}" } ],
+          "image": { "by": "action" }
+        },
+        {
+          "element": "PortPrinter",
+          "declared": "tcpIpPrinter",
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "ipAddress", "declared": "ipAddress", "kind": "text" },
+            { "name": "action", "kind": "action" },
+            { "name": "location", "declared": "location", "kind": "text" },
+            { "name": "localName", "declared": "localName", "kind": "text" },
+            { "name": "comment", "declared": "comment", "kind": "text" },
+            { "name": "default", "declared": "setAsDefault", "kind": "flag" },
+            { "name": "skipLocal", "declared": "onlyIfLocalPrinterNotPresent", "kind": "flag" },
+            { "name": "useDNS", "declared": "useDnsName", "kind": "flag" },
+            { "name": "useIPv6", "declared": "useIPv6Address", "kind": "flag" },
+            { "name": "path", "declared": "sharedPrinterPath", "kind": "text" },
+            { "name": "deleteAll", "declared": "deleteAll", "kind": "flag" },
+            { "name": "lprQueue", "declared": "lprQueueName", "kind": "text", "optional": true },
+            { "name": "snmpCommunity", "declared": "snmpCommunityName", "kind": "text", "optional": true },
+            {
+              "name": "protocol",
+              "declared": "protocol",
+              "kind": "choice",
+              "words": { "PROTOCOL_RAWTCP_TYPE": "raw" },
+              "optional": true
+            },
+            { "name": "portNumber", "declared": "portNumber", "kind": "number", "optional": true },
+            { "name": "doubleSpool", "declared": "lprByteCountingEnabled", "kind": "flag", "optional": true },
+            { "name": "snmpEnabled", "declared": "snmpStatusEnabled", "kind": "flag", "optional": true },
+            { "name": "snmpDevIndex", "declared": "snmpDeviceIndex", "kind": "number", "minimum": 1, "maximum": 9999, "optional": true }
+          ],
+          "together": [
+            [ "lprQueue", "snmpCommunity", "protocol", "portNumber", "doubleSpool", "snmpEnabled", "snmpDevIndex" ]
+          ],
+          "name": [ { "text": "{ipAddress}" } ],
+          "status": [ { "text": "{ipAddress}" } ],
+          "image": { "by": "action" }
+        },
+        {
+          "element": "LocalPrinter",
+          "declared": "localPrinter",
+          "actions": [ "create", "update" ],
+          "properties": [
+            { "name": "action", "kind": "action" },
+            { "name": "name", "declared": "name", "kind": "text" },
+            { "name": "port", "declared": "port", "kind": "text" },
+            { "name": "path", "declared": "sharedPrinterPath", "kind": "text" },
+            { "name": "default", "declared": "setAsDefault", "kind": "flag" },
+            { "name": "deleteAll", "declared": "deleteAll", "kind": "flag" },
+            { "name": "location", "declared": "location", "kind": "text" },
+            { "name": "comment", "declared": "comment", "kind": "text" }
+          ],
+          "name": [ { "text": "{name}" } ],
+          "status": [ { "text": "{location}" } ],
+          "image": { "by": "action" }
+        }
+      ]
+    },
+    {
+      "type": "RegionalOptions",
+      "key": "regionalOptions",
+      "sides": [ "User" ],
+      "kinds": [
+        {
+          "element": "RegionalOptions",
+          "declared": "regionalOptions",
+          "actions": null,
+          "properties": [
+            { "name": "localeId", "declared": "userLocaleId", "kind": "number", "minimum": 1, "maximum": 1048575 },
+            { "name": "localeName", "declared": "userLocale", "kind": "text" },
+            { "name": "numDeciSymbol", "declared": "decimalSymbol", "kind": "text", "optional": true }
+          ],
+          "name": [ { "text": "{localeName}" } ],
+          "status": [],
+          "image": null
+        }
+      ]
+    },
+    {
+      "type": "Services",
+      "key": "services",
+      "sides": [ "Machine" ],
+      "kinds": [
+        {
+          "element": "NTService",
+          "declared": "service",
+          "actions": null,
+          "properties": [
+            {
+              "name": "startupType",
+              "declared": "startupType",
+              "kind": "choice",
+              "words": {
+                "NOCHANGE": "noChange",
+                "AUTODELAYED": "automaticDelayedStart",
+                "AUTOMATIC": "automatic",
+                "MANUAL": "manual",
+                "DISABLED": "disabled"
+              }
+            },
+            { "name": "serviceName", "declared": "serviceName", "kind": "text" },
+            {
+              "name": "serviceAction",
+              "declared": "serviceAction",
+              "kind": "choice",
+              "words": {
+                "START": "startService",
+                "STOP": "stopService",
+                "RESTART_IF_REQUIRED": "restartServiceIfRequired"
+              },
+              "absent": "noChange",
+              "optional": true
+            },
+            { "name": "timeout", "declared": "waitTimeoutSeconds", "kind": "number", "unit": "seconds", "maximum": 9999 },
+            { "name": "accountName", "declared": "logOnServiceAs", "kind": "text", "optional": true },
+            { "name": "interact", "declared": "allowServiceToInteractWithDesktop", "kind": "flag", "optional": true },
+            {
+              "name": "firstFailure",
+              "declared": "firstFailure",
+              "kind": "choice",
+              "words": {
+                "NOACTION": "takeNoAction",
+                "RESTART": "restartTheService",
+                "RUNCMD": "runAProgram",
+                "REBOOT": "restartTheComputer"
+              },
+              "absent": "noChange",
+              "optional": true
+            },
+            {
+              "name": "secondFailure",
+              "declared": "secondFailure",
+              "kind": "choice",
+              "words": {
+                "NOACTION": "takeNoAction",
+                "RESTART": "restartTheService",
+                "RUNCMD": "runAProgram",
+                "REBOOT": "restartTheComputer"
+              },
+              "absent": "noChange",
+              "optional": true
+            },
+            {
+              "name": "thirdFailure",
+              "declared": "subsequentFailures",
+              "kind": "choice",
+              "words": {
+                "NOACTION": "takeNoAction",
+                "RESTART": "restartTheService",
+                "RUNCMD": "runAProgram",
+                "REBOOT": "restartTheComputer"
+              },
+              "absent": "noChange",
+              "optional": true
+            },
+            {
+              "name": "resetFailCountDelay",
+              "declared": "resetFailCountAfterDays",
+              "kind": "number",
+              "scale": 86400,
+              "unit": "days",
+              "maximum": 9999,
+              "optional": true
+            },
+            {
+              "name": "restartServiceDelay",
+              "declared": "restartServiceAfterMinutes",
+              "kind": "number",
+              "scale": 60000,
+              "unit": "minutes",
+              "maximum": 9999,
+              "optional": true
+            },
+            {
+              "name": "restartComputerDelay",
+              "declared": "restartComputerAfterMinutes",
+              "kind": "number",
+              "scale": 60000,
+              "unit": "minutes",
+              "maximum": 9999,
+              "optional": true
+            },
+            { "name": "program", "declared": "runThisProgram", "kind": "text", "optional": true },
+            { "name": "args", "declared": "commandLineParameters", "kind": "text", "optional": true },
+            { "name": "append", "declared": "appendFailCountToEndOfCommandLine", "kind": "flag", "optional": true }
+          ],
+          "together": [ [ "firstFailure", "secondFailure", "thirdFailure", "resetFailCountDelay" ] ],
+          "name": [ { "text": "{serviceName}" } ],
+          "status": [],
+          "image": {
+            "by": "startupType",
+            "map": { "NOCHANGE": "0", "AUTODELAYED": "1", "AUTOMATIC": "2", "MANUAL": "3", "DISABLED": "4" }
+          }
+        }
+      ]
+    }
+  ]
+}

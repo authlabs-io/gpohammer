@@ -1,0 +1,27 @@
+# Pester report written by tooling/test.ps1 -Build
+tests/results.xml
+
+# Scratch probes. Not a test directory, not source, not referenced by anything that ships.
+.scratch/
+
+# Module build output
+output/
+
+# Local copy of a real domain's SYSVOL Policies tree (and ADMX central store). Reference corpus
+# only; real domain configuration never enters git. Curated, reviewed captures live in
+# tests/fixtures/.
+/Policies/
+/policies/
+
+# Local copies of Microsoft's protocol specifications (PDF, ~86 MB). Large binaries that are
+# re-downloadable, so they stay out of git; the folder's README.md (tracked) lists what to fetch.
+/docs/reference/Windows Protocols/*.pdf
+
+# Snapshot of the user's well-known SID query (domain SIDs; research input, not tool data). PRD-0005.
+sidmapping.clixml
+
+# Builder worktrees the Agent tool makes (decision 466)
+.claude/worktrees/
+
+# Drafts not for the repo: posts, notes
+/docs/drafts/

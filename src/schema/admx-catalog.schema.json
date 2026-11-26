@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:admx-catalog:1",
+  "title": "GPOHammer ADMX catalog line",
+  "description": "One line of the ADMX catalog file, <repo>/.gpohammer/admx-catalog.json, that Export-AdmxCatalog writes as JSON Lines (decisions 330, 332, 381): the first line is the header, every other line an entry, one per policy and side. Validate each line on its own; a line with kind is the header.",
+  "if": { "type": "object", "required": ["kind"] },
+  "then": { "$ref": "#/$defs/header" },
+  "else": { "$ref": "#/$defs/entry" },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9A-F]{64}$" },
+    "header": {
+      "description": "The catalog's first line: what it is, the store it was built from and when, so a later run can tell the store changed (Test-AdmxCatalog).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "about", "store", "language", "hash", "built", "policies", "files"],
+      "properties": {
+        "kind": { "const": "admx-catalog" },
+        "about": { "description": "How a policy is declared, in words.", "type": "string", "minLength": 1 },
+        "store": { "description": "The central store's full path as it was read.", "type": "string", "minLength": 1 },
+        "language": { "description": "The ADML language read, such as en-US.", "type": "string", "minLength": 1 },
+        "hash": {
+          "description": "SHA-256 over the store's file list (path, size, write time), uppercase hex.",
+          "$ref": "#/$defs/sha256"
+        },
+        "built": { "description": "When the catalog was built, UTC, ISO 8601.", "type": "string", "format": "date-time" },
+        "policies": { "description": "The number of entry lines that follow.", "type": "integer", "minimum": 0 },
+        "files": {
+          "description": "Each .admx file, and each .adml file of the language, the store read.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "length", "lastWriteTimeUtc", "hash"],
+            "properties": {
+              "path": { "description": "Relative to the store, lower case, / between folders.", "type": "string", "minLength": 1 },
+              "length": { "type": "integer", "minimum": 0 },
+              "lastWriteTimeUtc": { "type": "string", "format": "date-time" },
+              "hash": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        }
+      }
+    },
+    "entry": {
+      "description": "One policy on one side. A policy of class Both has two entries, computer first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "side", "policy", "label", "display", "gpmc", "node", "description", "unsupported", "presentation", "elements"],
+      "properties": {
+        "id": {
+          "description": "Where a declaration holds the policy, as an RFC 9535 JSONPath (decision 330).",
+          "type": "string",
+          "pattern": "^\\$\\.(computer|user)\\.policies\\[\\?@\\.policy=='.+'\\]$"
+        },
+        "side": { "enum": ["computer", "user"] },
+        "policy": {
+          "description": "The policy's name as a declaration writes it: <admx file>:<policy name> (decision 18).",
+          "type": "string",
+          "pattern": "^[^:]+:.+$"
+        },
+        "label": { "description": "GPMC's name for the policy.", "type": "string" },
+        "display": { "description": "What a declaration's display holds: the category path and the label.", "type": "string" },
+        "gpmc": { "description": "The full path GPMC shows, from Computer or User Configuration.", "type": "string" },
+        "node": { "enum": ["computer.policies.admin-templates", "user.policies.admin-templates"] },
+        "description": { "description": "The policy's help text.", "type": "string" },
+        "unsupported": {
+          "description": "Why import does not take the policy; empty when it does. A policy listed here is not offered to declare.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "presentation": {
+          "description": "GPMC's dialog for the policy, line by line in order (decision 384): a text line ('' for a blank one, which GPMC shows as a gap), or the element a control shows, each element at most once. Empty when the policy has no dialog.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "text": { "type": "string" },
+              "element": { "description": "An element's element field.", "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "elements": {
+          "description": "The policy's options, in the dialog's order, then any the dialog does not show in ADMX order; each required when the policy is Enabled.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/element" }
+        }
+      },
+      "if": {
+        "properties": {
+          "elements": { "contains": { "properties": { "type": { "const": "longDecimal" } }, "required": ["type"] } }
+        }
+      },
+      "then": { "properties": { "unsupported": { "minItems": 1 } } }
+    },
+    "element": {
+      "description": "One option of a policy, in the settings catalog's words (decision 383): type is the shape a declaration holds, string, list, map, integer, boolean or choice; the other fields say what GPMC's dialog offers, never which control draws it. longDecimal is the ADMX kind import does not take; its entry is unsupported.",
+      "type": "object",
+      "required": ["id", "element", "label", "type", "whenLeftOut"],
+      "properties": {
+        "id": { "description": "The entry's id followed by the element's place in elements.", "type": "string", "minLength": 1 },
+        "element": { "description": "The element's id in the ADMX, the key a declaration's elements uses.", "type": "string", "minLength": 1 },
+        "label": { "description": "The presentation's label, or the element id when it has none.", "type": "string", "minLength": 1 },
+        "type": { "enum": ["string", "list", "map", "integer", "boolean", "choice", "longDecimal"] },
+        "whenLeftOut": {
+          "description": "An Enabled policy needs every element (PRD-0004 decision 2).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required"],
+          "properties": { "required": { "const": true } }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "string" } } },
+          "then": {
+            "dependentRequired": { "values": ["freeText"], "freeText": ["values"] },
+            "properties": {
+              "maxLength": { "type": "integer", "minimum": 0 },
+              "values": {
+                "description": "A combo box's suggestions, in the order GPMC lists them; freeText says any other text is taken too.",
+                "$ref": "#/$defs/values"
+              },
+              "freeText": { "const": true },
+              "default": { "description": "What GPMC fills in.", "type": "string" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "list" } } },
+          "then": {
+            "dependentRequired": { "entryName": ["duplicates"], "duplicates": ["entryName"] },
+            "required": ["minItems"],
+            "properties": {
+              "minItems": { "description": "The fewest entries an Enabled policy takes: one, none of them empty (decision 427).", "const": 1 },
+              "maxItems": { "description": "A multi-line text's most lines (the ADMX maxStrings).", "type": "integer", "minimum": 0 },
+              "maxLength": { "description": "A multi-line text's longest line.", "type": "integer", "minimum": 0 },
+              "entryName": {
+                "description": "A list box entry's registry value name: numbered, 1, 2, 3 and so on; value, the entry itself. A multi-line text has none.",
+                "enum": ["numbered", "value"]
+              },
+              "duplicates": { "description": "What a repeated entry does: kept, when numbered; refused, when named by its value (names ignore case).", "enum": ["kept", "refused"] }
+            },
+            "if": { "properties": { "entryName": { "const": "numbered" } }, "required": ["entryName"] },
+            "then": { "properties": { "duplicates": { "const": "kept" } } },
+            "else": { "properties": { "duplicates": { "const": "refused" } } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "map" } } },
+          "then": {
+            "required": ["entryName", "minProperties"],
+            "properties": {
+              "entryName": { "description": "Each entry's registry value name is the map's key, as declared.", "const": "given" },
+              "minProperties": { "description": "The fewest entries an Enabled policy takes: one, each with a non-empty name and data (decision 427).", "const": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "integer" } } },
+          "then": {
+            "required": ["minimum", "maximum"],
+            "properties": {
+              "minimum": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+              "maximum": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+              "step": { "description": "The spin step; left out when the box does not spin.", "type": "integer", "minimum": 1, "maximum": 4294967295 },
+              "default": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "boolean" } } },
+          "then": { "properties": { "default": { "type": "boolean" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "choice" } } },
+          "then": {
+            "required": ["values"],
+            "properties": {
+              "values": {
+                "description": "The drop-down's items, in order; a declaration holds one value. For ADMX the value is the item's display text, so value and label are the same (ADR-0008 rule 12).",
+                "$ref": "#/$defs/values"
+              },
+              "default": { "description": "One of values.", "type": "string" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "longDecimal" } } },
+          "then": { "properties": { "default": { "type": "integer", "minimum": 0 } } }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "values": {
+      "description": "The settings catalog's values shape: each value a declaration may hold, with GPMC's words for it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "label"],
+        "properties": {
+          "value": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      }
+    }
+  }
+}

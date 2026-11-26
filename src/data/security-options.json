@@ -1,0 +1,548 @@
+{
+  "comment": "The Security Options registry values by GPMC's names (decision 365): key, the value's path as a securityTemplate declares it; type, the registry type Windows fixes for it (decision 481); name, what the Group Policy editor and GPMC's report call it; values, the words a number reads as (Enabled and Disabled, or a choice's label); unit, the phrase after a number; bits, a bitmask's bits by their names, each shown as a row of its own (decision 366). Written by docs/reference/scripts/security-options/export.ps1 from Windows' sceregvl.inf and wsecedit.dll (Windows 11 26300, en-GB), on 2026-11-15.",
+  "options": [
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\AuditBaseObjects",
+      "type": "REG_DWORD",
+      "name": "Audit: Audit the access of global system objects",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\CrashOnAuditFail",
+      "type": "REG_DWORD",
+      "name": "Audit: Shut down system immediately if unable to log security audits",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\DisableDomainCreds",
+      "type": "REG_DWORD",
+      "name": "Network access: Do not allow storage of passwords and credentials for network authentication",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\EveryoneIncludesAnonymous",
+      "type": "REG_DWORD",
+      "name": "Network access: Let Everyone permissions apply to anonymous users",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\ForceGuest",
+      "type": "REG_DWORD",
+      "name": "Network access: Sharing and security model for local accounts",
+      "values": {
+        "0": "Classic - local users authenticate as themselves",
+        "1": "Guest only - local users authenticate as Guest"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\FullPrivilegeAuditing",
+      "type": "REG_BINARY",
+      "name": "Audit: Audit the use of Backup and Restore privilege",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\LimitBlankPasswordUse",
+      "type": "REG_DWORD",
+      "name": "Accounts: Limit local account use of blank passwords to console logon only",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\LmCompatibilityLevel",
+      "type": "REG_DWORD",
+      "name": "Network security: LAN Manager authentication level",
+      "values": {
+        "0": "Send LM & NTLM responses",
+        "1": "Send LM & NTLM - use NTLMv2 session security if negotiated",
+        "2": "Send NTLM response only",
+        "3": "Send NTLMv2 response only",
+        "4": "Send NTLMv2 response only. Refuse LM",
+        "5": "Send NTLMv2 response only. Refuse LM & NTLM"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\MSV1_0\\NTLMMinClientSec",
+      "type": "REG_DWORD",
+      "name": "Network security: Minimum session security for NTLM SSP based (including secure RPC) clients",
+      "bits": {
+        "524288": "Require NTLMv2 session security",
+        "536870912": "Require 128-bit encryption"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\MSV1_0\\NTLMMinServerSec",
+      "type": "REG_DWORD",
+      "name": "Network security: Minimum session security for NTLM SSP based (including secure RPC) servers",
+      "bits": {
+        "524288": "Require NTLMv2 session security",
+        "536870912": "Require 128-bit encryption"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\NoLMHash",
+      "type": "REG_DWORD",
+      "name": "Network security: Do not store LAN Manager hash value on next password change",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\RestrictAnonymous",
+      "type": "REG_DWORD",
+      "name": "Network access: Do not allow anonymous enumeration of SAM accounts and shares",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\RestrictAnonymousSAM",
+      "type": "REG_DWORD",
+      "name": "Network access: Do not allow anonymous enumeration of SAM accounts",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\SubmitControl",
+      "type": "REG_DWORD",
+      "name": "Domain controller: Allow server operators to schedule tasks",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\SCENoApplyLegacyAuditPolicy",
+      "type": "REG_DWORD",
+      "name": "Audit: Force audit policy subcategory settings (Windows Vista or later) to override audit policy category settings",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\SAM\\RelaxMinimumPasswordLengthLimits",
+      "type": "REG_DWORD",
+      "name": "Relax minimum password length limits",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\SAM\\MinimumPasswordLengthAudit",
+      "type": "REG_DWORD",
+      "name": "Minimum password length audit"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Print\\Providers\\LanMan Print Services\\Servers\\AddPrinterDrivers",
+      "type": "REG_DWORD",
+      "name": "Devices: Prevent users from installing printer drivers",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\SecurePipeServers\\Winreg\\AllowedPaths\\Machine",
+      "type": "REG_MULTI_SZ",
+      "name": "Network access: Remotely accessible registry paths and sub-paths"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\SecurePipeServers\\Winreg\\AllowedExactPaths\\Machine",
+      "type": "REG_MULTI_SZ",
+      "name": "Network access: Remotely accessible registry paths"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Session Manager\\Kernel\\ObCaseInsensitive",
+      "type": "REG_DWORD",
+      "name": "System objects: Require case insensitivity for non-Windows subsystems",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\ClearPageFileAtShutdown",
+      "type": "REG_DWORD",
+      "name": "Shutdown: Clear virtual memory pagefile",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Session Manager\\ProtectionMode",
+      "type": "REG_DWORD",
+      "name": "System objects: Strengthen default permissions of internal system objects (e.g. Symbolic Links)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Control\\Session Manager\\SubSystems\\optional",
+      "type": "REG_MULTI_SZ",
+      "name": "System settings: Optional subsystems"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\EnableSecuritySignature",
+      "type": "REG_DWORD",
+      "name": "Microsoft network server: Digitally sign communications (if client agrees)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\RequireSecuritySignature",
+      "type": "REG_DWORD",
+      "name": "Microsoft network server: Digitally sign communications (always)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\EnableForcedLogOff",
+      "type": "REG_DWORD",
+      "name": "Microsoft network server: Disconnect clients when logon hours expire",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\AutoDisconnect",
+      "type": "REG_DWORD",
+      "name": "Microsoft network server: Amount of idle time required before suspending session",
+      "unit": "minutes"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\RestrictNullSessAccess",
+      "type": "REG_DWORD",
+      "name": "Network access: Restrict anonymous access to Named Pipes and Shares",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\NullSessionPipes",
+      "type": "REG_MULTI_SZ",
+      "name": "Network access: Named Pipes that can be accessed anonymously"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanManServer\\Parameters\\NullSessionShares",
+      "type": "REG_MULTI_SZ",
+      "name": "Network access: Shares that can be accessed anonymously"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\\EnableSecuritySignature",
+      "type": "REG_DWORD",
+      "name": "Microsoft network client: Digitally sign communications (if server agrees)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\\RequireSecuritySignature",
+      "type": "REG_DWORD",
+      "name": "Microsoft network client: Digitally sign communications (always)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\\EnablePlainTextPassword",
+      "type": "REG_DWORD",
+      "name": "Microsoft network client: Send unencrypted password to third-party SMB servers",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LDAP\\LDAPClientIntegrity",
+      "type": "REG_DWORD",
+      "name": "Network security: LDAP client signing requirements",
+      "values": {
+        "0": "None",
+        "1": "Negotiate signing",
+        "2": "Require signing"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\LDAP\\LDAPClientConfidentiality",
+      "type": "REG_DWORD",
+      "name": "Network security: LDAP client encryption requirements",
+      "values": {
+        "0": "None",
+        "1": "Negotiate sealing",
+        "2": "Require sealing"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\DisablePasswordChange",
+      "type": "REG_DWORD",
+      "name": "Domain member: Disable machine account password changes",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\MaximumPasswordAge",
+      "type": "REG_DWORD",
+      "name": "Domain member: Maximum machine account password age",
+      "unit": "days"
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\RefusePasswordChange",
+      "type": "REG_DWORD",
+      "name": "Domain controller: Refuse machine account password changes",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\SignSecureChannel",
+      "type": "REG_DWORD",
+      "name": "Domain member: Digitally sign secure channel data (when possible)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\SealSecureChannel",
+      "type": "REG_DWORD",
+      "name": "Domain member: Digitally encrypt secure channel data (when possible)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\RequireSignOrSeal",
+      "type": "REG_DWORD",
+      "name": "Domain member: Digitally encrypt or sign secure channel data (always)",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\Netlogon\\Parameters\\RequireStrongKey",
+      "type": "REG_DWORD",
+      "name": "Domain member: Require strong (Windows 2000 or later) session key",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\System\\CurrentControlSet\\Services\\NTDS\\Parameters\\LDAPServerIntegrity",
+      "type": "REG_DWORD",
+      "name": "Domain controller: LDAP server signing requirements",
+      "values": {
+        "1": "None",
+        "2": "Require signing"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DisableCAD",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Do not require CTRL+ALT+DEL",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DontDisplayLastUserName",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Don't display last signed-in",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DontDisplayUserName",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Don't display username at sign-in",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DontDisplayLockedUserId",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Display user information when the session is locked",
+      "values": {
+        "1": "User display name, domain and user names",
+        "2": "User display name only",
+        "3": "Do not display user information",
+        "4": "Domain and user names only"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\LegalNoticeCaption",
+      "type": "REG_SZ",
+      "name": "Interactive logon: Message title for users attempting to log on"
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\LegalNoticeText",
+      "type": "REG_MULTI_SZ",
+      "name": "Interactive logon: Message text for users attempting to log on"
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\ScForceOption",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Require Windows Hello for Business or smart card",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\ShutdownWithoutLogon",
+      "type": "REG_DWORD",
+      "name": "Shutdown: Allow system to be shut down without having to log on",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\UndockWithoutLogon",
+      "type": "REG_DWORD",
+      "name": "Devices: Allow undock without having to log on",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\NoConnectedUser",
+      "type": "REG_DWORD",
+      "name": "Accounts: Block Microsoft accounts",
+      "values": {
+        "0": "This policy is disabled",
+        "1": "Users can't add Microsoft accounts",
+        "3": "Users can't add or log on with Microsoft accounts"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Setup\\RecoveryConsole\\SecurityLevel",
+      "type": "REG_DWORD",
+      "name": "Recovery console: Allow automatic administrative logon",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Setup\\RecoveryConsole\\SetCommand",
+      "type": "REG_DWORD",
+      "name": "Recovery console: Allow floppy copy and access to all drives and all folders",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\CachedLogonsCount",
+      "type": "REG_SZ",
+      "name": "Interactive logon: Number of previous logons to cache (in case domain controller is not available)",
+      "unit": "logons"
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\ForceUnlockLogon",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Require Domain Controller authentication to unlock workstation",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\PasswordExpiryWarning",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Prompt user to change password before expiration",
+      "unit": "days"
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\ScRemoveOption",
+      "type": "REG_SZ",
+      "name": "Interactive logon: Smart card removal behavior",
+      "values": {
+        "0": "No Action",
+        "1": "Lock Workstation",
+        "2": "Force Logoff",
+        "3": "Disconnect if a remote Remote Desktop Services session",
+        "4": "Disconnect if a remote Remote Desktop Services session, regardless of logon method"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Policies\\Microsoft\\Cryptography\\ForceKeyProtection",
+      "type": "REG_DWORD",
+      "name": "System cryptography: Force strong key protection for user keys stored on the computer",
+      "values": {
+        "0": "User input is not required when new keys are stored and used",
+        "1": "User is prompted when the key is first used",
+        "2": "User must enter a password each time they use a key"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Policies\\Microsoft\\Windows\\Safer\\CodeIdentifiers\\AuthenticodeEnabled",
+      "type": "REG_DWORD",
+      "name": "System settings: Use Certificate Rules on Windows Executables for Software Restriction Policies",
+      "values": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    {
+      "key": "MACHINE\\Software\\Policies\\Microsoft\\Windows NT\\DCOM\\MachineLaunchRestriction",
+      "type": "REG_SZ",
+      "name": "DCOM: Machine Launch Restrictions in Security Descriptor Definition Language (SDDL) syntax"
+    },
+    {
+      "key": "MACHINE\\Software\\Policies\\Microsoft\\Windows NT\\DCOM\\MachineAccessRestriction",
+      "type": "REG_SZ",
+      "name": "DCOM: Machine Access Restrictions in Security Descriptor Definition Language (SDDL) syntax"
+    },
+    {
+      "key": "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\InactivityTimeoutSecs",
+      "type": "REG_DWORD",
+      "name": "Interactive logon: Machine inactivity limit",
+      "unit": "seconds"
+    }
+  ]
+}

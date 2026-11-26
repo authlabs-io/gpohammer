@@ -1,0 +1,81 @@
+{
+  "about": "Item-level targeting's declaration rules (ADR-0021 rule 7; decision 426): an address range's two forms, and which fields a registry, file or terminal session match takes, as each key's description states and the targeting engine enforces.",
+  "rules": [
+    {
+      "id": "item-level-targeting.ipv4-range-whole",
+      "kind": "requiresAll",
+      "definition": "ipAddressRangeTarget",
+      "keys": ["startAddress", "endAddress"],
+      "text": "An IPv4 range gives both startAddress and endAddress."
+    },
+    {
+      "id": "item-level-targeting.ipv6-range-whole",
+      "kind": "requiresAll",
+      "definition": "ipAddressRangeTarget",
+      "keys": ["ipv6Address", "prefixLength"],
+      "text": "An IPv6 range gives both ipv6Address and prefixLength."
+    },
+    {
+      "id": "item-level-targeting.one-range-form",
+      "kind": "excludes",
+      "definition": "ipAddressRangeTarget",
+      "keys": ["startAddress", "ipv6Address"],
+      "text": "A range is IPv4 or IPv6, not both."
+    },
+    {
+      "id": "item-level-targeting.range-needed",
+      "kind": "requiresOneOf",
+      "definition": "ipAddressRangeTarget",
+      "keys": ["startAddress", "ipv6Address"],
+      "text": "A range gives startAddress or ipv6Address."
+    },
+    {
+      "id": "item-level-targeting.registry-fields-by-match",
+      "kind": "variant",
+      "definition": "registryMatchTarget",
+      "key": "match",
+      "cases": [
+        { "values": ["valueExists"], "required": ["valueName", "valueType"] },
+        {
+          "values": ["valueData"],
+          "required": ["valueName", "valueType", "comparison"],
+          "allowed": ["valueData", "minimumVersion", "maximumVersion", "includeMinimum", "includeMaximum"]
+        },
+        { "values": ["getValue"], "required": ["valueName", "valueType", "environmentVariable"] }
+      ],
+      "text": "Every match but keyExists takes valueName and valueType; only valueData takes a comparison, of data or a version, and only getValue names an environmentVariable."
+    },
+    {
+      "id": "item-level-targeting.registry-version-range",
+      "kind": "variant",
+      "definition": "registryMatchTarget",
+      "key": "comparison",
+      "cases": [
+        { "values": ["any", "substring"], "required": ["valueData"] },
+        { "values": ["version"], "required": ["minimumVersion", "maximumVersion", "includeMinimum", "includeMaximum"] }
+      ],
+      "text": "A version comparison takes minimumVersion, maximumVersion, includeMinimum and includeMaximum; any other comparison takes valueData."
+    },
+    {
+      "id": "item-level-targeting.file-version-range",
+      "kind": "variant",
+      "definition": "fileMatchTarget",
+      "key": "match",
+      "cases": [
+        { "values": ["fileVersion"], "required": ["minimumVersion", "maximumVersion", "includeMinimum", "includeMaximum"] }
+      ],
+      "text": "A fileVersion match takes all four version fields; an exists match takes none."
+    },
+    {
+      "id": "item-level-targeting.session-fields-by-match",
+      "kind": "variant",
+      "definition": "terminalSessionTarget",
+      "key": "match",
+      "cases": [
+        { "values": ["applicationName", "clientName", "initialProgram", "sessionName", "workingDirectory"], "required": ["value"] },
+        { "values": ["clientTcpIpAddress"], "required": ["startAddress", "endAddress"] }
+      ],
+      "text": "Every match but any and clientTcpIpAddress takes value; clientTcpIpAddress takes startAddress and endAddress."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# The formatter pass in tooling/lint.ps1 compares Invoke-Formatter output to the file's exact
+# bytes. Invoke-Formatter emits LF. On Windows, core.autocrlf=true rewrites checked-out files to
+# CRLF, so a fresh clone would fail its own lint with PSFormatDiff on every file. Line endings are
+# pinned here so the harness result does not depend on a clone-time git setting.
+* text=auto
+
+*.ps1 text eol=lf
+*.psm1 text eol=lf
+*.psd1 text eol=lf
+*.ps1xml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+# The FSF's GPL text, byte for byte (decision 498).
+/LICENSE text eol=lf
+.gitattributes text eol=lf
+.githooks/pre-commit text eol=lf
+
+# Captured binary fixtures. Any normalisation corrupts them and the round-trip specs prove it.
+*.pol binary
+*.dll binary
+
+# Captured GPT files are byte-exact fixtures. gpt.ini is ANSI with CRLF and GptTmpl.inf is
+# UTF-16LE with a BOM; text=auto would normalise the first and could corrupt the second.
+tests/fixtures/** binary
+
+# Third-party files checked in byte for byte (installer/lib/powershell-yaml): no normalisation.
+installer/lib/** binary

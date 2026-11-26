@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:proposal:1",
+  "title": "GPOHammer proposal file",
+  "description": "<repo>/.gpohammer/proposals/<Id>.json, written by the Studio's Propose and read by Invoke-Proposal (decision 496). Data only, never commands: Invoke-Proposal checks every field and builds each git and gh argument list itself. A versioned contract: within one FormatVersion an added property is optional (decision 423); renaming or removing one, or changing its meaning, increments it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "FormatVersion",
+    "Id",
+    "Created",
+    "WorkingMode",
+    "DefaultBranch",
+    "Head",
+    "HeadBranch",
+    "Branch",
+    "CommitMessage",
+    "PullRequestTitle",
+    "PullRequestNotes",
+    "Changes"
+  ],
+  "properties": {
+    "FormatVersion": { "const": 1 },
+    "Id": {
+      "description": "Six hex digits; the file's name without .json.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{6}$"
+    },
+    "Created": { "description": "When the Studio wrote the proposal.", "type": "string", "format": "date-time" },
+    "WorkingMode": {
+      "description": "git-push commits and pushes to the default branch; git-pr branches, pushes and opens a pull request.",
+      "enum": ["git-push", "git-pr"]
+    },
+    "DefaultBranch": { "description": "The repository's default branch.", "type": "string", "minLength": 1 },
+    "Head": {
+      "description": "The commit the Studio saw as HEAD, 40 hex digits.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "HeadBranch": {
+      "description": "The branch the clone was on when the Studio saw it; empty when HEAD was detached.",
+      "type": "string"
+    },
+    "Branch": {
+      "description": "The branch to commit on; for git-push, the default branch.",
+      "type": "string",
+      "minLength": 1
+    },
+    "CommitMessage": { "description": "The commit message.", "type": "string", "minLength": 1 },
+    "PullRequestTitle": { "description": "The pull request's title; empty in git-push.", "type": "string" },
+    "PullRequestNotes": { "description": "The pull request's notes; may be empty.", "type": "string" },
+    "Changes": {
+      "description": "The changed paths.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Status", "Path"],
+        "properties": {
+          "Status": { "description": "A added, M modified, D deleted.", "enum": ["A", "M", "D"] },
+          "Path": {
+            "description": "Repository-relative, forward slashes.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

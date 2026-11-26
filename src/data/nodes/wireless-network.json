@@ -1,0 +1,62 @@
+[
+  {
+    "id": "computer.policies.windows.security.wireless-network",
+    "parent": "computer.policies.windows.security",
+    "label": "Wireless Network (IEEE 802.11) Policies",
+    "page": true,
+    "note": "A GPO holds at most one wireless network policy, for Windows Vista and later. It is stored as a directory object under the GPO, not as a file in SYSVOL, and is declared whole: every field is written, and a switched-off group or value is the word off or none, so turning one off shows as a changed value (PRD-0026). Under useWindowsWlanAutoConfig false only name, description and that switch are declared. A profile declares only the fields GPMC's dialog shows for its type and security: an ad hoc profile has no automatic-connection, FIPS, PMK caching or pre-authentication field, and ieee8021x is declared exactly with Open with 802.1X or an Enterprise authentication. Under ieee8021x, declare peap or smartCardOrOtherCertificate, never both. Network permissions are declared in full, apart from the profiles. The EAP-SIM, EAP-TTLS, EAP-AKA, EAP-AKA' and Tunnel EAP methods, Opportunistic Wireless Encryption, Wi-Fi keys, and the Windows XP wireless policy are refused.",
+    "example": {
+      "at": "$.computer.wirelessPolicy",
+      "value": {
+        "name": "Corporate Wi-Fi",
+        "description": "Joins office computers to Example-Corp with PEAP",
+        "useWindowsWlanAutoConfig": true,
+        "networkPermissions": {
+          "allow": [{ "ssid": "Example-Corp", "type": "infrastructure" }],
+          "deny": [{ "ssid": "Example-Guest", "type": "infrastructure" }],
+          "preventAdHocNetworks": true,
+          "preventInfrastructureNetworks": false,
+          "allowUserToViewDeniedNetworks": false,
+          "allowEveryoneToCreateAllUserProfiles": false,
+          "onlyUseGroupPolicyProfilesForAllowedNetworks": true,
+          "dontAllowHostedNetworks": true,
+          "dontAllowSharedUserCredentials": true,
+          "blockPeriodMinutes": 20,
+          "dontAllowWiFiDirectGroups": true
+        },
+        "profiles": [
+          {
+            "name": "Example-Corp",
+            "type": "infrastructure",
+            "ssids": ["Example-Corp"],
+            "connectAutomatically": true,
+            "connectToMorePreferredNetwork": false,
+            "connectEvenIfNotBroadcasting": false,
+            "authentication": "wpa2Enterprise",
+            "encryption": "aes",
+            "fipsMode": false,
+            "pmkCaching": { "timeToLiveMinutes": 720, "entries": 128 },
+            "preAuthentication": "off",
+            "ieee8021x": {
+              "authenticationMode": "userOrComputer",
+              "maxAuthenticationFailures": 3,
+              "cacheUserInformation": true,
+              "advanced8021x": "off",
+              "singleSignOn": "off",
+              "peap": {
+                "verifyServerCertificate": true,
+                "connectToTheseServers": "radius1.example.com;radius2.example.com",
+                "trustedRootCertificationAuthorities": ["A1B2C3D4E5F60718293A4B5C6D7E8F9012345678"],
+                "notifications": "tellUserIfServerNameOrRootNotSpecified",
+                "authenticationMethod": { "securedPassword": { "useWindowsLogonCredentials": true } },
+                "enableFastReconnect": true,
+                "disconnectIfNoCryptobinding": false,
+                "identityPrivacy": "none"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:gpo-blueprint-export:1",
+  "title": "GPOHammer GPO blueprint export request",
+  "description": "A request to export one GPO definition of the repo as a GPO blueprint into blueprints/ beside policy/ (kind: gpo-blueprint-export), carried out by Export-GpoBlueprint -Path <policy folder> -Request <file> as the same command's parameters would (project decision 421, PRD-0034 R8). Kept in requests/ beside policy/, which plan and apply never read. Not a declaration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "definition"],
+  "properties": {
+    "kind": {
+      "description": "Marks the file as a GPO blueprint export request.",
+      "const": "gpo-blueprint-export"
+    },
+    "definition": {
+      "description": "The GPO definition to export, by definition name (Export-GpoBlueprint -Definition). The blueprint is blueprints/<definition>.yaml.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$"
+    },
+    "redact": {
+      "description": "Write hints instead of real values (Export-GpoBlueprint -Redact).",
+      "type": "boolean"
+    },
+    "update": {
+      "description": "Rewrite the blueprint an earlier export wrote, keeping its placeholder names and descriptions (Export-GpoBlueprint -Update, decision 418). Not with redact.",
+      "type": "boolean"
+    },
+    "noPermission": {
+      "description": "Leave the definition's permissions out (Export-GpoBlueprint -NoPermission).",
+      "type": "boolean"
+    },
+    "noWmiFilter": {
+      "description": "Leave the definition's WMI filter out (Export-GpoBlueprint -NoWmiFilter).",
+      "type": "boolean"
+    }
+  }
+}

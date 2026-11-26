@@ -1,0 +1,38 @@
+# policy/teams.yaml: which team owns which part of the policy folder. Optional: without this file no
+# ownership rule runs and nothing changes. Every scope below must also be in scopes.yaml.
+kind: teams
+
+# The GitHub team that owns everything no other team owns: the domain root, sites, certificates, the
+# shared GPOs, bindings.yaml, scopes.yaml, teams.yaml and .github/. It also approves every team's changes.
+adTeam: '@your-org/ad-team'
+
+# Definition names (GPOs and WMI filters) only the AD team may change. A team may link one of these
+# inside its own subtrees, but cannot edit it. A name here must not start with a team's prefix.
+shared:
+  - security-baseline
+
+# Pins: a scope whose blockInheritance setting is held at this value. Only the AD team may change it,
+# and the scope's link order file must hold the same value. The scope needs a link order file.
+blockInheritance:
+  - scope: OU=Servers,DC=corp,DC=example,DC=com
+    value: false
+
+# Each team, under a free label.
+teams:
+  endpoint-team:
+    # The team's GitHub team.
+    github: '@your-org/endpoint-team'
+    # The team owns every definition whose name starts with this prefix (ep-patching, ep-browser, ...).
+    prefix: ep-
+    # Subtrees the team owns: its link orders, and the GPOs it may link, live under these scopes.
+    scopes:
+      - OU=Workstations,DC=corp,DC=example,DC=com
+  server-team:
+    github: '@your-org/server-team'
+    prefix: srv-
+    scopes:
+      - OU=Servers,DC=corp,DC=example,DC=com
+    # Carve-out: a scope under the subtrees above that the team does not own. Its link order file is
+    # the AD team's alone.
+    exclude:
+      - OU=Domain Controllers,OU=Servers,DC=corp,DC=example,DC=com

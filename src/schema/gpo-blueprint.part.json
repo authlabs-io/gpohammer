@@ -1,0 +1,469 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:gpo-blueprint:1",
+  "title": "GPOHammer GPO blueprint",
+  "description": "A GPO definition made to name no domain (kind: gpo-blueprint), with a header mapping each placeholder to a value. Not a declaration: plan and apply never read it. Project decision 119, PRD-0008, ADR-0003 rule 13. Read by Get-GpoBlueprint, which checks placeholder names, ${valueNN} references and that header and body agree itself. The settings' definitions are the declaration schema's, copied verbatim (a spec holds them equal).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "name",
+    "status",
+    "placeholders"
+  ],
+  "properties": {
+    "kind": {
+      "x-label": "Kind",
+      "description": "Marks the file as a GPO blueprint.",
+      "x-node": "gpo-blueprints",
+      "x-keywords": [
+        "gpo blueprint",
+        "file kind",
+        "shareable GPO"
+      ],
+      "x-values": [
+        {
+          "value": "gpo-blueprint",
+          "label": "gpo-blueprint",
+          "meaning": "The file is a GPO definition made to name no domain."
+        }
+      ],
+      "enum": [
+        "gpo-blueprint"
+      ]
+    },
+    "name": {
+      "description": "The GPO's display name; the import step names the GPO definition from it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "description": "GPO Status, as Get-GPO spells it (PRD-0006 decision 9).",
+      "enum": [
+        "AllSettingsEnabled",
+        "UserSettingsDisabled",
+        "ComputerSettingsDisabled",
+        "AllSettingsDisabled"
+      ]
+    },
+    "wmiFilter": {
+      "$ref": "#/$defs/embeddedWmiFilter"
+    },
+    "comment": {
+      "description": "text with no carriage return, its line breaks plain line breaks: the GPO's comment, as a GPO definition's (project decisions 300, 301)",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\r]*$"
+    },
+    "permissions": {
+      "description": "The GPO's permissions, as a GPO definition's, with blueprint principals; custom entries without their trustee (project decision 120 item 10). Left out by export's -NoPermission: then import leaves an existing GPO's permissions alone and gives a new GPO, or a GPO definition, New-GPO's (decision 353).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "securityFiltering",
+        "delegation",
+        "denyApply"
+      ],
+      "properties": {
+        "securityFiltering": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blueprintPrincipal"
+          }
+        },
+        "delegation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/delegationEntry"
+          }
+        },
+        "denyApply": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blueprintPrincipal"
+          }
+        },
+        "custom": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blueprintCustomEntry"
+          }
+        }
+      }
+    },
+    "placeholders": {
+      "x-label": "Placeholders",
+      "description": "The header: each placeholder the body uses (group01, value01, cert01), mapped to the account, text or certificate it stands for. A name that is not a placeholder name is refused by the reader.",
+      "x-node": "gpo-blueprints",
+      "x-keywords": [
+        "placeholder",
+        "blueprint header",
+        "group01",
+        "value01",
+        "cert01"
+      ],
+      "type": "object",
+      "patternProperties": {
+        "^(group|user|computer)[0-9]{2,}$": {
+          "x-label": "Placeholder",
+          "$comment": "This first pattern speaks for the entry of all three: group, user and computer names; value names; cert names.",
+          "description": "What the placeholder stands for: for group, user and computer placeholders an account name the import step looks up in the target domain; for value placeholders the text that replaces ${valueNN} in the body; for cert placeholders a certificate file and its thumbprint. Each may also be written { value, description, usedAt } (a cert { file, thumbprint, description, usedAt }), decision 417.",
+          "x-means": "Every placeholder the body uses needs an entry here.",
+          "x-keywords": [
+            "placeholder value",
+            "account name",
+            "replacement text",
+            "certificate placeholder"
+          ],
+          "x-free-text": true,
+          "type": [
+            "string",
+            "object"
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "minLength": 1
+          },
+          "else": {
+            "$ref": "#/$defs/placeholderEntry"
+          }
+        },
+        "^value[0-9]{2,}$": {
+          "description": "The text that replaces ${valueNN} in the body, or { value, description, usedAt }.",
+          "type": [
+            "string",
+            "object"
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "minLength": 1
+          },
+          "else": {
+            "$ref": "#/$defs/placeholderEntry"
+          }
+        },
+        "^cert[0-9]{2,}$": {
+          "$ref": "#/$defs/certificatePlaceholder"
+        }
+      }
+    },
+    "computer": {
+      "$ref": "#/$defs/computerSide"
+    },
+    "user": {
+      "$ref": "#/$defs/userSide"
+    }
+  },
+  "$defs": {
+    "embeddedWmiFilter": {
+      "description": "The GPO's WMI filter, in full (project decision 119 items 6 and 22).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "queries"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "queries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "namespace",
+              "query"
+            ],
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "minLength": 1
+              },
+              "query": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "blueprintPrincipal": {
+      "description": "A principal placeholder, a fixed-RID domain group, a well-known SID or a bare name held as a value placeholder: exactly one of placeholder, domainRid, sid and name (project decision 119 items 19 and 20, decision 351).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "placeholder": {
+          "description": "a principal placeholder: group, user or computer and two or more digits, such as group01",
+          "type": "string",
+          "pattern": "^(group|user|computer)[0-9]{2,}$"
+        },
+        "domainRid": {
+          "description": "A domain group with a fixed RID (project decision 119 item 17).",
+          "enum": [
+            498,
+            500,
+            501,
+            502,
+            512,
+            513,
+            514,
+            515,
+            516,
+            517,
+            518,
+            519,
+            520,
+            521,
+            522,
+            525,
+            526,
+            527,
+            553,
+            571,
+            572
+          ]
+        },
+        "sid": {
+          "description": "a well-known SID such as S-1-5-32-544; a domain's SID (S-1-5-21-...) is a placeholder or a domainRid",
+          "type": "string",
+          "pattern": "^S-1-(?!5-21-)[0-9]+(-[0-9]+)+$"
+        },
+        "name": {
+          "description": "a value placeholder such as ${value01}, for a bare name the source domain does not hold as a group, user or computer (project decision 351)",
+          "type": "string",
+          "pattern": "^\\$\\{value[0-9]{2,}\\}$"
+        }
+      }
+    },
+    "blueprintTemplatePrincipal": {
+      "description": "A principal in the security template: a blueprint principal, or a built-in local name each client resolves, kept as it is (project decision 119 item 25).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "placeholder": {
+          "$ref": "#/$defs/blueprintPrincipal/properties/placeholder"
+        },
+        "domainRid": {
+          "$ref": "#/$defs/blueprintPrincipal/properties/domainRid"
+        },
+        "sid": {
+          "$ref": "#/$defs/blueprintPrincipal/properties/sid"
+        },
+        "name": {
+          "description": "A built-in local group or account name: the BUILTIN groups measured on a domain controller and a Windows 11 client, and the local accounts with fixed RIDs 500, 501, 503 and 504; or a bare name the source domain does not hold, as a value placeholder (project decision 351).",
+          "type": "string",
+          "if": {
+            "pattern": "^\\$\\{"
+          },
+          "then": {
+            "$ref": "#/$defs/blueprintPrincipal/properties/name"
+          },
+          "else": {
+            "enum": [
+              "Administrators",
+              "Users",
+              "Guests",
+              "Power Users",
+              "Account Operators",
+              "Server Operators",
+              "Print Operators",
+              "Backup Operators",
+              "Replicator",
+              "Pre-Windows 2000 Compatible Access",
+              "Remote Desktop Users",
+              "Network Configuration Operators",
+              "Incoming Forest Trust Builders",
+              "Performance Monitor Users",
+              "Performance Log Users",
+              "Windows Authorization Access Group",
+              "Terminal Server License Servers",
+              "Distributed COM Users",
+              "IIS_IUSRS",
+              "Cryptographic Operators",
+              "Event Log Readers",
+              "Certificate Service DCOM Access",
+              "RDS Remote Access Servers",
+              "RDS Endpoint Servers",
+              "RDS Management Servers",
+              "Hyper-V Administrators",
+              "Access Control Assistance Operators",
+              "Remote Management Users",
+              "System Managed Accounts Group",
+              "Storage Replica Administrators",
+              "Device Owners",
+              "User Mode Hardware Operators",
+              "OpenSSH Users",
+              "Administrator",
+              "Guest",
+              "DefaultAccount",
+              "WDAGUtilityAccount"
+            ]
+          }
+        }
+      }
+    },
+    "blueprintCustomEntry": {
+      "description": "A principal's exact access entries, each written without its trustee, which is the principal (project decision 120 item 10).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "directory",
+        "sysvol"
+      ],
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/blueprintPrincipal"
+        },
+        "directory": {
+          "description": "a run of SDDL entries on the AD object, each with an empty last field where its trustee, the principal, was",
+          "type": "string",
+          "pattern": "^(\\([^()]*;\\))*$"
+        },
+        "sysvol": {
+          "description": "a run of SDDL entries on the SYSVOL folder, each with an empty last field where its trustee, the principal, was",
+          "type": "string",
+          "pattern": "^(\\([^()]*;\\))*$"
+        }
+      }
+    },
+    "certificatePlaceholder": {
+      "description": "A certificate file beside the blueprint, and optionally its thumbprint, which the import step checks (project decision 119 item 21).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "x-label": "Certificate file",
+          "description": "A certificate file's name, or the hint <file> a redacted export writes.",
+          "x-keywords": [
+            "cer file",
+            "certificate hint",
+            "redacted export"
+          ],
+          "type": "string",
+          "pattern": "^(<file>|[A-Za-z0-9][A-Za-z0-9._-]*\\.[Cc][Ee][Rr])$"
+        },
+        "thumbprint": {
+          "$ref": "#/$defs/thumbprint",
+          "x-label": "Thumbprint",
+          "description": "The SHA-1 thumbprint of the certificate in the file; the import step checks the file against it.",
+          "x-means": "The import step does not check the file's thumbprint.",
+          "x-keywords": [
+            "SHA-1",
+            "certificate hash",
+            "fingerprint"
+          ]
+        },
+        "description": {
+          "$ref": "#/$defs/placeholderDescription",
+          "x-label": "Description",
+          "description": "What the placeholder is for, written by the blueprint's author for the admin who imports it; import ignores it, and export keeps it when it updates the blueprint (decision 417).",
+          "x-means": "The blueprint says nothing about the placeholder beyond its name.",
+          "x-keywords": [
+            "placeholder help",
+            "placeholder purpose",
+            "blueprint notes"
+          ],
+          "x-free-text": true
+        },
+        "usedAt": {
+          "$ref": "#/$defs/placeholderUsedAt",
+          "x-label": "Used at",
+          "description": "Every place the body uses the placeholder, as export writes it ('computer.policies[1].elements.W32TIME_NtpServer', or 'map.cmd line 3' in a script); import ignores it (decision 417).",
+          "x-means": "The blueprint does not list where the placeholder is used; the body still says.",
+          "x-keywords": [
+            "placeholder uses",
+            "where used",
+            "locations"
+          ],
+          "x-duplicates": "kept"
+        }
+      }
+    },
+    "placeholderEntry": {
+      "description": "A placeholder's value with what it is for and where the body uses it (decision 417); a string entry is its value alone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "x-label": "Value",
+          "description": "The account name or text the placeholder stands for, as a string entry holds it.",
+          "x-keywords": [
+            "placeholder value",
+            "account name",
+            "replacement text"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "$ref": "#/$defs/placeholderDescription",
+          "x-label": "Description",
+          "description": "What the placeholder is for, written by the blueprint's author for the admin who imports it; import ignores it, and export keeps it when it updates the blueprint (decision 417).",
+          "x-means": "The blueprint says nothing about the placeholder beyond its name.",
+          "x-keywords": [
+            "placeholder help",
+            "placeholder purpose",
+            "blueprint notes"
+          ],
+          "x-free-text": true
+        },
+        "usedAt": {
+          "$ref": "#/$defs/placeholderUsedAt",
+          "x-label": "Used at",
+          "description": "Every place the body uses the placeholder, as export writes it ('computer.policies[1].elements.W32TIME_NtpServer', or 'map.cmd line 3' in a script); import ignores it (decision 417).",
+          "x-means": "The blueprint does not list where the placeholder is used; the body still says.",
+          "x-keywords": [
+            "placeholder uses",
+            "where used",
+            "locations"
+          ],
+          "x-duplicates": "kept"
+        }
+      }
+    },
+    "placeholderDescription": {
+      "description": "A placeholder's description (decision 417).",
+      "type": "string",
+      "minLength": 1
+    },
+    "placeholderUsedAt": {
+      "description": "A placeholder's uses (decision 417).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "certificateReference": {
+      "description": "a certificate placeholder: cert and two or more digits, such as cert01",
+      "type": "string",
+      "pattern": "^cert[0-9]{2,}$"
+    }
+  }
+}

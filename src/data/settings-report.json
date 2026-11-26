@@ -1,0 +1,387 @@
+{
+  "comment": "The settings report's words (PRD-0027, decisions 358-368), read by tooling/catalog.ps1 into the catalog's report fields. boolean: how true and false read, unless an entry's own pair says otherwise. words: an entry's own words, each optional: label (GPMC's report label where it differs from the catalog's), true and false (its pair), values (its word for a choice value where it differs from the value's label) and leftOut (what GPMC shows for the field left out), and format (duration: an ISO 8601 duration in GPMC's words, 'Immediately' or '1 hour', '3 days'; icmp: a rule's ICMP types by number; addresses: a scope with IPv4 masks and keywords; certificate: a file's details after it; permissions: SDDL as GPMC's tables for the kind named by permissions, from permission-words.json), valuesBy (a choice's word by another field of its item: Bypass), and fields, values and headings for an opaque object's keys (the IPsec defaults; decision 368); the preference rows were measured from the probe-report-words-* GPOs (decisions 363, 364). A units phrase of '' shows the number bare. units: an entry's unit as GPMC's report phrases it. bareUnits: units that name what a number is rather than count it, so a value shows without them. headings: how a list's items are headed, a kind line (left out where GPMC has none) and a name line, with order false where GPMC shows no order, or prefix where it numbers the item first ('1. Daily'); by names the fields (joined with '/') whose values choose a variant. joins: a list shown as one row, each item through its template, joined with ', ' (decision 366). In a template, {field} is the field's value as declared, a dotted name nesting, {field:leaf} what follows its last backslash, and for an admin template's display path {field:category} its categories joined with '/' (decision 365) and {field:policy} its last step. An 'at' starting '#' is a schema pointer; any other is a path under computer and user. Every word, phrase and heading is GPMC's own report (Get-GPOReport -ReportType Html) of a GPO in a test domain on 2026-11-05: prd_user_drivemap, probe-defaults-01, probe-random, probe-random-02, probe-gpp-files-01, probe-gpp-folders-01, probe-gpp-lug-01, probe-gpp-shortcuts-02, prd_comp_simpleshutdown, probe-ddp-blueprint and TierZero - Domain Controller Automation, and for the security template, AppLocker, folder redirection, wired, wireless and firewall rows the probe-report-words-n3, probe-report-words-secopt-n1/-n2 and probe-* corpus GPOs (decision 367; docs/reference/live-probes.md, GPMC's settings report), and the permission, scope, ICMP, certificate and IPsec rows the probe-report-words-acl-n1..n3, -fw-n1/-n2 and -cert-n1/-n2 GPOs (decision 368). certificate: the words for a certificate's details, <All> for one without purposes.",
+  "boolean": { "true": "Enabled", "false": "Disabled" },
+  "words": [
+    { "at": "#/$defs/preferenceOptions/properties/stopOnError", "label": "Stop processing items on this extension if an error occurs on this item", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "#/$defs/preferenceOptions/properties/runAsUser", "true": "Yes", "false": "No" },
+    { "at": "#/$defs/preferenceOptions/properties/removeWhenNotApplied", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "#/$defs/preferenceOptions/properties/applyOnce", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "computer.preferences.dataSources[*].properties.context", "values": {"user": "User", "system": "System"}, "leftOut": "System" },
+    { "at": "computer.preferences.environmentVariables[*].properties.context", "values": {"user": "User", "system": "System"}, "leftOut": "System" },
+    { "at": "computer.preferences.networkOptions[*].properties.context", "leftOut": "All users connection" },
+    { "at": "computer.preferences.networkOptions[*].properties.ipAddress", "label": "Destination IP address" },
+    { "at": "computer.preferences.registry[*].hive", "values": {"HKEY_CURRENT_USER": "HKEY_CURRENT_USER (HKU\\.DEFAULT)"} },
+    { "at": "preferences.dataSources[*].properties.userName", "label": "User Name" },
+    { "at": "preferences.devices[*].properties.deviceAction", "leftOut": "Use this device (enable)" },
+    { "at": "preferences.devices[*].properties.deviceClassGuid", "label": "Device class GUID" },
+    { "at": "preferences.devices[*].properties.deviceTypeId", "label": "Device type ID" },
+    { "at": "preferences.driveMaps[*].allDrives", "values": {"show": "Show", "hide": "Hide"}, "leftOut": "No change" },
+    { "at": "preferences.driveMaps[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "preferences.driveMaps[*].reconnect", "leftOut": "Disabled" },
+    { "at": "preferences.driveMaps[*].thisDrive", "values": {"show": "Show", "hide": "Hide"}, "leftOut": "No change" },
+    { "at": "preferences.environmentVariables[*].properties.variable", "label": "Variable" },
+    { "at": "preferences.files[*].archive", "label": "Archive", "leftOut": "Enabled" },
+    { "at": "preferences.files[*].deleteFiles", "label": "Destination file" },
+    { "at": "preferences.files[*].hidden", "label": "Hidden", "leftOut": "Disabled" },
+    { "at": "preferences.files[*].readOnly", "label": "Read-only", "leftOut": "Disabled" },
+    { "at": "preferences.files[*].suppressErrors", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.alwaysShowIconsNeverThumbnails", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.alwaysShowMenus", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.associatedClass", "label": "Associated Class" },
+    { "at": "preferences.folderOptions[*].properties.displayFileIconOnThumbnails", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.displayFileSizeInFolderTips", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.displayFullPathInTitleBar", "label": "Display the full path in the titlebar (classic folders only)", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.displaySimpleFolderViewInNavigationPane", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.hideExtensionsForKnownFileTypes", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.hideProtectedOperatingSystemFiles", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.launchFolderWindowsInSeparateProcess", "label": "Launch folder windows in separate process", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.rememberEachFolderViewSettings", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.restorePreviousFolderWindowsAtLogon", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.setAsDefault", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.showDriveLetters", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.showEncryptedOrCompressedFilesInColor", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.showPopUpDescriptionForItems", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.showPreviewHandlersInPreviewPane", "leftOut": "Enabled" },
+    { "at": "preferences.folderOptions[*].properties.useCheckBoxesToSelectItems", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.useSharingWizard", "label": "Use sharing wizard (Recommended)", "leftOut": "Enabled" },
+    { "at": "preferences.folders[*].archive", "label": "Archive", "leftOut": "Enabled" },
+    { "at": "preferences.folders[*].hidden", "label": "Hidden", "leftOut": "Disabled" },
+    { "at": "preferences.folders[*].readOnly", "label": "Read-only", "leftOut": "Disabled" },
+    { "at": "preferences.iniFiles[*].properties.filePath", "label": "File path" },
+    { "at": "preferences.iniFiles[*].properties.propertyName", "label": "Property name" },
+    { "at": "preferences.iniFiles[*].properties.propertyValue", "label": "Property value", "leftOut": "" },
+    { "at": "preferences.iniFiles[*].properties.sectionName", "label": "Section name" },
+    { "at": "preferences.localGroups[*].group.currentUser", "values": {"add": "Add", "remove": "Remove", "doNotConfigure": "Do not configure this setting"}, "leftOut": "Add" },
+    { "at": "preferences.localGroups[*].group.deleteAllMemberGroups", "leftOut": "Disabled" },
+    { "at": "preferences.localGroups[*].group.deleteAllMemberUsers", "leftOut": "Disabled" },
+    { "at": "preferences.localUsers[*].user.accountIsDisabled", "true": "True", "false": "False", "leftOut": "False" },
+    { "at": "preferences.localUsers[*].user.userMustChangePasswordAtNextLogon", "true": "True", "false": "False", "leftOut": "True" },
+    { "at": "preferences.networkOptions[*].properties.connectToPublicNetworkFirst", "label": "Connect to this public network first" },
+    { "at": "preferences.networkOptions[*].properties.phoneNumber", "label": "Phone number" },
+    { "at": "preferences.networkOptions[*].properties.showIconWhenConnected", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "preferences.networkShares[*].properties.accessBasedEnumeration", "leftOut": "No change" },
+    { "at": "preferences.networkShares[*].properties.userLimit", "leftOut": "No change" },
+    { "at": "preferences.powerOptions[*].properties.adaptiveDisplay.onBattery", "leftOut": "On" },
+    { "at": "preferences.powerOptions[*].properties.adaptiveDisplay.pluggedIn", "leftOut": "On" },
+    { "at": "preferences.powerOptions[*].properties.allowHybridSleep.onBattery", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.allowHybridSleep.pluggedIn", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.criticalBatteryAction.onBattery", "leftOut": "Shutdown" },
+    { "at": "preferences.powerOptions[*].properties.criticalBatteryAction.pluggedIn", "leftOut": "Do nothing" },
+    { "at": "preferences.powerOptions[*].properties.lidCloseAction.onBattery", "leftOut": "Sleep" },
+    { "at": "preferences.powerOptions[*].properties.lidCloseAction.pluggedIn", "leftOut": "Sleep" },
+    { "at": "preferences.powerOptions[*].properties.linkStatePowerManagement.onBattery", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.linkStatePowerManagement.pluggedIn", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.lowBatteryAction.onBattery", "leftOut": "Do nothing" },
+    { "at": "preferences.powerOptions[*].properties.lowBatteryAction.pluggedIn", "leftOut": "Do nothing" },
+    { "at": "preferences.powerOptions[*].properties.lowBatteryNotification.onBattery", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.lowBatteryNotification.pluggedIn", "leftOut": "Off" },
+    { "at": "preferences.powerOptions[*].properties.makeActive", "label": "Make this the active Power Plan:", "leftOut": "Disabled" },
+    { "at": "preferences.powerOptions[*].properties.name", "values": {"highPerformance": "High performance"} },
+    { "at": "preferences.powerOptions[*].properties.powerButtonAction.onBattery", "leftOut": "Shutdown" },
+    { "at": "preferences.powerOptions[*].properties.powerButtonAction.pluggedIn", "leftOut": "Shutdown" },
+    { "at": "preferences.powerOptions[*].properties.startMenuPowerButton.onBattery", "leftOut": "Hibernate" },
+    { "at": "preferences.powerOptions[*].properties.startMenuPowerButton.pluggedIn", "leftOut": "Hibernate" },
+    { "at": "preferences.printers[*].properties.sharedPrinterPath", "label": "Shared printer path" },
+    { "at": "preferences.printers[*].properties.sharePath", "label": "Share Path" },
+    { "at": "preferences.regionalOptions[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "preferences.regionalOptions[*].properties.decimalSymbol", "label": "Decimal symbol:" },
+    { "at": "preferences.regionalOptions[*].properties.userLocaleId", "label": "Standard language identifier:" },
+    { "at": "preferences.registry[*].keyPath", "label": "Key path" },
+    { "at": "preferences.scheduledTasks[*].task.actions[*].arguments", "label": "Arguments" },
+    { "at": "preferences.scheduledTasks[*].task.actions[*].workingDirectory", "label": "Start in" },
+    { "at": "preferences.scheduledTasks[*].task.principal.groupId", "label": "GroupId" },
+    {
+      "at": "preferences.scheduledTasks[*].task.principal.logonType",
+      "label": "Run only when user is logged on",
+      "values": {"interactive": "InteractiveToken", "s4u": "S4U", "group": ""}
+    },
+    {
+      "at": "preferences.scheduledTasks[*].task.principal.runLevel",
+      "values": {"highest": "HighestAvailable", "limited": "LeastPrivilege"}
+    },
+    { "at": "preferences.scheduledTasks[*].task.principal.userId", "label": "UserId" },
+    { "at": "preferences.scheduledTasks[*].task.settings.allowDemandStart", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "preferences.scheduledTasks[*].task.settings.allowHardTerminate", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "preferences.scheduledTasks[*].task.settings.compatibility", "values": {"vista": "1.2", "win7": "1.3"}, "leftOut": "1.2" },
+    { "at": "preferences.scheduledTasks[*].task.settings.deleteExpiredTaskAfter", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.settings.disallowStartIfOnBatteries", "true": "Yes", "false": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.enabled", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    {
+      "at": "preferences.scheduledTasks[*].task.settings.executionTimeLimit",
+      "label": "Stop task if it runs longer than",
+      "format": "duration",
+      "leftOut": "3 days"
+    },
+    { "at": "preferences.scheduledTasks[*].task.settings.hidden", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.idleSettings.idleDuration", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.settings.idleSettings.restartOnIdle", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.idleSettings.stopOnIdleEnd", "true": "Yes", "false": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.idleSettings.waitTimeout", "format": "duration" },
+    {
+      "at": "preferences.scheduledTasks[*].task.settings.multipleInstances",
+      "values": {"ignoreNew": "IgnoreNew", "parallel": "Parallel", "queue": "Queue", "stopExisting": "StopExisting"},
+      "leftOut": "IgnoreNew"
+    },
+    { "at": "preferences.scheduledTasks[*].task.settings.restartInterval", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.settings.runOnlyIfIdle", "true": "Yes", "false": "No" },
+    {
+      "at": "preferences.scheduledTasks[*].task.settings.runOnlyIfNetworkAvailable",
+      "true": "Any connection",
+      "false": "No"
+    },
+    { "at": "preferences.scheduledTasks[*].task.settings.startWhenAvailable", "true": "Yes", "false": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.stopIfGoingOnBatteries", "true": "Yes", "false": "No" },
+    { "at": "preferences.scheduledTasks[*].task.settings.wakeToRun", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].delay", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].enabled", "true": "Yes", "false": "No" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].executionTimeLimit", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].randomDelay", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].repetition.duration", "format": "duration" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].repetition.interval", "format": "duration" },
+    {
+      "at": "preferences.scheduledTasks[*].task.triggers[*].repetition.stopAtDurationEnd",
+      "true": "Yes",
+      "false": "No"
+    },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].subscription", "label": "Subscription" },
+    { "at": "preferences.scheduledTasks[*].task.triggers[*].userId", "label": "UserId" },
+    { "at": "preferences.services[*].properties.allowServiceToInteractWithDesktop", "label": "Allow service to interact with the desktop:", "true": "Yes", "false": "No" },
+    { "at": "preferences.services[*].properties.appendFailCountToEndOfCommandLine", "label": "Append fail count to end of command line:", "true": "Yes", "false": "No" },
+    { "at": "preferences.services[*].properties.commandLineParameters", "label": "Command line parameters:" },
+    { "at": "preferences.services[*].properties.logOnServiceAs", "label": "Log on service as:", "leftOut": "No change" },
+    { "at": "preferences.services[*].properties.restartComputerAfterMinutes", "label": "Restart computer after:" },
+    { "at": "preferences.services[*].properties.restartServiceAfterMinutes", "label": "Restart service after:" },
+    { "at": "preferences.services[*].properties.runThisProgram", "label": "Run this program:" },
+    { "at": "preferences.services[*].properties.serviceAction", "label": "Action", "leftOut": "No change" },
+    { "at": "preferences.services[*].properties.startupType", "label": "Startup type:", "leftOut": "No change" },
+    { "at": "preferences.services[*].properties.waitTimeoutSeconds", "label": "Wait timeout if service is locked:" },
+    { "at": "preferences.shortcuts[*].run", "leftOut": "Normal window" },
+    { "at": "preferences.shortcuts[*].shortcutPath", "label": "Shortcut path" },
+    { "at": "preferences.shortcuts[*].targetType", "label": "Target type", "values": {"fileSystem": "File system object"} },
+    { "at": "user.preferences.dataSources[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "user.preferences.dataSources[*].properties.context", "values": {"user": "User", "system": "System"}, "leftOut": "User" },
+    { "at": "user.preferences.devices[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.environmentVariables[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.environmentVariables[*].properties.context", "values": {"user": "User", "system": "System"}, "leftOut": "User" },
+    { "at": "user.preferences.files[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.folderOptions[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "user.preferences.folderOptions[*].properties.fileExtension", "label": "File Extension" },
+    { "at": "user.preferences.folders[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.iniFiles[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.localGroups[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.localUsers[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.networkOptions[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "user.preferences.networkOptions[*].properties.context", "leftOut": "User connection" },
+    { "at": "user.preferences.networkOptions[*].properties.ipAddress", "label": "Destination host name" },
+    { "at": "user.preferences.printers[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.printers[*].properties.setAsDefault", "label": "Set this printer as default printer", "true": "True", "false": "False", "leftOut": "False" },
+    { "at": "user.preferences.registry[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "No" },
+    { "at": "user.preferences.shortcuts[*].options.runAsUser", "true": "Yes", "false": "No", "leftOut": "Yes" },
+    { "at": "user.preferences.shortcuts[*].targetPath", "label": "Target path" },
+    { "at": "#/$defs/redirectedFolder/properties/policyRemoval", "label": "Policy Removal Behavior", "values": {"leaveTheFolderInTheNewLocation": "Leave contents", "redirectTheFolderBackToTheLocalUserprofileLocation": "Restore contents"} },
+    { "at": "wirelessPolicy.description", "label": "Policy Description" },
+    { "at": "wirelessPolicy.useWindowsWlanAutoConfig", "label": "Use Windows wireless LAN network services for clients" },
+    { "at": "wiredPolicy.useWindowsWiredAutoConfig", "label": "Use Windows wired LAN network services for clients" },
+    { "at": "wiredPolicy.dontAllowSharedUserCredentials", "label": "Shared user credentials for network authentication", "true": "Disabled", "false": "Enabled" },
+    { "at": "wiredPolicy.ieee8021x.authenticationMode", "label": "Computer Authentication", "values": {"userOrComputer": "User re-authentication"} },
+    { "at": "wiredPolicy.ieee8021x.maxAuthenticationFailures", "label": "Maximum Authentication Failures" },
+    { "at": "wiredPolicy.ieee8021x.advanced8021x.maxEapolStartMessages", "label": "Maximum EAPOL-Start Messages Sent" },
+    { "at": "wiredPolicy.ieee8021x.advanced8021x.heldPeriodSeconds", "label": "Held Period (seconds)" },
+    { "at": "wiredPolicy.ieee8021x.advanced8021x.startPeriodSeconds", "label": "Start Period (seconds)" },
+    { "at": "wiredPolicy.ieee8021x.advanced8021x.authPeriodSeconds", "label": "Authentication Period (seconds)" },
+    { "at": "#/$defs/ruleCollection/properties/enforcement", "label": "Enforce rules of this type", "values": {"enforce": "True", "audit": "False"} },
+    { "at": "securityTemplate.privilegeRights.SeRemoteInteractiveLogonRight", "label": "Allow log on through Terminal Services" },
+    { "at": "securityTemplate.privilegeRights.SeDenyRemoteInteractiveLogonRight", "label": "Deny log on through Terminal Services" },
+    { "at": "securityTemplate.applicationLog.AuditLogRetentionPeriod", "values": {"0": "As needed", "1": "By days", "2": "Manually"} },
+    { "at": "securityTemplate.securityLog.AuditLogRetentionPeriod", "values": {"0": "As needed", "1": "By days", "2": "Manually"} },
+    { "at": "securityTemplate.systemLog.AuditLogRetentionPeriod", "values": {"0": "As needed", "1": "By days", "2": "Manually"} },
+    { "at": "#/$defs/firewallRule/properties/enabled", "true": "True", "false": "False" },
+    { "at": "#/$defs/firewallRule/properties/action", "values": {"allowTheConnection": "Allow", "blockTheConnection": "Block", "allowTheConnectionIfItIsSecure": "Allow"}, "valuesBy": {"by": "secure.overrideBlockRules", "variants": {"True": {"allowTheConnectionIfItIsSecure": "Bypass"}}} },
+    { "at": "#/$defs/firewallRule/properties/program", "label": "Program", "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/service", "label": "Service", "values": {"applyToServicesOnly": "Any service"}, "leftOut": "All programs and services" },
+    { "at": "#/$defs/firewallRule/properties/protocol", "label": "Protocol", "values": {"hopopt": "0", "icmpv4": "1", "igmp": "2", "tcp": "6", "ipv6": "41", "udp": "17", "ipv6Route": "43", "ipv6Frag": "44", "gre": "47", "icmpv6": "58", "ipv6NoNxt": "59", "ipv6Opts": "60", "vrrp": "112", "pgm": "113", "l2tp": "115"}, "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/icmpTypes", "label": "ICMP settings", "format": "icmp", "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/localPorts", "label": "Local port", "values": {"rpcDynamicPorts": "Dynamic RPC", "rpcEndpointMapper": "RPC endpoint mapping", "ipHttps": "IPTLSIn, IPHTTPSIn", "edgeTraversal": "Teredo"}, "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/remotePorts", "label": "Remote port", "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/localIpAddresses", "label": "Local scope", "format": "addresses", "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/remoteIpAddresses", "label": "Remote scope", "format": "addresses", "values": {"localSubnet": "Local subnet", "dnsServers": "DNS servers", "dhcpServers": "DHCP servers", "winsServers": "WINS servers", "defaultGateway": "Default gateway", "intranet": "Intranet", "internet": "Internet", "playToRenderers": "PlayTo Renderers", "remoteCorpNetwork": "Remote Corp Network", "captivePortalAddresses": "Captive Portal Addresses"}, "leftOut": "Any" },
+    { "at": "#/$defs/firewallRule/properties/profiles", "label": "Profile", "values": {"domain": "Domain", "private": "Private", "public": "Public"}, "leftOut": "All" },
+    { "at": "#/$defs/firewallRule/properties/interfaceTypes", "label": "Network interface type", "values": {"localAreaNetwork": "LAN", "wireless": "Wireless", "remoteAccess": "Remote access"}, "leftOut": "All" },
+    { "at": "#/$defs/firewallRule/properties/edgeTraversal", "label": "Allow edge traversal", "values": {"allowEdgeTraversal": "True", "deferToApplication": "True", "deferToUser": "False"}, "leftOut": "False" },
+    { "at": "securityTemplate.fileSecurity.*.sddl", "format": "permissions", "permissions": "file" },
+    { "at": "securityTemplate.registryKeys.*.sddl", "format": "permissions", "permissions": "registry" },
+    { "at": "securityTemplate.services.*.sddl", "format": "permissions", "permissions": "service" },
+    { "at": "certificates[*].file", "format": "certificate" },
+    { "at": "firewall.ipsecSettings.defaults.keyExchange", "true": "True", "false": "False", "fields": {"keyLifetimeMinutes": "Key lifetime in minutes", "keyLifetimeSessions": "Key lifetime in sessions", "useDiffieHellmanForEnhancedSecurity": "Use Diffie-Hellman for enhanced security", "methods": "Method", "keyExchange": "Key exchange", "encryption": "Encryption", "integrity": "Integrity"}, "values": {"md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256", "sha384": "SHA-384", "des": "DES", "3des": "3DES", "aes128": "AES-128", "aes192": "AES-192", "aes256": "AES-256", "dhGroup1": "Diffie-Hellman Group 1", "dhGroup2": "Diffie-Hellman Group 2", "dhGroup14": "Diffie-Hellman Group 14", "dhGroup24": "Diffie-Hellman Group 24", "ecdhP256": "ECDH-256", "ecdhP384": "ECDH-384"} },
+    { "at": "firewall.ipsecSettings.defaults.dataProtection", "fields": {"integrityAndEncryption": "Integrity and encryption", "integrity": "Integrity", "protocol": "Protocol", "encryption": "Encryption", "integrityAndEncryption.integrity": "{protocol} integrity", "integrity.integrity": "{protocol} integrity", "minutes": "Key lifetime in minutes", "kilobytes": "Key lifetime in kilobytes"}, "values": {"esp": "ESP", "ah": "AH", "nullEncapsulation": "No encapsulation", "espAndAh": "AH and ESP", "md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256", "aesGmac128": "AES-GMAC 128", "aesGmac192": "AES-GMAC 192", "aesGmac256": "AES-GMAC 256", "aesGcm128": "AES-GCM 128", "aesGcm192": "AES-GCM 192", "aesGcm256": "AES-GCM 256", "des": "DES", "3des": "3DES", "aes128": "AES-128", "aes192": "AES-192", "aes256": "AES-256"} },
+    { "at": "firewall.ipsecSettings.defaults.authentication", "true": "True", "false": "False", "fields": {"first": "Authentication", "second": "Authentication", "ca": "CA name", "signing": "Signing algorithm", "store": "Certificate store", "accountMapping": "CA mapping", "excludeCaName": "Excluded CA", "healthCertificate": "Health certificate"}, "headings": {"first": "First Authentication", "second": "Second Authentication"}, "values": {"computerKerberos": "Computer Kerberos", "computerNtlm": "Computer NTLM", "computerCertificate": "Computer certificate", "anonymous": "Anonymous", "userKerberos": "User Kerberos", "userNtlm": "User NTLM", "userCertificate": "User certificate", "computerHealthCertificate": "Computer health certificate", "rsa": "RSA", "ecdsa256": "ECDSA-256", "ecdsa384": "ECDSA-384", "rootCa": "Root CA", "intermediateCa": "Intermediate CA"} }
+  ],
+  "units": [
+    { "at": "securityTemplate.applicationLog.MaximumLogSize", "phrase": "kilobytes" },
+    { "at": "securityTemplate.securityLog.MaximumLogSize", "phrase": "kilobytes" },
+    { "at": "securityTemplate.systemLog.MaximumLogSize", "phrase": "kilobytes" },
+    { "at": "securityTemplate.systemAccess.PasswordHistorySize", "phrase": "passwords remembered" },
+    { "at": "securityTemplate.systemAccess.LockoutBadCount", "phrase": "invalid logon attempts" },
+    { "at": "preferences.scheduledTasks[*].task.settings.restartCount", "phrase": "" }
+  ],
+  "bareUnits": [
+    "audit mode",
+    "retention method",
+    "index",
+    "for REG_DWORD",
+    "protocol number",
+    "type number",
+    "port number",
+    "port",
+    "code number",
+    "icon number",
+    "locale ID",
+    "the option's own, as the policy states it"
+  ],
+  "headings": [
+    { "at": "policies", "kind": "{display:category}", "name": "{display:policy}", "order": false },
+    { "at": "registry", "name": "{key}\\{value}", "order": false },
+    { "at": "preferences.driveMaps", "kind": "Drive Map (Drive: {letter})", "name": "{letter}:" },
+    { "at": "preferences.registry", "name": "{valueName}" },
+    { "at": "preferences.files", "kind": "File (Target Path: {destinationFile})", "name": "{destinationFile:leaf}" },
+    { "at": "preferences.folders", "kind": "Folder (Path: {path})", "name": "{path:leaf}" },
+    { "at": "preferences.shortcuts", "kind": "Shortcut (Path: {shortcutPath})", "name": "{shortcutPath:leaf}" },
+    {
+      "at": "preferences.scheduledTasks",
+      "by": "type",
+      "variants": {
+        "scheduled": { "kind": "Scheduled Task (At least Windows 7) (Name: {name})", "name": "{name}" },
+        "immediate": { "kind": "Immediate Task (At least Windows 7) (Name: {name})", "name": "{name}" }
+      }
+    },
+    {
+      "at": "preferences.scheduledTasks[*].task.triggers",
+      "by": "type/stateChange",
+      "order": "prefix",
+      "variants": {
+        "time/": { "name": "One time" },
+        "daily/": { "name": "Daily" },
+        "weekly/": { "name": "Weekly" },
+        "monthly/": { "name": "Monthly" },
+        "monthlyDOW/": { "name": "Monthly by day of the week" },
+        "logon/": { "name": "Run at user logon" },
+        "boot/": { "name": "At startup" },
+        "idle/": { "name": "On idle" },
+        "registration/": { "name": "At task creation/modification" },
+        "event/": { "name": "On an event" },
+        "sessionStateChange/consoleConnect": { "name": "On local connection to user session" },
+        "sessionStateChange/consoleDisconnect": { "name": "On local disconnect from user session" },
+        "sessionStateChange/remoteConnect": { "name": "On remote connection to user session" },
+        "sessionStateChange/remoteDisconnect": { "name": "On remote disconnect from user session" },
+        "sessionStateChange/sessionLock": { "name": "On workstation lock" },
+        "sessionStateChange/sessionUnlock": { "name": "On workstation unlock" }
+      }
+    },
+    {
+      "at": "preferences.scheduledTasks[*].task.actions",
+      "by": "type",
+      "order": "prefix",
+      "variants": { "exec": { "name": "Start a program" } }
+    },
+    { "at": "preferences.localGroups", "kind": "Group (Name: {groupName})", "name": "{groupName}" },
+    { "at": "preferences.localUsers", "kind": "User (Name: {userName})", "name": "{userName}" },
+    {
+      "at": "preferences.dataSources",
+      "by": "properties.context",
+      "variants": {
+        "system": {
+          "kind": "Data Source (DSN: {properties.dataSourceName}, Context: System)",
+          "name": "{properties.dataSourceName}"
+        },
+        "user": {
+          "kind": "Data Source (DSN: {properties.dataSourceName}, Context: User)",
+          "name": "{properties.dataSourceName}"
+        }
+      }
+    },
+    {
+      "at": "preferences.devices",
+      "kind": "Device (Class: {properties.deviceClass}, Type: {properties.deviceType})",
+      "name": "{properties.deviceType}"
+    },
+    {
+      "at": "preferences.environmentVariables",
+      "kind": "Environment Variable (Variable: {properties.variable})",
+      "name": "{properties.variable}"
+    },
+    {
+      "at": "preferences.folderOptions",
+      "by": "kind",
+      "variants": {
+        "fileType": { "kind": "File Type (Name: {properties.fileExtension})", "name": "{properties.fileExtension}" },
+        "openWith": {
+          "kind": "Open With (Extension: {properties.fileExtension}, Program: {properties.associatedProgram})",
+          "name": "{properties.fileExtension}"
+        },
+        "folderOptions": {
+          "kind": "Folder Options (At least Windows Vista)",
+          "name": "Folder Options (At least Windows Vista)"
+        }
+      }
+    },
+    {
+      "at": "preferences.iniFiles",
+      "kind": "Ini File (File Path: {properties.filePath}, Section Name: {properties.sectionName}, Property Name: {properties.propertyName})",
+      "name": "{properties.propertyName}"
+    },
+    {
+      "at": "preferences.networkOptions",
+      "by": "kind/properties.context",
+      "variants": {
+        "networkConnection/allUsersConnection": {
+          "kind": "Network Connection (All users Connection, Name: {properties.connectionName})",
+          "name": "{properties.connectionName}"
+        },
+        "networkConnection/userConnection": {
+          "kind": "Network Connection (User Connection, Name: {properties.connectionName})",
+          "name": "{properties.connectionName}"
+        },
+        "vpnConnection/allUsersConnection": {
+          "kind": "VPN Connection (All users Connection, Name: {properties.connectionName})",
+          "name": "{properties.connectionName}"
+        },
+        "vpnConnection/userConnection": {
+          "kind": "VPN Connection (User Connection, Name: {properties.connectionName})",
+          "name": "{properties.connectionName}"
+        }
+      }
+    },
+    { "at": "preferences.networkShares", "kind": "Network Share (Name: {properties.shareName})", "name": "{properties.shareName}" },
+    {
+      "at": "preferences.powerOptions",
+      "by": "kind",
+      "variants": {
+        "powerPlan": {
+          "kind": "Power Plan (At least Windows 7) (Name: {properties.name})",
+          "name": "Power Plan (At least Windows 7)"
+        }
+      }
+    },
+    {
+      "at": "preferences.printers",
+      "by": "kind",
+      "variants": {
+        "localPrinter": { "kind": "Local Printer (Name: {properties.name})", "name": "{properties.name}" },
+        "sharedPrinter": { "kind": "Shared Printer (Name: {properties.sharePath})", "name": "{properties.sharePath:leaf}" },
+        "tcpIpPrinter": { "kind": "TCP/IP Printer (Name: {properties.ipAddress})", "name": "{properties.ipAddress}" }
+      }
+    },
+    {
+      "at": "preferences.regionalOptions",
+      "kind": "Regional Options",
+      "name": "{properties.userLocale}"
+    },
+    { "at": "preferences.services", "kind": "Service (Name: {properties.serviceName})", "name": "{properties.serviceName}" },
+    { "at": "securityTemplate.services.*", "name": "{key} (Startup Mode: {startMode})", "order": false }
+  ],
+  "joins": [
+    { "at": "#/$defs/templatePrincipal", "item": "{name}" },
+    { "at": "#/$defs/principal", "item": "{name}" }
+  ],
+  "certificate": { "issuedTo": "Issued To", "issuedBy": "Issued By", "expires": "Expiration Date", "purposes": "Intended Purposes", "all": "<All>" }
+}

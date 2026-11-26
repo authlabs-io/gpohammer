@@ -1,0 +1,98 @@
+[
+  {
+    "id": "computer.policies.windows.security.public-key",
+    "parent": "computer.policies.windows.security",
+    "label": "Public Key Policies",
+    "page": true,
+    "note": "Each certificate is a certificate file in the policy repo's policy/certificates/ folder, named in the entry together with its thumbprint. A certificate file no definition names is refused, and a file that holds a different certificate from its thumbprint is refused.",
+    "example": {
+      "at": "$.computer.certificates",
+      "value": [
+        { "store": "Root", "file": "example-root-ca.cer", "thumbprint": "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678" },
+        {
+          "store": "EFS",
+          "file": "example-recovery.cer",
+          "thumbprint": "0123456789ABCDEF0123456789ABCDEF01234567",
+          "owner": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-500", "name": "EXAMPLE\\Administrator" },
+          "keyProvider": { "container": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", "provider": "Microsoft Enhanced Cryptographic Provider v1.0" }
+        }
+      ]
+    }
+  },
+  {
+    "id": "user.policies.windows.security.public-key",
+    "parent": "user.policies.windows.security",
+    "label": "Public Key Policies",
+    "page": true,
+    "note": "The user side has one certificate store, Trusted People. Each certificate is a certificate file in the policy repo's policy/certificates/ folder, with its thumbprint.",
+    "example": {
+      "at": "$.user.certificates",
+      "value": [
+        { "store": "TrustedPeople", "file": "example-signer.cer", "thumbprint": "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678" }
+      ]
+    }
+  },
+  {
+    "id": "computer.policies.admin-templates.all-settings",
+    "parent": "computer.policies.admin-templates",
+    "label": "All Settings",
+    "page": true,
+    "note": "A setting an administrative template (ADMX) defines is declared as an ADMX policy: its name, its state and its option values. The names are checked against the central store, the ADMX files in the domain's SYSVOL PolicyDefinitions folder. A policy the store does not define is refused.",
+    "example": {
+      "at": "$.computer.policies",
+      "value": [
+        {
+          "policy": "W32Time:W32TIME_POLICY_CONFIGURE_NTPCLIENT",
+          "display": "System > Windows Time Service > Time Providers > Configure Windows NTP Client",
+          "state": "Enabled",
+          "elements": { "W32TIME_NtpServer": "time.example.com,0x9", "W32TIME_Type": "NT5DS" }
+        }
+      ]
+    }
+  },
+  {
+    "id": "user.policies.admin-templates.all-settings",
+    "parent": "user.policies.admin-templates",
+    "label": "All Settings",
+    "page": true,
+    "note": "A setting an administrative template (ADMX) defines is declared as an ADMX policy: its name, its state and its option values. The names are checked against the central store, the ADMX files in the domain's SYSVOL PolicyDefinitions folder. A policy the store does not define is refused.",
+    "example": {
+      "at": "$.user.policies",
+      "value": [
+        {
+          "policy": "Example:ExamplePolicy",
+          "display": "Example > Example Policy",
+          "state": "Disabled"
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.policies.admin-templates.extra-registry-settings",
+    "parent": "computer.policies.admin-templates",
+    "label": "Extra Registry Settings",
+    "page": true,
+    "note": "A registry value that no administrative template defines is declared whole: its key, value name, type and data. A value an ADMX policy covers is refused here; declare the policy. Only REG_DWORD, REG_SZ and REG_BINARY are supported. The firewall, AppLocker and certificate records have their own keys and are refused here.",
+    "example": {
+      "at": "$.computer.registry",
+      "value": [
+        { "key": "Software\\Policies\\Example\\App", "value": "Enabled", "type": "REG_DWORD", "data": 1 },
+        { "key": "Software\\Policies\\Example\\App", "value": "ServerName", "type": "REG_SZ", "data": "app01.example.com" },
+        { "key": "Software\\Policies\\Example\\Empty" }
+      ]
+    }
+  },
+  {
+    "id": "user.policies.admin-templates.extra-registry-settings",
+    "parent": "user.policies.admin-templates",
+    "label": "Extra Registry Settings",
+    "page": true,
+    "note": "A registry value that no administrative template defines is declared whole: its key, value name, type and data. A value an ADMX policy covers is refused here; declare the policy. Only REG_DWORD, REG_SZ and REG_BINARY are supported. The certificate records have their own key and are refused here.",
+    "example": {
+      "at": "$.user.registry",
+      "value": [
+        { "key": "Software\\Policies\\Example\\App", "value": "Enabled", "type": "REG_DWORD", "data": 1 }
+      ]
+    }
+  }
+]

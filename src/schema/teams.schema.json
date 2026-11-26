@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:teams:1",
+  "title": "GPOHammer teams file",
+  "description": "policy/teams.yaml: which team owns which part of the policy folder (decision 512, PRD-0039). The AD team may change anything; each team owns the GPOs whose definition names start with its prefix and the scopes it lists. A shared definition and a pinned blockInheritance setting are the AD team's alone. Read by Get-TeamsFile.",
+  "type": "object",
+  "required": ["kind", "adTeam"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "description": "always 'teams'",
+      "const": "teams"
+    },
+    "adTeam": {
+      "description": "the GitHub team that owns everything, as @org/team",
+      "$ref": "#/$defs/githubTeam"
+    },
+    "shared": {
+      "description": "definition names that only the AD team may change",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "blockInheritance": {
+      "description": "scopes whose block-inheritance setting is pinned, and the value it is pinned to",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scope", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "description": "the scope's distinguished name",
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "description": "the pinned block-inheritance value",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "teams": {
+      "description": "each team by name",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/team" }
+    }
+  },
+  "$defs": {
+    "githubTeam": {
+      "type": "string",
+      "pattern": "^@[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+      "description": "a GitHub team written @org/team"
+    },
+    "team": {
+      "type": "object",
+      "required": ["github", "prefix", "scopes"],
+      "additionalProperties": false,
+      "properties": {
+        "github": {
+          "description": "the team's GitHub team, as @org/team",
+          "$ref": "#/$defs/githubTeam"
+        },
+        "prefix": {
+          "description": "the definition-name prefix the team owns: lower-case letters, digits and hyphens",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "scopes": {
+          "description": "the scopes the team owns, by distinguished name",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "exclude": {
+          "description": "scopes under those above that the team does not own",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1024 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:result:2",
+  "title": "GPOHammer result JSON",
+  "description": "A run, import, mirror, validation or modeling result as ConvertTo-ResultJson writes it: the shipped script's -Output Json. A versioned contract: adding a property, projection or enum value keeps FormatVersion; renaming or removing one, or changing its meaning, increments it. ADR-0012; project decision 161.",
+  "oneOf": [
+    { "$ref": "#/$defs/run" },
+    { "$ref": "#/$defs/import" },
+    { "$ref": "#/$defs/mirror" },
+    { "$ref": "#/$defs/validate" },
+    { "$ref": "#/$defs/modeling" }
+  ],
+  "$defs": {
+    "text": { "type": ["string", "null"] },
+    "guid": {
+      "type": ["string", "null"],
+      "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$"
+    },
+    "hex": { "type": "string", "pattern": "^([0-9A-F]{2})*$" },
+    "kind": { "enum": ["gpo", "wmi-filter", "link-order"] },
+    "workingMode": {
+      "description": "policy/gpohammer.yaml's working mode (project decision 408); null when the settings file was refused or not read",
+      "enum": ["folder", "git-push", "git-pr", null]
+    },
+    "reapplyInterval": {
+      "description": "policy/gpohammer.yaml's re-apply interval, an ISO 8601 duration as written (decisions 410 and 411); null when the settings file was refused or not read",
+      "type": ["string", "null"]
+    },
+    "refusal": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Category", "Message"],
+          "properties": {
+            "Category": { "enum": ["Binding", "Precondition", "Schema", "Sysvol", "Replication", "Codec", "Write"] },
+            "Message": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "principal": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Sid", "Name"],
+          "properties": {
+            "Sid": { "type": ["string", "null"], "pattern": "^S-1-" },
+            "Name": { "$ref": "#/$defs/text" }
+          }
+        }
+      ]
+    },
+    "value": {
+      "description": "A drift item's or a write's Current or Desired: a scalar, a list, a projected object named by Object, or (an ADMX explicit-value list) an object of pairs.",
+      "anyOf": [
+        { "type": ["null", "string", "number", "boolean"] },
+        { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        { "$ref": "#/$defs/gpoPermission" },
+        { "$ref": "#/$defs/securityTemplateSetting" },
+        { "$ref": "#/$defs/registryPolRecord" },
+        { "$ref": "#/$defs/registryPolFile" },
+        { "$ref": "#/$defs/admxPolicy" },
+        { "$ref": "#/$defs/certificate" },
+        { "$ref": "#/$defs/preferenceDriveMap" },
+        { "$ref": "#/$defs/preferenceRegistryItem" },
+        { "$ref": "#/$defs/preferenceManagedFile" },
+        { "$ref": "#/$defs/preferenceManagedFolder" },
+        { "$ref": "#/$defs/preferenceShortcut" },
+        { "$ref": "#/$defs/preferenceScheduledTask" },
+        { "$ref": "#/$defs/preferenceLocalGroup" },
+        { "$ref": "#/$defs/preferenceLocalUser" },
+        { "$ref": "#/$defs/preferenceSetting" },
+        { "$ref": "#/$defs/emptyContentFile" },
+        { "$ref": "#/$defs/auditSubcategory" },
+        { "$ref": "#/$defs/globalAuditEntry" },
+        { "$ref": "#/$defs/redirectedFolder" },
+        { "$ref": "#/$defs/firewallRule" },
+        { "$ref": "#/$defs/connectionSecurityRule" },
+        { "$ref": "#/$defs/appLockerRule" },
+        { "$ref": "#/$defs/link" },
+        { "$ref": "#/$defs/unprojected" },
+        {
+          "type": "object",
+          "not": { "required": ["Object"] },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        }
+      ]
+    },
+    "gpoPermission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Principal", "Level", "DenyApply", "Custom", "Cleanup", "Dead"],
+      "properties": {
+        "Object": { "const": "GpoPermission" },
+        "Principal": { "$ref": "#/$defs/principal" },
+        "Level": { "$ref": "#/$defs/text" },
+        "DenyApply": { "type": "boolean" },
+        "Custom": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["Directory", "Sysvol"],
+              "properties": { "Directory": { "$ref": "#/$defs/text" }, "Sysvol": { "$ref": "#/$defs/text" } }
+            }
+          ]
+        },
+        "Cleanup": { "$ref": "#/$defs/text" },
+        "Dead": { "type": "boolean" }
+      }
+    },
+    "securityTemplateSetting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Section", "Kind", "Key", "Identity", "Group", "Relation", "RegistryType", "Value", "DeadSid",
+        "DeadGroup", "Line"
+      ],
+      "properties": {
+        "Object": { "const": "SecurityTemplateSetting" },
+        "Section": { "type": "string" },
+        "Kind": { "type": "string" },
+        "Key": { "$ref": "#/$defs/text" },
+        "Identity": { "$ref": "#/$defs/text" },
+        "Group": { "$ref": "#/$defs/principal" },
+        "Relation": { "$ref": "#/$defs/text" },
+        "RegistryType": { "type": ["integer", "null"] },
+        "Value": {
+          "anyOf": [
+            { "type": ["null", "string", "number"] },
+            { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/principal" }] } },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["StartMode", "Sddl"],
+              "properties": { "StartMode": { "type": "integer" }, "Sddl": { "$ref": "#/$defs/text" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["Propagation", "Sddl"],
+              "properties": { "Propagation": { "type": "integer" }, "Sddl": { "$ref": "#/$defs/text" } }
+            }
+          ]
+        },
+        "DeadSid": { "type": "array", "items": { "type": "string" } },
+        "DeadGroup": { "type": "boolean" },
+        "Line": { "type": "string" }
+      }
+    },
+    "registryPolRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Key", "Value", "Type", "TypeName", "Data"],
+      "properties": {
+        "Object": { "const": "RegistryPolRecord" },
+        "Key": { "type": "string" },
+        "Value": { "type": "string" },
+        "Type": { "type": "integer" },
+        "TypeName": { "$ref": "#/$defs/text" },
+        "Data": { "$ref": "#/$defs/hex" }
+      }
+    },
+    "registryPolFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Path", "Record"],
+      "properties": {
+        "Object": { "const": "RegistryPolFile" },
+        "Path": { "$ref": "#/$defs/text" },
+        "Record": { "type": "array", "items": { "$ref": "#/$defs/registryPolRecord" } }
+      }
+    },
+    "admxPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Name", "Display", "State", "Element"],
+      "properties": {
+        "Object": { "const": "AdmxPolicy" },
+        "Name": { "type": "string" },
+        "Display": { "$ref": "#/$defs/text" },
+        "State": { "type": "string" },
+        "Element": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } }
+      }
+    },
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Side", "Store", "Thumbprint", "Der", "File", "Owner", "KeyProvider", "Order"],
+      "properties": {
+        "Object": { "const": "Certificate" },
+        "Side": { "type": "string" },
+        "Store": { "type": "string" },
+        "Thumbprint": { "type": "string" },
+        "Der": { "$ref": "#/$defs/hex" },
+        "File": { "$ref": "#/$defs/text" },
+        "Owner": { "$ref": "#/$defs/principal" },
+        "KeyProvider": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["Container", "Provider"],
+              "properties": { "Container": { "$ref": "#/$defs/text" }, "Provider": { "$ref": "#/$defs/text" } }
+            }
+          ]
+        },
+        "Order": { "type": ["integer", "null"] }
+      }
+    },
+    "preferenceTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Not", "Join", "Target", "Item"],
+      "properties": {
+        "Not": { "type": "boolean" },
+        "Join": { "$ref": "#/$defs/text" },
+        "Target": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["Name", "Kind"],
+              "properties": {
+                "Name": { "$ref": "#/$defs/text" },
+                "Kind": { "type": "string" }
+              },
+              "if": { "properties": { "Kind": { "const": "securityGroup" } } },
+              "then": {
+                "additionalProperties": false,
+                "required": ["Group", "GroupMemberObjectType", "MustBeObjectsPrimaryGroup"],
+                "properties": {
+                  "Name": true,
+                  "Kind": true,
+                  "Group": { "$ref": "#/$defs/principal" },
+                  "GroupMemberObjectType": { "$ref": "#/$defs/text" },
+                  "MustBeObjectsPrimaryGroup": { "type": "boolean" }
+                }
+              },
+              "else": {
+                "additionalProperties": false,
+                "required": ["Field"],
+                "properties": {
+                  "Name": true,
+                  "Kind": {
+                    "enum": [
+                      "organizationalUnit", "operatingSystem", "computerName", "user", "site", "ipAddressRange",
+                      "wmiQuery", "registryMatch", "fileMatch", "terminalSession"
+                    ]
+                  },
+                  "Field": { "type": ["object", "string"] }
+                }
+              }
+            }
+          ]
+        },
+        "Item": { "type": "array", "items": { "$ref": "#/$defs/preferenceTerm" } }
+      }
+    },
+    "preferenceTarget": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Join", "Item", "ApplyOnce", "Hidden"],
+          "properties": {
+            "Join": { "$ref": "#/$defs/text" },
+            "Item": { "type": "array", "items": { "$ref": "#/$defs/preferenceTerm" } },
+            "ApplyOnce": { "type": "boolean" },
+            "Hidden": { "type": "array", "items": { "$ref": "#/$defs/preferenceTerm" } }
+          }
+        }
+      ]
+    },
+    "preferenceDriveMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Letter", "FirstAvailableFrom", "Action", "Location", "Label", "Reconnect", "ThisDrive",
+        "AllDrives", "Description", "StopOnError", "RunAsUser", "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceDriveMap" },
+        "Letter": { "$ref": "#/$defs/text" },
+        "FirstAvailableFrom": { "$ref": "#/$defs/text" },
+        "Action": { "$ref": "#/$defs/text" },
+        "Location": { "$ref": "#/$defs/text" },
+        "Label": { "$ref": "#/$defs/text" },
+        "Reconnect": { "type": ["boolean", "null"] },
+        "ThisDrive": { "$ref": "#/$defs/text" },
+        "AllDrives": { "$ref": "#/$defs/text" },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceRegistryItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "Hive", "KeyPath", "ValueName", "ValueType", "ValueData", "Description", "StopOnError",
+        "RunAsUser", "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceRegistryItem" },
+        "Action": { "$ref": "#/$defs/text" },
+        "Hive": { "$ref": "#/$defs/text" },
+        "KeyPath": { "$ref": "#/$defs/text" },
+        "ValueName": { "$ref": "#/$defs/text" },
+        "ValueType": { "$ref": "#/$defs/text" },
+        "ValueData": {
+          "anyOf": [
+            { "type": ["null", "string", "number"] },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceManagedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "SourceFiles", "DestinationFile", "DestinationFolder", "DeleteFiles", "SuppressErrors",
+        "ReadOnly", "Hidden", "Archive", "Description", "StopOnError", "RunAsUser", "RemoveWhenNotApplied",
+        "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceManagedFile" },
+        "Action": { "$ref": "#/$defs/text" },
+        "SourceFiles": { "$ref": "#/$defs/text" },
+        "DestinationFile": { "$ref": "#/$defs/text" },
+        "DestinationFolder": { "$ref": "#/$defs/text" },
+        "DeleteFiles": { "$ref": "#/$defs/text" },
+        "SuppressErrors": { "type": ["boolean", "null"] },
+        "ReadOnly": { "type": ["boolean", "null"] },
+        "Hidden": { "type": ["boolean", "null"] },
+        "Archive": { "type": ["boolean", "null"] },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceManagedFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "Path", "DeleteThisFolderIfEmptied", "RecursivelyDeleteAllSubfoldersIfEmptied",
+        "DeleteAllFilesInTheFolders", "AllowDeletionOfReadOnlyFilesFolders",
+        "IgnoreErrorsForFilesFoldersThatCannotBeDeleted", "ReadOnly", "Hidden", "Archive", "Description",
+        "StopOnError", "RunAsUser", "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceManagedFolder" },
+        "Action": { "$ref": "#/$defs/text" },
+        "Path": { "$ref": "#/$defs/text" },
+        "DeleteThisFolderIfEmptied": { "type": ["boolean", "null"] },
+        "RecursivelyDeleteAllSubfoldersIfEmptied": { "type": ["boolean", "null"] },
+        "DeleteAllFilesInTheFolders": { "type": ["boolean", "null"] },
+        "AllowDeletionOfReadOnlyFilesFolders": { "type": ["boolean", "null"] },
+        "IgnoreErrorsForFilesFoldersThatCannotBeDeleted": { "type": ["boolean", "null"] },
+        "ReadOnly": { "type": ["boolean", "null"] },
+        "Hidden": { "type": ["boolean", "null"] },
+        "Archive": { "type": ["boolean", "null"] },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceShortcut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "ShortcutPath", "TargetType", "TargetPath", "Arguments", "StartIn", "ShortcutKey",
+        "Run", "Comment", "IconFilePath", "IconIndex", "Description", "StopOnError", "RunAsUser",
+        "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceShortcut" },
+        "Action": { "$ref": "#/$defs/text" },
+        "ShortcutPath": { "$ref": "#/$defs/text" },
+        "TargetType": { "$ref": "#/$defs/text" },
+        "TargetPath": { "$ref": "#/$defs/text" },
+        "Arguments": { "$ref": "#/$defs/text" },
+        "StartIn": { "$ref": "#/$defs/text" },
+        "ShortcutKey": { "$ref": "#/$defs/text" },
+        "Run": { "$ref": "#/$defs/text" },
+        "Comment": { "$ref": "#/$defs/text" },
+        "IconFilePath": { "$ref": "#/$defs/text" },
+        "IconIndex": { "type": ["integer", "null"] },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceScheduledTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Type", "Name", "Action", "Task", "Description", "StopOnError", "RunAsUser",
+        "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceScheduledTask" },
+        "Type": { "$ref": "#/$defs/text" },
+        "Name": { "$ref": "#/$defs/text" },
+        "Action": { "$ref": "#/$defs/text" },
+        "Task": { "$ref": "#/$defs/value" },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceLocalGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "GroupName", "GroupSid", "Group", "Description", "StopOnError", "RunAsUser",
+        "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceLocalGroup" },
+        "Action": { "$ref": "#/$defs/text" },
+        "GroupName": { "$ref": "#/$defs/text" },
+        "GroupSid": { "$ref": "#/$defs/text" },
+        "Group": { "$ref": "#/$defs/value" },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceLocalUser": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Action", "UserName", "BuiltInAccount", "User", "Description", "StopOnError", "RunAsUser",
+        "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceLocalUser" },
+        "Action": { "$ref": "#/$defs/text" },
+        "UserName": { "$ref": "#/$defs/text" },
+        "BuiltInAccount": { "$ref": "#/$defs/text" },
+        "User": { "$ref": "#/$defs/value" },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceSetting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Type", "Kind", "Action", "Name", "Property", "List", "Description", "StopOnError", "RunAsUser",
+        "RemoveWhenNotApplied", "ApplyOnce", "Target"
+      ],
+      "properties": {
+        "Object": { "const": "PreferenceSetting" },
+        "Type": { "$ref": "#/$defs/text" },
+        "Kind": { "$ref": "#/$defs/text" },
+        "Action": { "$ref": "#/$defs/text" },
+        "Name": { "$ref": "#/$defs/text" },
+        "Property": { "$ref": "#/$defs/value" },
+        "List": { "$ref": "#/$defs/value" },
+        "Description": { "$ref": "#/$defs/text" },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
+        "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "emptyContentFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Id", "DisplayName", "Path", "Reason"],
+      "properties": {
+        "Object": { "const": "EmptyContentFile" },
+        "Id": { "$ref": "#/$defs/guid" },
+        "DisplayName": { "$ref": "#/$defs/text" },
+        "Path": { "type": "string" },
+        "Reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "auditSubcategory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Name", "Guid", "Inclusion"],
+      "properties": {
+        "Object": { "const": "AuditSubcategory" },
+        "Name": { "type": "string" },
+        "Guid": { "type": "string" },
+        "Inclusion": { "enum": ["success", "failure", "successAndFailure"] }
+      }
+    },
+    "globalAuditEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "List", "Principal", "Audit", "Rights", "Mask", "Dead"],
+      "properties": {
+        "Object": { "const": "GlobalAuditEntry" },
+        "List": { "enum": ["fileSystem", "registry"] },
+        "Principal": {
+          "anyOf": [{ "$ref": "#/$defs/principal" }, { "enum": ["localAdministrator", "localGuest"] }]
+        },
+        "Audit": { "enum": ["success", "failure", "successAndFailure"] },
+        "Rights": { "type": "array", "items": { "type": "string" } },
+        "Mask": { "type": "integer" },
+        "Dead": { "type": "boolean" }
+      }
+    },
+    "redirectedFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Object", "Folder", "Name", "Id", "Setting", "RedirectionTarget", "GrantTheUserExclusiveRights",
+        "MoveTheContentsToTheNewLocation", "PolicyRemoval"
+      ],
+      "properties": {
+        "Object": { "const": "RedirectedFolder" },
+        "Folder": { "type": "string" },
+        "Name": { "type": "string" },
+        "Id": { "type": "string" },
+        "Setting": { "enum": ["basic", "advanced", "followTheDocumentsFolder", "notConfigured"] },
+        "RedirectionTarget": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Group", "TargetFolderLocation", "RootPath"],
+            "properties": {
+              "Group": { "$ref": "#/$defs/principal" },
+              "TargetFolderLocation": {
+                "enum": [
+                  "createAFolderForEachUserUnderTheRootPath", "redirectToTheFollowingLocation",
+                  "redirectToTheUsersHomeDirectory", "redirectToTheLocalUserprofileLocation"
+                ]
+              },
+              "RootPath": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "GrantTheUserExclusiveRights": { "type": ["boolean", "null"] },
+        "MoveTheContentsToTheNewLocation": { "type": ["boolean", "null"] },
+        "PolicyRemoval": {
+          "enum": [null, "leaveTheFolderInTheNewLocation", "redirectTheFolderBackToTheLocalUserprofileLocation"]
+        }
+      }
+    },
+    "firewallRule": {
+      "description": "A firewall rule (PRD-0017): its words as declared, under the GPO's ID and rule version when held.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Direction", "Id", "Version", "Name", "Rule", "Platform", "DeadSid"],
+      "properties": {
+        "Object": { "const": "FirewallRule" },
+        "Direction": { "enum": ["In", "Out"] },
+        "Id": { "type": ["string", "null"] },
+        "Version": { "type": ["string", "null"] },
+        "Name": { "type": "string" },
+        "Rule": { "type": "object" },
+        "Platform": { "type": "boolean" },
+        "DeadSid": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "connectionSecurityRule": {
+      "description": "A connection security rule (PRD-0018): its words as declared, under the GPO's ID and rule version when held.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Id", "Version", "Name", "Rule"],
+      "properties": {
+        "Object": { "const": "ConnectionSecurityRule" },
+        "Id": { "type": ["string", "null"] },
+        "Version": { "type": ["string", "null"] },
+        "Name": { "type": "string" },
+        "Rule": { "type": "object" }
+      }
+    },
+    "appLockerRule": {
+      "description": "An AppLocker rule (PRD-0023): its words as declared, in its rule collection.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Collection", "Id", "Name", "Rule"],
+      "properties": {
+        "Object": { "const": "AppLockerRule" },
+        "Collection": { "enum": ["executable", "windowsInstaller", "script", "dll", "packagedApp"] },
+        "Id": { "type": "string" },
+        "Name": { "type": "string" },
+        "Rule": { "type": "object" }
+      }
+    },
+    "unprojected": {
+      "description": "A value of a type the renderer has no projection for (decision 162 item 3): its engine type only; the item's text still carries the value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Type"],
+      "properties": {
+        "Object": { "const": "Unprojected" },
+        "Type": { "type": "string" }
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Order", "Enabled", "NoOverride"],
+      "properties": {
+        "Object": { "const": "Link" },
+        "Order": { "type": ["integer", "null"] },
+        "Enabled": { "type": "boolean" },
+        "NoOverride": { "type": "boolean" }
+      }
+    },
+    "driftItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Kind", "Definition", "Part", "Subject", "Action", "Current", "Desired", "CurrentText", "DesiredText",
+        "Cleanup", "Note"
+      ],
+      "properties": {
+        "Kind": { "$ref": "#/$defs/kind" },
+        "Definition": { "type": "string" },
+        "Part": { "type": "string" },
+        "Subject": { "$ref": "#/$defs/value" },
+        "Action": { "enum": ["Add", "Change", "Remove", "Import"] },
+        "Current": { "$ref": "#/$defs/value" },
+        "Desired": { "$ref": "#/$defs/value" },
+        "CurrentText": { "$ref": "#/$defs/text" },
+        "DesiredText": { "$ref": "#/$defs/text" },
+        "Cleanup": { "$ref": "#/$defs/text" },
+        "Note": { "$ref": "#/$defs/text" },
+        "Team": {
+          "description": "The team owning the changed definition or link order, or the teams file's adTeam value for the AD team; written only when policy/teams.yaml exists (decision 512 item 21). Added within FormatVersion 2, so not required (decision 423).",
+          "type": "string"
+        }
+      }
+    },
+    "write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Kind", "Definition", "Target", "Action", "Current", "Desired", "CurrentText", "DesiredText"],
+      "properties": {
+        "Kind": { "$ref": "#/$defs/kind" },
+        "Definition": { "type": "string" },
+        "Target": { "type": "string" },
+        "Action": { "enum": ["Set", "Remove", "New"] },
+        "Current": { "type": ["null", "string", "integer"] },
+        "Desired": { "type": ["null", "string", "integer"] },
+        "CurrentText": { "$ref": "#/$defs/text" },
+        "DesiredText": { "$ref": "#/$defs/text" }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Kind", "Definition", "Id", "Source", "Name"],
+      "properties": {
+        "Kind": { "enum": ["gpo", "wmi-filter"] },
+        "Definition": { "type": "string" },
+        "Id": { "$ref": "#/$defs/guid" },
+        "Source": { "enum": ["File", "Name", "New", "Orphan"] },
+        "Name": { "$ref": "#/$defs/text" }
+      }
+    },
+    "runEmptyContentFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Id", "DisplayName", "Path", "Reason"],
+      "properties": {
+        "Id": { "$ref": "#/$defs/guid" },
+        "DisplayName": { "$ref": "#/$defs/text" },
+        "Path": { "type": "string" },
+        "Reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "run": {
+      "$comment": "Project decision 423: WorkingMode, ReapplyInterval, CleanTreeGate and Note were added within FormatVersion 1, so they are written always but not required; a reader takes a missing one as null, or [] for Note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "FormatVersion", "Result", "Mode", "Outcome", "ExitCode", "Path", "Server", "Drift", "EmptyContentFile",
+        "Binding", "Write", "Remaining", "Refusal"
+      ],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Run" },
+        "Mode": { "enum": ["Plan", "Apply"] },
+        "Outcome": { "enum": ["NoDrift", "Drift", "Applied", "PartialApply", "Refused"] },
+        "ExitCode": { "enum": [0, 2, 4, 5] },
+        "Path": { "type": "string" },
+        "WorkingMode": { "$ref": "#/$defs/workingMode" },
+        "ReapplyInterval": { "$ref": "#/$defs/reapplyInterval" },
+        "CleanTreeGate": {
+          "description": "The clean-tree gate apply passed or was refused at: Whole (every file under policy/ but bindings.yaml committed), SettingsFileOnly (only gpohammer.yaml, workingMode folder in a git repo) or Off (workingMode folder on a plain folder, or a blueprint's staging folder). Null for plan, and when the settings file was refused (decision 408).",
+          "enum": ["Whole", "SettingsFileOnly", "Off", null]
+        },
+        "Server": { "$ref": "#/$defs/text" },
+        "Drift": { "type": "array", "items": { "$ref": "#/$defs/driftItem" } },
+        "EmptyContentFile": { "type": "array", "items": { "$ref": "#/$defs/runEmptyContentFile" } },
+        "Binding": { "type": "array", "items": { "$ref": "#/$defs/binding" } },
+        "Write": { "type": "array", "items": { "$ref": "#/$defs/write" } },
+        "Remaining": { "type": "array", "items": { "$ref": "#/$defs/driftItem" } },
+        "Note": {
+          "description": "What to check that is not drift and changes no outcome, such as a central store copy that differs from SYSVOL's (decision 393).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "import": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "FormatVersion", "Result", "Mode", "Outcome", "ExitCode", "Path", "Server", "File", "Cleanup", "Note",
+        "Refusal"
+      ],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Import" },
+        "Mode": { "enum": ["Domain", "Gpo", "Scopes"] },
+        "Outcome": { "enum": ["Imported", "Refused"] },
+        "ExitCode": { "enum": [0, 4] },
+        "Path": { "type": "string" },
+        "Server": { "$ref": "#/$defs/text" },
+        "File": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Path", "Kind", "Action"],
+            "properties": {
+              "Path": { "type": "string" },
+              "Kind": { "type": "string" },
+              "Action": { "enum": ["Written", "Edited", "Renamed", "Removed"] }
+            }
+          }
+        },
+        "Cleanup": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Kind", "Definition", "Part", "Subject", "Reason"],
+            "properties": {
+              "Kind": { "$ref": "#/$defs/kind" },
+              "Definition": { "type": "string" },
+              "Part": { "type": "string" },
+              "Subject": { "$ref": "#/$defs/text" },
+              "Reason": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "Note": { "type": "array", "items": { "type": "string" } },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "mirror": {
+      "description": "A mirror run (Invoke-Mirror, GPOHammer.ps1 -Mode Mirror; PRD-0038): policy/ made the domain's copy. It has no Mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "FormatVersion", "Result", "Outcome", "ExitCode", "Path", "Server", "Written", "Removed", "PushOutcome",
+        "Unreadable", "Note", "Refusal"
+      ],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Mirror" },
+        "Outcome": { "enum": ["Mirrored", "Refused"] },
+        "ExitCode": { "enum": [0, 4] },
+        "Path": { "type": "string" },
+        "Server": { "$ref": "#/$defs/text" },
+        "Written": { "description": "The full path of each file under policy/ the run added or changed.", "type": "array", "items": { "type": "string" } },
+        "Removed": { "description": "The full path of each file under policy/ the run removed.", "type": "array", "items": { "type": "string" } },
+        "PushOutcome": { "enum": ["NotGitPush", "NothingToPush", "NoRemote", "Pushed", "PushFailed"] },
+        "Unreadable": {
+          "description": "Each GPO the account cannot read, in the snapshot's order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Id", "DistinguishedName", "Definition"],
+            "properties": {
+              "Id": { "$ref": "#/$defs/guid" },
+              "DistinguishedName": { "type": "string" },
+              "Definition": { "description": "The definition name policy/ kept for it; empty when none is kept.", "type": "string" }
+            }
+          }
+        },
+        "Note": { "type": "array", "items": { "type": "string" } },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "validationError": {
+      "description": "One finding of validate (project decision 390).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["RuleId", "Category", "File", "Line", "Column", "Path", "Given", "Allowed", "Message"],
+      "properties": {
+        "RuleId": { "description": "The rule's ID; null until the area's rules exist (project decision 386).", "$ref": "#/$defs/text" },
+        "Category": { "enum": ["Binding", "Precondition", "Schema", "Sysvol", "Replication", "Codec", "Write"] },
+        "File": { "description": "The file, relative to the folder holding policy/, with forward slashes.", "type": "string" },
+        "Line": { "type": ["integer", "null"], "minimum": 1 },
+        "Column": { "type": ["integer", "null"], "minimum": 1 },
+        "Path": { "description": "A JSON Pointer (RFC 6901) into the file's YAML, or null.", "$ref": "#/$defs/text" },
+        "Given": { "description": "The declared value in its JSON type, or null where not known." },
+        "Allowed": { "type": ["array", "null"], "items": { "type": "string" } },
+        "Message": { "type": "string" }
+      }
+    },
+    "leftToPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Kind", "Count", "Subject"],
+      "properties": {
+        "Kind": { "enum": ["principal", "scope", "boundGuid", "admxPolicy", "scopes"] },
+        "Count": { "type": "integer", "minimum": 1 },
+        "Subject": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "settingsReportRow": {
+      "description": "A settings report row, unchanged (project decision 378).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Definition", "Node", "Gpmc", "Heading", "Label", "Value", "Display", "IsDefault", "Pointer", "EntryId",
+        "Source", "CatalogVersion"
+      ],
+      "properties": {
+        "Definition": { "type": "string" },
+        "Node": { "$ref": "#/$defs/text" },
+        "Gpmc": { "$ref": "#/$defs/text" },
+        "Heading": { "type": "array", "items": { "type": "string" } },
+        "Label": { "$ref": "#/$defs/text" },
+        "Value": {},
+        "Display": { "$ref": "#/$defs/text" },
+        "IsDefault": { "type": ["boolean", "null"] },
+        "Pointer": { "$ref": "#/$defs/text" },
+        "EntryId": { "$ref": "#/$defs/text" },
+        "Source": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["Path", "Sha256"],
+          "properties": {
+            "Path": { "type": "string" },
+            "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        },
+        "CatalogVersion": { "$ref": "#/$defs/text" },
+        "AdmxCatalogHash": {
+          "description": "The hash in the header of the ADMX catalog that labelled the policy options, as the catalog writes it; null when there was none (project decision 428). Added within FormatVersion 1, so not required (decision 423).",
+          "type": ["string", "null"],
+          "pattern": "^[0-9A-F]{64}$"
+        }
+      }
+    },
+    "validate": {
+      "$comment": "Project decision 423: WorkingMode and ReapplyInterval were added within FormatVersion 1, so they are written always but not required; a reader takes a missing one as null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "FormatVersion", "Result", "Mode", "Outcome", "ExitCode", "Path", "CentralStore", "Error", "LeftToPlan",
+        "Report", "Refusal"
+      ],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Validate" },
+        "Mode": { "const": "Validate" },
+        "Outcome": { "enum": ["Valid", "Invalid", "Refused"] },
+        "ExitCode": { "enum": [0, 4] },
+        "Path": { "type": "string" },
+        "WorkingMode": { "$ref": "#/$defs/workingMode" },
+        "ReapplyInterval": { "$ref": "#/$defs/reapplyInterval" },
+        "CentralStore": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Path", "From"],
+          "properties": {
+            "Path": { "$ref": "#/$defs/text" },
+            "From": { "enum": ["Setting", "Parameter", "Convention", "None"] }
+          }
+        },
+        "Error": { "type": "array", "items": { "$ref": "#/$defs/validationError" } },
+        "LeftToPlan": { "type": "array", "items": { "$ref": "#/$defs/leftToPlan" } },
+        "Report": { "type": "array", "items": { "$ref": "#/$defs/settingsReportRow" } },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "modelingSubject": {
+      "description": "A computer or user the modeling report walked (GpoHammer.ModelingSubject, project decision 469).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Kind", "Name", "DistinguishedName", "Domain", "Sid", "GroupSid", "IsDomainController", "Path"],
+      "properties": {
+        "Kind": { "enum": ["Computer", "User"] },
+        "Name": { "type": "string" },
+        "DistinguishedName": { "type": "string" },
+        "Domain": { "type": "string" },
+        "Sid": { "type": "string" },
+        "GroupSid": { "type": "array", "items": { "type": "string" } },
+        "IsDomainController": { "type": "boolean" },
+        "Path": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "modelingLoopback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Mode", "Gpo", "Condition"],
+      "properties": {
+        "Mode": { "enum": ["Merge", "Replace"] },
+        "Gpo": { "type": "string" },
+        "Condition": { "$ref": "#/$defs/text" }
+      }
+    },
+    "modelingGpo": {
+      "description": "A GPO linked on a side's path, applied or dropped with its reason (decision 469).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Side", "Name", "Domain", "GpoId", "Scope", "LinkOrder", "Enforced", "Applies", "Reason", "Group",
+        "Condition", "Foreign", "Precedence"
+      ],
+      "properties": {
+        "Side": { "enum": ["Computer", "User"] },
+        "Name": { "$ref": "#/$defs/text" },
+        "Domain": { "$ref": "#/$defs/text" },
+        "GpoId": { "$ref": "#/$defs/guid" },
+        "Scope": { "type": "string" },
+        "LinkOrder": { "type": "integer" },
+        "Enforced": { "type": "boolean" },
+        "Applies": { "type": "boolean" },
+        "Reason": {
+          "enum": [
+            "LinkDisabled", "Blocked", "NotFiltered", "Denied", "SideDisabled", "AllDisabled", "LinkedAgain", null
+          ]
+        },
+        "Group": { "$ref": "#/$defs/text" },
+        "Condition": { "$ref": "#/$defs/text" },
+        "Foreign": { "type": "boolean" },
+        "Precedence": { "type": ["integer", "null"] }
+      }
+    },
+    "modelingSetting": {
+      "description": "A setting that applies on a side, from the GPO that wins it; Row is the settings report's rows (decisions 390, 472).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Side", "Kind", "Key", "Gpo", "Condition", "RunOrder", "Row"],
+      "properties": {
+        "Side": { "enum": ["Computer", "User"] },
+        "Kind": { "enum": ["Policy", "Registry", "Map", "List"] },
+        "Key": { "type": "string" },
+        "Gpo": { "$ref": "#/$defs/text" },
+        "Condition": { "$ref": "#/$defs/text" },
+        "RunOrder": { "type": ["integer", "null"] },
+        "Row": { "type": "array", "items": { "$ref": "#/$defs/settingsReportRow" } }
+      }
+    },
+    "modelingDifference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Scope", "Gpo", "Text"],
+      "properties": {
+        "Scope": { "type": "string" },
+        "Gpo": { "$ref": "#/$defs/text" },
+        "Text": { "type": "string" }
+      }
+    },
+    "modeling": {
+      "description": "A modeling report (Get-ModelingReport, decisions 469, 472): what Group Policy would apply to a computer and a user. Added within FormatVersion 1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "FormatVersion", "Result", "Computer", "User", "Site", "Loopback", "Gpo", "Setting", "Difference", "Note",
+        "Refusal"
+      ],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Modeling" },
+        "Computer": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/modelingSubject" }] },
+        "User": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/modelingSubject" }] },
+        "Site": { "type": ["string", "null"] },
+        "Loopback": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/modelingLoopback" }] },
+        "Gpo": { "type": "array", "items": { "$ref": "#/$defs/modelingGpo" } },
+        "Setting": { "type": "array", "items": { "$ref": "#/$defs/modelingSetting" } },
+        "Difference": { "type": "array", "items": { "$ref": "#/$defs/modelingDifference" } },
+        "Note": { "type": "array", "items": { "type": "string" } },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    }
+  }
+}

@@ -1,0 +1,368 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Matthew Shortland
+
+#Requires -PSEdition Core
+#Requires -Version 7.4
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# The import command - ADR-0006 rules 3, 3b and 7; project decisions 72, 79, 80, 84 and 90.
+#
+# Import reads the whole domain from the PDC emulator once the prerequisites on it have passed,
+# makes the declarations, bindings and cleanup list, and writes them into a new policy/ folder.
+# Like the run command it never calls exit and returns a refusal on its result rather than writing
+# an error record, so a caller running under ErrorActionPreference Stop still gets it.
+#
+# The verb reads against PowerShell's usual Import-: this command reads the domain and writes files.
+# It keeps the glossary's word for adopting a domain (decision 80).
+
+# ADR-0006 rule 7: each outcome's exit code. Changing one is an ADR-level change.
+$script:DeclarationSetExitCode = @{
+    Imported = 0
+    Refused  = 4
+}
+
+# Each kind's dictionary on the declaration set read back, in the order the result lists its files.
+$script:DeclarationSetFileKind = [ordered]@{
+    'gpo'        = 'Gpo'
+    'wmi-filter' = 'WmiFilter'
+    'link-order' = 'LinkOrder'
+}
+
+$script:DeclarationSetIdentityAdr = 'docs/adr/0004-gpo-identity.md'
+
+# Each certificate file written (project decision 118), Kind certificate, then each script file
+# (PRD-0014), Kind script, each by name ordinally.
+$script:DeclarationSetStoredFile = {
+    param ([string]$Root, [System.Collections.IDictionary]$CertificateFile,
+        [System.Collections.IDictionary]$ScriptFile)
+
+    $folders = @(
+        , @('certificates', 'certificate', $CertificateFile)
+        , @('scripts', 'script', $ScriptFile)
+    )
+
+    foreach ($folder in $folders) {
+        $names = [string[]]@($folder[2].Keys)
+        [array]::Sort($names, [System.StringComparer]::Ordinal)
+
+        foreach ($name in $names) {
+            $path = Join-Path -Path (Join-Path -Path $Root -ChildPath $folder[0]) -ChildPath $name
+            & $script:DeclarationSetFile -Path $path -Kind $folder[1] -Action 'Written'
+        }
+    }
+}
+
+# One file the import result lists.
+$script:DeclarationSetFile = {
+    param ([string]$Path, [string]$Kind, [string]$Action)
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.ImportFile'
+        Path       = $Path
+        Kind       = $Kind
+        Action     = $Action
+    }
+}
+
+# The note for a settings file the import wrote: which mode, and why (decision 408 item 6).
+$script:DeclarationSetSettingsNote = {
+    param ([object]$Made)
+
+    "policy/gpohammer.yaml declares workingMode: $($Made.WorkingMode), $($Made.Reason); change it with " +
+    'Set-SettingsFile'
+}
+
+# The one GPO a display name names, ignoring case as AD compares names (ADR-0004 rule 4: display
+# names are neither unique nor an identity, so several are refused).
+$script:DeclarationSetNamed = {
+    param ([object]$Snapshot, [string]$Name)
+
+    $named = @($Snapshot.GroupPolicyContainer | Where-Object -FilterScript { $_.DisplayName -eq $Name })
+
+    if ($named.Count -eq 0) {
+        $text = "The domain holds no GPO named '$Name'"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:DeclarationSetIdentityAdr)
+    }
+
+    if ($named.Count -gt 1) {
+        $ids = @($named | ForEach-Object -Process { '{' + ([guid]$_.Id).ToString().ToUpperInvariant() + '}' })
+        $text = "$($named.Count) GPOs are named '$Name' ($($ids -join ', ')); import one with -Gpo"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:DeclarationSetIdentityAdr)
+    }
+
+    [guid]$named[0].Id
+}
+
+
+function Import-DeclarationSet {
+    <#
+        .SYNOPSIS
+            Imports the domain: reads every GPO, WMI filter and link order, and writes a new policy/.
+
+        .DESCRIPTION
+            Emits one GpoHammer.ImportResult: Mode, Domain; Outcome, Imported or Refused, and
+            ExitCode, 0 or 4; Path, the policy/ folder as a full path; Server, the
+            PDC emulator read (null when it was not found); File, one GpoHammer.ImportFile (Path,
+            Kind, Action Written) per file, as the folder is read back: GPO definitions, WMI filter
+            definitions and link orders, each by name, then the certificate files written (Kind
+            certificate), then the bindings file (Kind bindings);
+            Cleanup, the GpoHammer.ImportCleanup list, everything apply will change on the first
+            run; Refusal, null or the refusal record.
+
+            Writes only into a folder that does not exist or holds no file.
+            A GpoHammerException from any step is a refusal: the import stops there and returns a
+            Refused result with no files and no cleanups, and writes no error record. A refusal
+            before the write leaves the folder as it was. Any other exception is a bug and passes
+            through.
+
+            With -Gpo or -Name, imports one GPO into the existing policy/:
+            Mode Gpo. It reads policy/ (Get-DeclarationSet), the domain with the link orders'
+            scopes, the bindings (Get-Binding) and every scope holding links (Get-Scope, for the
+            notes), then writes what ConvertTo-DeclarationSet -Gpo
+            makes with Set-DeclarationSet -Existing: the GPO's definition, any WMI filter
+            definition it needs, each link order it inserts a link into, and the bindings file.
+            File lists each, Written when new, Edited when it replaced a file; Cleanup is the
+            GPO's; Note names each link order whose own order differs from the domain's. Refused, Precondition:
+            a display name no GPO has, or several have.
+
+            A domain import writes into a new or empty policy/, or one holding only
+            policy/gpohammer.yaml: then the apply group that file names is never written into a
+            definition, as for one GPO below, and the file is listed as Edited.
+
+            A domain import also writes policy/scopes.yaml, every scope from Get-Scope -Every, listed after the
+            bindings file (Kind scopes), and then
+            policy/gpohammer.yaml with Set-SettingsFile, its working mode the default for where
+            policy/ is (Kind settings). Its Note says which mode that is and
+            why, and when no site was read, that the forest holds more than one domain. An import of one GPO
+            leaves the scopes file alone, and writes the settings
+            file only when policy/ has none, listed last and noted first. When policy/ has one, the
+            apply group it names is never written into the definition, as apply gives it
+            EditDeleteModifySecurity on every GPO; held any other way, it is listed as a cleanup.
+
+        .PARAMETER Path
+            The policy/ folder to write. A relative path is taken from the current location.
+
+        .PARAMETER Gpo
+            The GPO to import into the existing policy/, by its GUID.
+
+        .PARAMETER Name
+            The GPO to import into the existing policy/, by its display name.
+
+        .PARAMETER Domain
+            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
+            domain (USERDNSDOMAIN); an import with neither is refused.
+
+        .PARAMETER OverridePdcEmulator
+            An override of the PDC emulator: read from this domain
+            controller of the domain instead, by DNS host name or short name. The PDC emulator is
+            not contacted.
+
+        .PARAMETER Expanded
+            Writes each preference item in full, every field at its default included (an expanded
+            definition). Left out, those fields are left out (a compact definition). Either reads
+            the same to plan.
+
+        .EXAMPLE
+            $result = Import-DeclarationSet -Path 'C:\repos\gpo\policy'
+
+            Writes the declarations and bindings; $result.Cleanup lists what the first apply
+            changes.
+
+        .EXAMPLE
+            $result = Import-DeclarationSet -Path 'C:\repos\gpo\policy' -Name 'Probe Adopt 01'
+
+            Adds that GPO's definition, binding and links to the existing policy/.
+    #>
+
+    # No SupportsShouldProcess: -WhatIf belongs to the adapters (ADR-0001 rule 8), and the writer it
+    # calls, Set-DeclarationSet, declares it.
+    [CmdletBinding(DefaultParameterSetName = 'Domain')]
+    [OutputType('GpoHammer.ImportResult')]
+    param (
+        # The policy/ folder to write.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Path,
+
+        # One GPO, by its GUID.
+        [Parameter(Mandatory, ParameterSetName = 'Gpo')]
+        [guid]$Gpo,
+
+        # One GPO, by its display name.
+        [Parameter(Mandatory, ParameterSetName = 'Name')]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+
+        # The domain's DNS name.
+        [Parameter()]
+        [string]$Domain = $env:UserDnsDomain,
+
+        # A DC to use in place of the PDC emulator.
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$OverridePdcEmulator,
+
+        # Every preference field written in full.
+        [Parameter()]
+        [switch]$Expanded
+    )
+
+    process {
+        $full = $PSCmdlet.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+        $one = $PSCmdlet.ParameterSetName -ne 'Domain'
+        $server = $null
+        $file = [object[]]@()
+        $cleanup = [object[]]@()
+        $note = [string[]]@()
+        $refusal = $null
+
+        # The one catch that does not rethrow (ADR-0006 rules 3b and 5): a refusal becomes the
+        # result. Every other exception passes through untouched.
+        try {
+            if ([string]::IsNullOrEmpty($Domain)) {
+                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
+                ' name'
+                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            }
+
+            $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+            $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
+            $server = (Get-PdcEmulator -Domain $Domain -OverridePdcEmulator $dcName).Name
+            $null = Test-Prerequisite -Server $server
+
+            if ($one) {
+                $existing = Get-DeclarationSet -Path $full
+                $scopes = [string[]]@($existing.LinkOrder.Values | ForEach-Object -Process {
+                        [string]$_.Content['scope']
+                    })
+                $snapshot = Get-DomainSnapshot -Server $server -DistinguishedName $scopes
+
+                $id = if ($PSCmdlet.ParameterSetName -eq 'Name') {
+                    & $script:DeclarationSetNamed -Snapshot $snapshot -Name $Name
+                } else {
+                    $Gpo
+                }
+
+                $binding = @(Get-Binding -DeclarationSet $existing -DomainSnapshot $snapshot)
+                # ADR-0010 rule 9: the apply group the settings file names, if policy/ has one, is
+                # implicit on every GPO, so the definition never declares it.
+                $settingsPath = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+                $applyGroup = $null
+
+                if (Test-Path -LiteralPath $settingsPath -PathType Leaf) {
+                    $applyGroup = (Get-SettingsFile -Path $settingsPath).ApplyGroup
+                }
+
+                # Every scope and site holding links, to note one linking the GPO that no link order
+                # manages (project decision 303).
+                $convertArgs = @{
+                    DomainSnapshot = $snapshot
+                    DeclarationSet = $existing
+                    Binding        = $binding
+                    Gpo            = $id
+                    Scope          = @(Get-Scope -Server $server) + @(Get-Scope -Server $server -Site)
+                    Expanded       = $Expanded
+                    ApplyGroup     = $applyGroup
+                }
+                $content = ConvertTo-DeclarationSet @convertArgs
+                $hadBindings = Test-Path -LiteralPath $existing.Bindings.Path -PathType Leaf
+
+                # Confirmed here: a run never prompts (ADR-0006 rule 9).
+                $set = Set-DeclarationSet -Path $full -Content $content -Existing -Confirm:$false
+
+                $file = [object[]]@(
+                    foreach ($kind in $script:DeclarationSetFileKind.GetEnumerator()) {
+                        $had = [string[]]@($existing.($kind.Value).Keys)
+
+                        foreach ($written in @($content.($kind.Value).Keys)) {
+                            $fileArgs = @{
+                                Path   = $set.($kind.Value)[$written].Path
+                                Kind   = $kind.Key
+                                Action = if ($had -ccontains $written) { 'Edited' } else { 'Written' }
+                            }
+                            & $script:DeclarationSetFile @fileArgs
+                        }
+                    }
+
+                    $storedArgs = @{ CertificateFile = $content.CertificateFile; ScriptFile = $content.ScriptFile }
+                    & $script:DeclarationSetStoredFile -Root $full @storedArgs
+                    $action = if ($hadBindings) { 'Edited' } else { 'Written' }
+                    & $script:DeclarationSetFile -Path $set.Bindings.Path -Kind 'bindings' -Action $action
+                )
+                $note = [string[]]@($content.Note)
+
+                # Decision 408 item 6: a policy/ with no settings file gets one.
+                if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
+                    $made = Set-SettingsFile -Path $full -Confirm:$false
+                    $settingsArgs = @{ Path = $made.Path; Kind = 'settings'; Action = 'Written' }
+                    $settingsFile = & $script:DeclarationSetFile @settingsArgs
+                    $file = [object[]]@($file) + @($settingsFile)
+                    $note = [string[]]@(& $script:DeclarationSetSettingsNote -Made $made) + $note
+                }
+            } else {
+                # Decision 504: a policy/ holding only the settings file counts as empty, and the apply
+                # group it names is left out of every definition, as for one GPO (ADR-0010 rule 9).
+                $settingsPath = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
+                $hadSettings = Test-Path -LiteralPath $settingsPath -PathType Leaf
+                $applyGroup = $null
+
+                if ($hadSettings) {
+                    $applyGroup = (Get-SettingsFile -Path $settingsPath).ApplyGroup
+                }
+
+                $snapshot = Get-DomainSnapshot -Server $server
+                $contentArgs = @{ DomainSnapshot = $snapshot; Expanded = $Expanded; ApplyGroup = $applyGroup }
+                $content = ConvertTo-DeclarationSet @contentArgs
+
+                # Confirmed here: a run never prompts (ADR-0006 rule 9).
+                $set = Set-DeclarationSet -Path $full -Content $content -Confirm:$false
+                # The scopes file, every scope recorded (PRD-0033, decision 405 item 5).
+                $every = [object[]]@(Get-Scope -Server $server -Every)
+                $scopesPath = Join-Path -Path $full -ChildPath $script:ScopesFileLeaf
+                $null = Set-ScopesFile -Path $scopesPath -Scope $every -Confirm:$false
+                # The settings file, its mode the default by place (decision 408 item 6).
+                $made = Set-SettingsFile -Path $full -Confirm:$false
+                $note = [string[]]@(
+                    & $script:DeclarationSetSettingsNote -Made $made
+                    & $script:ScopesFileImportNoSite -Scope $every
+                )
+
+                $file = [object[]]@(
+                    foreach ($kind in $script:DeclarationSetFileKind.GetEnumerator()) {
+                        foreach ($declaration in $set.($kind.Value).Values) {
+                            & $script:DeclarationSetFile -Path $declaration.Path -Kind $kind.Key -Action 'Written'
+                        }
+                    }
+
+                    $storedArgs = @{ CertificateFile = $content.CertificateFile; ScriptFile = $content.ScriptFile }
+                    & $script:DeclarationSetStoredFile -Root $full @storedArgs
+                    & $script:DeclarationSetFile -Path $set.Bindings.Path -Kind 'bindings' -Action 'Written'
+                    & $script:DeclarationSetFile -Path $scopesPath -Kind 'scopes' -Action 'Written'
+                    $settingsAction = if ($hadSettings) { 'Edited' } else { 'Written' }
+                    & $script:DeclarationSetFile -Path $made.Path -Kind 'settings' -Action $settingsAction
+                )
+            }
+
+            $cleanup = [object[]]@($content.Cleanup)
+        } catch [GpoHammerException] {
+            $refusal = New-RefusalRecord -Exception $_.Exception
+        }
+
+        $outcome = if ($null -ne $refusal) { 'Refused' } else { 'Imported' }
+
+        [pscustomobject]@{
+            PSTypeName = 'GpoHammer.ImportResult'
+            Mode       = if ($one) { 'Gpo' } else { 'Domain' }
+            Outcome    = $outcome
+            ExitCode   = $script:DeclarationSetExitCode[$outcome]
+            Path       = $full
+            Server     = $server
+            File       = $file
+            Cleanup    = $cleanup
+            Note       = $note
+            Refusal    = $refusal
+        }
+    }
+}

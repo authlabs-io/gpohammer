@@ -1,0 +1,15 @@
+{
+  "about": "Folder Redirection's declaration rules (ADR-0021 rule 7; decision 426): which target folder locations take a root path, as the key's description states and the folder redirection engine enforces. What a folder's setting requires stays in the schema.",
+  "rules": [
+    {
+      "id": "folder-redirection.root-path-by-location",
+      "kind": "variant",
+      "definition": ["redirectedFolder", "redirectionGroup"],
+      "key": "targetFolderLocation",
+      "cases": [
+        { "values": ["createAFolderForEachUserUnderTheRootPath", "redirectToTheFollowingLocation"], "required": ["rootPath"] }
+      ],
+      "text": "rootPath is given with the first two target folder locations and refused with the others."
+    }
+  ]
+}

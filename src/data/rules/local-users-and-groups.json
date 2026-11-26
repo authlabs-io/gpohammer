@@ -1,0 +1,16 @@
+{
+  "about": "Local Users and Groups' declaration rules (ADR-0021 rule 7; decision 426): what a local group item's action takes, as each key's description states and the local group engine enforces.",
+  "rules": [
+    {
+      "id": "local-users-and-groups.group-by-action",
+      "kind": "variant",
+      "definition": "localGroup",
+      "key": "action",
+      "cases": [
+        { "values": ["create", "replace"], "allowed": ["group"] },
+        { "values": ["update"], "allowed": ["group", "group.renameTo"] }
+      ],
+      "text": "A delete takes no group block; only an update may rename the group with group.renameTo. Left out, the group block takes its defaults."
+    }
+  ]
+}

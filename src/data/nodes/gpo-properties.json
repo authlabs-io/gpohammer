@@ -1,0 +1,70 @@
+[
+  { "id": "gpo", "parent": null, "label": "Group Policy Objects" },
+  {
+    "id": "gpo.details",
+    "parent": "gpo",
+    "label": "Details",
+    "page": true,
+    "note": "The keys that sit at the top of a GPO definition (policy/gpos/<definition name>.yaml): kind, name, status and comment. A GPO definition is total: a setting the GPO holds that the file leaves out is drift, and apply removes it. The GPO's identity is its binding in policy/bindings.yaml, not its name.",
+    "example": {
+      "at": "$.status",
+      "value": "UserSettingsDisabled"
+    }
+  },
+  {
+    "id": "gpo.scope",
+    "parent": "gpo",
+    "label": "Scope",
+    "page": true,
+    "note": "Who the GPO applies to: the security filter and the WMI filter. Where the GPO is linked is not declared here but in a link order file (see Linked Group Policy Objects). A new GPO applies to Authenticated Users.",
+    "example": {
+      "at": "$.permissions.securityFiltering",
+      "value": [
+        { "sid": "S-1-5-21-1111111111-2222222222-3333333333-1105", "name": "EXAMPLE\\Workstation Admins" }
+      ]
+    }
+  },
+  {
+    "id": "gpo.delegation",
+    "parent": "gpo",
+    "label": "Delegation",
+    "page": true,
+    "note": "Who may manage the GPO. The permissions block is required, with all three lists, so a forgotten list cannot silently drop an entry; an empty list is allowed. CREATOR OWNER is implicit and is never declared.",
+    "example": {
+      "at": "$.permissions.delegation",
+      "value": [
+        { "principal": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-512", "name": "EXAMPLE\\Domain Admins" }, "level": "EditDeleteModifySecurity" },
+        { "principal": { "sid": "S-1-5-9", "name": "NT AUTHORITY\\ENTERPRISE DOMAIN CONTROLLERS" }, "level": "Read" },
+        { "principal": { "sid": "S-1-5-18", "name": "NT AUTHORITY\\SYSTEM" }, "level": "EditDeleteModifySecurity" }
+      ]
+    }
+  },
+  {
+    "id": "links",
+    "parent": null,
+    "label": "Linked Group Policy Objects",
+    "page": true,
+    "note": "A link order file (policy/links/<file name>.yaml, kind: link-order) declares one scope's complete list of links. The scope is the domain, an OU or a site, by distinguished name, such as OU=Workstations,DC=example,DC=com. The file is total: a link the scope has that the file leaves out is removed by apply, and a scope with no file is not managed at all. A GPO is named by its definition name, never by its display name or GUID."
+  },
+  {
+    "id": "wmi-filters",
+    "parent": null,
+    "label": "WMI Filters",
+    "page": true,
+    "note": "A WMI filter definition (policy/wmi-filters/<definition name>.yaml, kind: wmi-filter) declares one WMI filter. A GPO definition refers to it by definition name in its wmiFilter key. The filter's GUID is never declared: it is the binding in policy/bindings.yaml. Its queries are a list of namespace and query, in GPMC's order; every one is WQL."
+  },
+  {
+    "id": "bindings",
+    "parent": null,
+    "label": "Bindings",
+    "page": true,
+    "note": "policy/bindings.yaml is written by apply, and committed but not authored by hand. It binds each definition name to the GUID of its GPO or WMI filter, and apply never changes a binding once written. It has no kind key."
+  },
+  {
+    "id": "gpo-blueprints",
+    "parent": null,
+    "label": "GPO blueprint",
+    "page": true,
+    "note": "A GPO blueprint (kind: gpo-blueprint) is a GPO definition made to name no domain, so it can be shared. Its header maps each placeholder to a value; only the header is described here. plan and apply never read a blueprint."
+  }
+]

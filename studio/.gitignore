@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-single/
+.vite/
+coverage/
+*.log
+.env
+.env.*
+*.local
+dist-ssr/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+dist-desktop/

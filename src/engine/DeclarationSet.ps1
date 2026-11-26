@@ -1,0 +1,1299 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Matthew Shortland
+
+#Requires -PSEdition Core
+#Requires -Version 7.4
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Import's content - ADR-0004 rule 10, project decisions 53, 54 and 69 to 73. Pure: every file's
+# content, the bindings and the cleanup list, made from the domain snapshot. Writing them is
+# Set-DeclarationSet's (src/adapters/DeclarationSet.ps1, whose script variables share this module's
+# scope, hence the ImportContent prefix here).
+
+$script:ImportContentAdr = 'docs/adr/0004-gpo-identity.md'
+
+# A GUID as SYSVOL and the bindings file spell it.
+$script:ImportContentBraced = {
+    param ([guid]$Id)
+
+    '{' + $Id.ToString().ToUpperInvariant() + '}'
+}
+
+# Project decision 341: a GPO whose extension names list Software Installation, on either side, is
+# refused for good; import and plan call this first (Drift.ps1 too). The CSE opens its bracket.
+$script:ImportContentSoftwareInstallation = {
+    param ([object]$Container)
+
+    $cse = (Get-ExtensionManifest).SoftwareInstallationCse
+
+    foreach ($side in @('Machine', 'User')) {
+        $held = [string]$Container."$($side)ExtensionNames"
+
+        if ($held.IndexOf("[$cse", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $sideName = @{ Machine = 'computer'; User = 'user' }[$side]
+            $text = "The GPO's $sideName side holds Software Installation, which GPOHammer refuses for good; " +
+            'remove its packages in GPMC'
+            throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+        }
+    }
+}
+
+# Runs one GPO's step of an import or a plan (Drift.ps1 calls it too). Project decision 340: a
+# refusal from it names the GPO, by display name and GUID, unless its message already names it,
+# either way; it keeps its category and ADR, and the refusal it wraps.
+$script:ImportContentNamed = {
+    param ([object]$Container, [string]$Name, [scriptblock]$Step, [hashtable]$Argument)
+
+    try {
+        & $Step @Argument
+    } catch [GpoHammerException] {
+        $refused = $_.Exception
+        $text = $refused.Message
+
+        $already = @("GPO $Name", "GPO definition '$Name'", "GPO '$($Container.DisplayName)'")
+
+        if (@($already | Where-Object -FilterScript { $text.Contains($_) }).Count -gt 0) {
+            throw
+        }
+
+        $named = "GPO '$($Container.DisplayName)'"
+
+        # A GPO the plan will create has no GUID yet.
+        if ([guid]$Container.Id -ne [guid]::Empty) {
+            $named += ' ' + (& $script:ImportContentBraced -Id $Container.Id)
+        }
+
+        $named += ": $text"
+        throw [GpoHammerException]::new($named, $refused.Category, $refused.Adr, $refused)
+    }
+}
+
+# Names each object, and an error line for each name a later object makes again. Emits one object:
+# Name (each object's ID to its name) and Errors.
+$script:ImportContentName = {
+    param ([object[]]$Object, [scriptblock]$NameOf, [scriptblock]$Describe, [string]$Plural, [string]$What,
+        [string]$Fix)
+
+    $nameById = @{}
+    $firstByName = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+    $errors = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($one in $Object) {
+        $name = & $NameOf $one
+        $earlier = $null
+
+        if ($firstByName.TryGetValue($name, [ref]$earlier)) {
+            $both = "$(& $Describe $earlier) and $(& $Describe $one)"
+            $errors.Add("$Plural $both both make the $What '$name'; $Fix")
+        } else {
+            $firstByName[$name] = $one
+        }
+
+        $nameById[$one] = $name
+    }
+
+    [pscustomobject]@{ Name = $nameById; Errors = $errors.ToArray() }
+}
+
+# One cleanup in import's list, from a cleanup with its Part, Subject and Reason.
+$script:ImportContentCleanup = {
+    param ([string]$Kind, [string]$Definition, [object]$Item)
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.ImportCleanup'
+        Kind       = $Kind
+        Definition = $Definition
+        Part       = $Item.Part
+        Subject    = $Item.Subject
+        Reason     = $Item.Reason
+    }
+}
+
+# Keys of a dictionary, sorted ordinally.
+$script:ImportContentSorted = {
+    param ([System.Collections.IDictionary]$Map)
+
+    $keys = [string[]]@($Map.Keys)
+    [array]::Sort($keys, [System.StringComparer]::Ordinal)
+    , $keys
+}
+
+# The ID of the WMI filter a GPO points at, or null for none.
+$script:ImportContentFilterId = {
+    param ([object]$Container)
+
+    if (-not [string]::IsNullOrEmpty($Container.WmiFilter)) {
+        $null = $Container.WmiFilter -match '\{[0-9A-Fa-f-]{36}\}'
+        [guid]$Matches[0]
+    }
+}
+
+# Refuses a GPO whose WMI filter reference names no filter the domain holds.
+$script:ImportContentNoFilter = {
+    param ([object]$Container, [guid]$FilterId)
+
+    $text = "GPO '$($Container.DisplayName)' points at the WMI filter " +
+    "$(& $script:ImportContentBraced -Id $FilterId), which the domain does not hold; clear or fix it in GPMC"
+    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0003-declaration-model.md')
+}
+
+# One side's certificates of a GPO, as Get-Certificate reads them; none without a Registry.pol.
+$script:ImportContentCertificate = {
+    param ([object]$Snapshot, [object]$Template, [string]$Side)
+
+    $pol = $Template."${Side}RegistryPol"
+
+    if ($null -ne $pol) {
+        Get-Certificate -Side $Side -Record @($pol.Record) -NtAccountName $Snapshot.NtAccountName
+    }
+}
+
+# A certificate file's name from its certificate (project decision 118 item 5): the subject's
+# common name made as a definition name is, or the thumbprint in lower case when there is none or
+# it makes an empty or too long name.
+$script:ImportContentCertificateStem = {
+    param ([byte[]]$Der)
+
+    $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
+    $common = $null
+
+    foreach ($part in $x509.SubjectName.EnumerateRelativeDistinguishedNames()) {
+        if (-not $part.HasMultipleElements -and $part.GetSingleElementType().Value -eq '2.5.4.3') {
+            $common = $part.GetSingleElementValue()
+        }
+    }
+
+    $stem = ''
+
+    if ($null -ne $common) {
+        $stem = & $script:DefinitionNameNormal -Text $common
+    }
+
+    if ($stem.Length -eq 0 -or $stem.Length -gt $script:DefinitionNameMaximum) {
+        $stem = $x509.Thumbprint.ToLowerInvariant()
+    }
+
+    $stem
+}
+
+# Names the certificate files import writes (project decision 118 item 5). Certificate holds the
+# certificates, by thumbprint, each its DER; Existing the files policy/certificates/ already holds,
+# by name. A certificate an existing file holds keeps that file's name. The rest take their stem;
+# two that make one stem, or a stem an existing file has, take '-' and the first eight thumbprint
+# digits. Emits one object: Name, thumbprint to file name, and File, each new file's name to DER.
+$script:ImportContentCertificateName = {
+    param ([System.Collections.IDictionary]$Certificate, [System.Collections.IDictionary]$Existing)
+
+    $ignoring = [System.StringComparer]::OrdinalIgnoreCase
+    $nameOf = [System.Collections.Generic.Dictionary[string, string]]::new($ignoring)
+    $files = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new([System.StringComparer]::Ordinal)
+    $taken = [System.Collections.Generic.HashSet[string]]::new($ignoring)
+
+    foreach ($pair in $Existing.GetEnumerator()) {
+        $null = $taken.Add([string]$pair.Key)
+        $hash = [System.Security.Cryptography.SHA1]::HashData([byte[]]$pair.Value)
+        $thumbprint = [System.Convert]::ToHexString($hash)
+        $nameOf[$thumbprint] = [string]$pair.Key
+    }
+
+    $byStem = [System.Collections.Generic.SortedDictionary[string, System.Collections.Generic.List[string]]]::new(
+        [System.StringComparer]::Ordinal)
+    $thumbprints = [string[]]@($Certificate.Keys)
+    [array]::Sort($thumbprints, [System.StringComparer]::Ordinal)
+
+    foreach ($thumbprint in $thumbprints) {
+        if ($nameOf.ContainsKey($thumbprint)) {
+            continue
+        }
+
+        $stem = & $script:ImportContentCertificateStem -Der ([byte[]]$Certificate[$thumbprint])
+
+        if (-not $byStem.ContainsKey($stem)) {
+            $byStem[$stem] = [System.Collections.Generic.List[string]]::new()
+        }
+
+        $byStem[$stem].Add($thumbprint)
+    }
+
+    foreach ($stem in $byStem.Keys) {
+        $group = $byStem[$stem]
+        $suffix = $group.Count -gt 1 -or $taken.Contains("$stem.cer")
+
+        foreach ($thumbprint in $group) {
+            $file = "$stem.cer"
+
+            if ($suffix) {
+                $file = "$stem-$($thumbprint.Substring(0, 8).ToLowerInvariant()).cer"
+            }
+
+            if (-not $taken.Add($file)) {
+                $text = "Import cannot name the certificate $thumbprint's file: policy/certificates/$file is " +
+                'taken; rename that file'
+                throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+            }
+
+            $nameOf[$thumbprint] = $file
+            $files[$file] = [byte[]]$Certificate[$thumbprint]
+        }
+    }
+
+    [pscustomobject]@{ Name = $nameOf; File = $files }
+}
+
+# The stored scripts a GPT side's scripts inis name (PRD-0014, decision 203): each one a file
+# entry, its GPT file the event's folder and the command line, ignoring case.
+$script:ImportContentScriptNamed = {
+    param ([object]$Template, [string]$Side)
+
+    $gptFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($ini in @($Template."${Side}ScriptsIni", $Template."${Side}PsScriptsIni")) {
+        if ($null -eq $ini) {
+            continue
+        }
+
+        foreach ($heldEvent in @($ini.ScriptEvent)) {
+            foreach ($entry in @($heldEvent.ScriptEntry)) {
+                $null = $gptFiles.Add("$Side\Scripts\$($heldEvent.Name)\$($entry.CommandLine)")
+            }
+        }
+    }
+
+    foreach ($one in @($Template."${Side}StoredScript")) {
+        if ($gptFiles.Contains($one.File)) {
+            $one
+        }
+    }
+}
+
+# A stored script's script file in policy/scripts/ (decision 202): its stored name, reused when a
+# file of that name, ignoring case, holds the same bytes, else the first free <base>-<n><ext> from 2.
+# Taken holds every script file by name, existing and added; Added the ones this import writes.
+$script:ImportContentScriptFile = {
+    param ([object]$Stored, [object]$Taken, [object]$Added)
+
+    $extension = [System.IO.Path]::GetExtension($Stored.Name)
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($Stored.Name)
+    $bytes = [byte[]]$Stored.Content
+    $file = $Stored.Name
+    $number = 1
+
+    if ($extension -eq '.yaml') {
+        $text = "Import cannot store the script $($Stored.File) in policy/scripts/, which reads no .yaml file " +
+        '; rename it in the GPO'
+        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+    }
+
+    while ($Taken.ContainsKey($file)) {
+        if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$Taken[$file], $bytes)) {
+            break
+        }
+
+        $number++
+        $file = "$stem-$number$extension"
+    }
+
+    if (-not $Taken.ContainsKey($file)) {
+        $Taken[$file] = $bytes
+        $Added[$file] = $bytes
+    }
+
+    $file
+}
+
+# One GPO's definition content and its cleanups, as import lists them: what ConvertTo-GpoDefinition
+# lists, then its Registry.pol files out of canonical order and its certificates' cleanups, then its
+# empty content files. CertificateName names each certificate's file by thumbprint, and
+# CertificateFile holds every certificate file, by name, for the read-back. ScriptTaken and
+# ScriptAdded are ImportContentScriptFile's, shared by every GPO an import maps.
+# The run machine's app package names, read the first time a run's import meets a firewall rule
+# (decision 254 item 9, decision 255 item 3).
+$script:ImportContentPackage = $null
+
+# The apply group's held permission on one GPO (ADR-0010 rule 9): never emitted, as apply holds it at
+# EditDeleteModifySecurity on every GPO; held any other way, one cleanup naming how, as apply changes it.
+$script:ImportContentApplyGroup = {
+    param ([object]$Held, [string]$Name)
+
+    $plain = $Held.Level -ceq 'EditDeleteModifySecurity' -and -not $Held.DenyApply -and
+    $null -eq $Held.Custom -and $null -eq $Held.Cleanup -and -not $Held.Dead
+
+    if (-not $plain) {
+        $how = @(
+            if ($null -ne $Held.Level) { "held at $($Held.Level)" } else { 'held at no level' }
+            if ($Held.DenyApply) { 'denied apply' }
+            if ($null -ne $Held.Custom) { 'with custom entries' }
+            if ($null -ne $Held.Cleanup) { $Held.Cleanup }
+        ) -join ', '
+        $reason = "the apply group in gpohammer.yaml, $how; apply sets it to EditDeleteModifySecurity"
+        [pscustomobject]@{ Part = 'permissions.delegation'; Subject = $Name; Reason = $reason }
+    }
+}
+
+$script:ImportContentGpo = {
+    param ([object]$Snapshot, [object]$Container, [object]$Template, [string]$Name, [string]$FilterName,
+        [System.Collections.IDictionary]$CertificateName, [System.Collections.IDictionary]$CertificateFile,
+        [object]$ScriptTaken, [object]$ScriptAdded, [bool]$Expanded, [object]$ApplyGroup = $null)
+
+    & $script:ImportContentSoftwareInstallation -Container $Container
+    $store = $Snapshot.CentralStore
+    # Project decision 295: every OU and site a held preference target names, held by the domain.
+    & $script:PreferenceTargetHeld -Template $Template -Presence $Snapshot.ScopePresence
+    $permissionArgs = @{
+        DirectoryAccessList = $Container.AccessList
+        SysvolAccessList    = $Template.AccessList
+        DomainSid           = $Snapshot.DomainSid
+        NtAccountName       = $Snapshot.NtAccountName
+    }
+    $heldPermission = @(Get-GpoPermission @permissionArgs)
+    $groupCleanup = @()
+
+    # ADR-0010 rule 9: the apply group is implicit on every GPO, so no definition declares it.
+    if ($null -ne $ApplyGroup) {
+        $groupHeld = @($heldPermission | Where-Object -FilterScript { $_.Principal.Sid -ceq $ApplyGroup.Sid })
+        $heldPermission = @($heldPermission | Where-Object -FilterScript { $_.Principal.Sid -cne $ApplyGroup.Sid })
+        $groupCleanup = @(foreach ($one in $groupHeld) {
+                & $script:ImportContentApplyGroup -Held $one -Name $ApplyGroup.Name
+            })
+    }
+
+    $settings = @()
+
+    if ($null -ne $Template.SecurityTemplate) {
+        $settingArgs = @{
+            SecurityTemplate = $Template.SecurityTemplate
+            NtAccountName    = $Snapshot.NtAccountName
+        }
+        $settings = @(Get-SecurityTemplateSetting @settingArgs)
+    }
+
+    $driveMaps = @()
+
+    if ($null -ne $Template.UserDrives) {
+        # Project decision 145: each target group named as the directory names it; a dead one refused.
+        $mapArgs = @{ PreferenceFile = $Template.UserDrives; NtAccountName = $Snapshot.NtAccountName }
+        $driveMaps = @(Get-PreferenceDriveMap @mapArgs)
+    }
+
+    $subcategories = @()
+    $auditEntries = @()
+
+    # PRD-0020; ADR-0009 rule 7: a global audit entry whose SID is dead is listed as a cleanup.
+    if ($null -ne $Template.AdvancedAuditPolicy) {
+        $subcategories = @(Get-AuditSubcategory -AdvancedAuditPolicy $Template.AdvancedAuditPolicy)
+        $auditArgs = @{
+            AdvancedAuditPolicy = $Template.AdvancedAuditPolicy
+            DomainSid           = $Snapshot.DomainSid
+            NtAccountName       = $Snapshot.NtAccountName
+        }
+        $auditEntries = @(Get-GlobalAuditEntry @auditArgs)
+    }
+
+    $parts = @{
+        Permission              = $heldPermission
+        SecurityTemplateSetting = $settings
+        AuditSubcategory        = $subcategories
+        GlobalAuditEntry        = $auditEntries
+        UserPreferenceDriveMap  = $driveMaps
+        DisplayName             = $Container.DisplayName
+        Flags                   = $Container.Flags
+        WmiFilter               = $FilterName
+        Comment                 = $Template.GpoComment
+    }
+    $scriptNames = [System.Collections.Generic.Dictionary[string, string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($side in 'Machine', 'User') {
+        # PRD-0014: the side's scripts inis and stored scripts, each one an entry names given its file.
+        $parts["${side}ScriptsIni"] = $Template."${side}ScriptsIni"
+        $parts["${side}PsScriptsIni"] = $Template."${side}PsScriptsIni"
+        $parts["${side}StoredScript"] = @($Template."${side}StoredScript")
+
+        foreach ($stored in @(& $script:ImportContentScriptNamed -Template $Template -Side $side)) {
+            $fileArgs = @{ Stored = $stored; Taken = $ScriptTaken; Added = $ScriptAdded }
+            $scriptNames[$stored.File] = & $script:ImportContentScriptFile @fileArgs
+        }
+
+        $records = @()
+        $pol = $Template."${side}RegistryPol"
+
+        if ($null -ne $pol) {
+            $records = @($pol.Record)
+        }
+
+        # PRD-0017: the firewall's records are read by the firewall alone.
+        $records = @(& $script:FirewallOther -Side $side -Record $records)
+        # PRD-0023: AppLocker's records likewise, by AppLocker alone.
+        $records = @(& $script:RuleCollectionOther -Side $side -Record $records)
+        $readArgs = @{ CentralStore = $store; Side = $side; Record = $records }
+        $parts["${side}AdmxPolicy"] = @(Get-AdmxPolicy @readArgs)
+        $parts["${side}RawRegistrySetting"] = @(Get-RawRegistrySetting @readArgs)
+        $certificates = @(& $script:ImportContentCertificate -Snapshot $Snapshot -Template $Template -Side $side)
+
+        foreach ($one in $certificates) {
+            $one.File = $CertificateName[$one.Thumbprint]
+        }
+
+        $parts["${side}Certificate"] = $certificates
+        $registryItems = @()
+        $xml = $Template."${side}RegistryXml"
+
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; Side = $side; NtAccountName = $Snapshot.NtAccountName }
+            $registryItems = @(Get-PreferenceRegistryItem @itemArgs)
+        }
+
+        $parts["${side}PreferenceRegistryItem"] = $registryItems
+        $managedFiles = @()
+        $xml = $Template."${side}FilesXml"
+
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $managedFiles = @(Get-PreferenceManagedFile @itemArgs)
+        }
+
+        $parts["${side}PreferenceManagedFile"] = $managedFiles
+        $managedFolders = @()
+        $xml = $Template."${side}FoldersXml"
+
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $managedFolders = @(Get-PreferenceManagedFolder @itemArgs)
+        }
+
+        $parts["${side}PreferenceManagedFolder"] = $managedFolders
+        $shortcuts = @()
+        $xml = $Template."${side}ShortcutsXml"
+
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $shortcuts = @(Get-PreferenceShortcut @itemArgs)
+        }
+
+        $parts["${side}PreferenceShortcut"] = $shortcuts
+        $scheduledTasks = @()
+        $xml = $Template."${side}ScheduledTasksXml"
+
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $scheduledTasks = @(Get-PreferenceScheduledTask @itemArgs)
+        }
+
+        $parts["${side}PreferenceScheduledTask"] = $scheduledTasks
+        $localGroups = @()
+        $localUsers = @()
+        $xml = $Template."${side}GroupsXml"
+
+        # ADR-0009 rule 7: a member whose SID is dead is stripped, and listed as a cleanup below.
+        if ($null -ne $xml) {
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $localGroups = @(Get-PreferenceLocalGroup @itemArgs -Side $side)
+            $localUsers = @(Get-PreferenceLocalUser @itemArgs)
+        }
+
+        $parts["${side}PreferenceLocalGroup"] = $localGroups
+        $parts["${side}PreferenceLocalUser"] = $localUsers
+        $settingArgs = @{ Template = $Template; Side = $side; NtAccountName = $Snapshot.NtAccountName }
+        $parts["${side}PreferenceSetting"] = @(& $script:PreferenceSettingHeld @settingArgs)
+    }
+
+    $parts['ScriptFileName'] = $scriptNames
+    $redirected = @()
+
+    # PRD-0016: the redirected folders; a dead group SID is read with no name, a cleanup (decision 241).
+    if ($null -ne $Template.FdeployIni) {
+        $redirectArgs = @{ FdeployIni = $Template.FdeployIni; NtAccountName = $Snapshot.NtAccountName }
+        $redirected = @(Get-RedirectedFolder @redirectArgs)
+    }
+
+    $parts['UserRedirectedFolder'] = $redirected
+
+    # PRD-0017: the firewall's profiles and rules; an app package is named when this machine knows it.
+    $machineRecords = @(if ($null -ne $Template.MachineRegistryPol) { $Template.MachineRegistryPol.Record })
+    $heldRules = @((& $script:FirewallClaim -Record $machineRecords).Claimed |
+            Where-Object -FilterScript { $_.Key -like '*\FirewallRules' })
+
+    if ($heldRules.Count -gt 0 -and $null -eq $script:ImportContentPackage) {
+        $script:ImportContentPackage = Get-AppContainerMapping
+    }
+
+    $firewallArgs = @{
+        RegistryPol         = $Template.MachineRegistryPol
+        NtAccountName       = $Snapshot.NtAccountName
+        AppContainerMapping = if ($heldRules.Count -gt 0) { $script:ImportContentPackage } else { @{} }
+        DomainSid           = $Snapshot.DomainSid
+    }
+    $parts['Firewall'] = & $script:FirewallHeld @firewallArgs
+    # PRD-0023: the AppLocker rule collections.
+    $appLockerArgs = @{ RegistryPol = $Template.MachineRegistryPol; NtAccountName = $Snapshot.NtAccountName }
+    $parts['AppLocker'] = & $script:RuleCollectionHeld @appLockerArgs
+    # PRD-0024, PRD-0026 and PRD-0025: the wired and wireless policies and the deployed printers,
+    # which the snapshot aligns with its containers (ADR-0022 rule 10).
+    $heldContainers = @($Snapshot.GroupPolicyContainer)
+
+    for ($at = 0; $at -lt $heldContainers.Count; $at++) {
+        if ([guid]$heldContainers[$at].Id -eq [guid]$Container.Id) {
+            $parts['WiredPolicy'] = @($Snapshot.WiredPolicy)[$at]
+            $parts['WirelessPolicy'] = @($Snapshot.WirelessPolicy)[$at]
+            $parts['DeployedPrinter'] = @($Snapshot.DeployedPrinter)[$at]
+        }
+    }
+
+    $definition = ConvertTo-GpoDefinition @parts
+    $listed = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($cleanup in @($definition.Cleanup) + $groupCleanup) {
+        $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $cleanup))
+    }
+
+    # Decision 54: only the compare finds records out of canonical order, so the content just made
+    # is compared with the GPO's own files; only the file's cleanup is taken.
+    $fromArgs = @{
+        CentralStore    = $store
+        Content         = $definition.Content
+        CertificateFile = $CertificateFile
+        ScriptFile      = $ScriptTaken
+    }
+    $declared = ConvertFrom-GpoDefinition @fromArgs
+
+    # Decision 167: only the compare finds a preference item's image GPMC would not write, or a local
+    # group's dead member (ADR-0009 rule 7).
+    $preferenceCleanup = @(
+        Compare-PreferenceDriveMap -Gpo $Name -Current $parts['UserPreferenceDriveMap'] -Desired @(
+            $declared.UserPreferenceDriveMap)
+        foreach ($side in 'Machine', 'User') {
+            $types = @('RegistryItem', 'ManagedFile', 'ManagedFolder', 'Shortcut', 'ScheduledTask', 'LocalGroup',
+                'LocalUser')
+
+            foreach ($type in $types) {
+                $compareArgs = @{
+                    Gpo     = $Name
+                    Side    = $side
+                    Current = $parts["${side}Preference$type"]
+                    Desired = @($declared."${side}Preference$type")
+                }
+                & "Compare-Preference$type" @compareArgs
+            }
+
+            $declaredSetting = $declared.PSObject.Properties["${side}PreferenceSetting"]
+            $settingArgs = @{
+                Gpo     = $Name
+                Side    = $side
+                Current = $parts["${side}PreferenceSetting"]
+                Desired = @(if ($null -ne $declaredSetting) { $declaredSetting.Value })
+            }
+            & $script:PreferenceSettingDrift @settingArgs
+        }
+
+        # Decision 235: only the compare finds a Not configured folder, or a stub with no folder.
+        $redirectArgs = @{
+            Gpo         = $Name
+            Current     = $redirected
+            Desired     = @(& $script:RedirectedFolderOf -Definition $declared)
+            FdeployStub = $Template.FdeployStub
+        }
+        Compare-RedirectedFolder @redirectArgs
+    )
+
+    foreach ($item in $preferenceCleanup) {
+        if (-not [string]::IsNullOrEmpty($item.Cleanup)) {
+            $found = [pscustomobject]@{ Part = $item.Part; Subject = $item.Subject; Reason = $item.Cleanup }
+            $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+        }
+    }
+
+    foreach ($side in 'Machine', 'User') {
+        $polArgs = @{
+            Gpo          = $Name
+            CentralStore = $store
+            Side         = $side
+            Current      = $Template."${side}RegistryPol"
+            Desired      = $declared
+        }
+
+        foreach ($item in @(Compare-RegistryPolFile @polArgs)) {
+            if ($item.Part -eq 'file' -and -not [string]::IsNullOrEmpty($item.Cleanup)) {
+                $found = [pscustomobject]@{ Part = 'file'; Subject = $item.Subject; Reason = $item.Cleanup }
+                $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+            }
+        }
+
+        # Project decision 118 items 8 and 10: only the compare finds the certificates' cleanups.
+        $certificateArgs = @{
+            Gpo           = $Name
+            Side          = $side
+            Current       = $Template."${side}RegistryPol"
+            Desired       = $declared
+            NtAccountName = $Snapshot.NtAccountName
+        }
+
+        foreach ($item in @(Compare-Certificate @certificateArgs)) {
+            if (-not [string]::IsNullOrEmpty($item.Cleanup)) {
+                $found = [pscustomobject]@{ Part = $item.Part; Subject = $item.Subject; Reason = $item.Cleanup }
+                $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+            }
+        }
+    }
+
+    foreach ($empty in @(Get-EmptyContentFile -GroupPolicyTemplate @($Template))) {
+        $found = [pscustomobject]@{ Part = 'file'; Subject = $empty.Path; Reason = $empty.Reason }
+        $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+    }
+
+    # Project decision 210: a preference field at its default is left out, unless asked for in full.
+    $content = $definition.Content
+
+    if (-not $Expanded) {
+        $content = ConvertTo-CompactDefinition -Content $content
+    }
+
+    [pscustomobject]@{ Content = $content; Cleanup = $listed.ToArray() }
+}
+
+# Refuses an adopted object whose definition name a file already has (project decision 99).
+$script:ImportContentTaken = {
+    param ([string]$What, [string]$Object, [guid]$Id, [string]$Name, [string]$Folder)
+
+    $text = "$What '$Object' ($(& $script:ImportContentBraced -Id $Id)) makes the definition name '$Name', " +
+    "which $Folder/$Name.yaml already has; rename the $What in GPMC or that definition, then import it again"
+    throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+}
+
+# A link order with one GPO's link as the domain has it (project decisions 81 item 3, 96 item 1 and
+# 100 item 3). A link the file lacks is inserted after the nearest GPO above it in the domain that
+# the file lists, or first when the file lists none; a link the file lists keeps its place, its
+# enabled and noOverride refreshed from the domain's. Emits Content and Note, a note when a link was
+# inserted into a file whose own order differs from the domain's; nothing when the domain does not
+# link the GPO there, or the file already lists it as the domain has it.
+$script:ImportContentLink = {
+    param ([object]$LinkOrder, [object]$Scope, [guid]$Id, [string]$Name, [hashtable]$NameById)
+
+    $domainLinks = @($Scope.LinkOrder.Link)
+    $at = -1
+
+    for ($index = 0; $index -lt $domainLinks.Count; $index++) {
+        if ([guid]$domainLinks[$index].GpoId -eq $Id) {
+            $at = $index
+            break
+        }
+    }
+
+    $fileLinks = @($LinkOrder.Content['links'])
+    $listed = [string[]]@($fileLinks | ForEach-Object -Process { [string]$_['gpo'] })
+    $links = [System.Collections.Generic.List[object]]::new()
+    $changed = $false
+    $note = $null
+
+    if ($at -ge 0) {
+        $domainLink = $domainLinks[$at]
+        $entry = [ordered]@{
+            gpo        = $Name
+            enabled    = [bool]$domainLink.Enabled
+            noOverride = [bool]$domainLink.NoOverride
+        }
+
+        foreach ($one in $fileLinks) {
+            $same = $one['gpo'] -cne $Name -or
+            ([bool]$one['enabled'] -eq $entry.enabled -and [bool]$one['noOverride'] -eq $entry.noOverride)
+            $links.Add($(if ($same) { $one } else { $entry }))
+            $changed = $changed -or -not $same
+        }
+    }
+
+    if ($at -ge 0 -and $listed -cnotcontains $Name) {
+        $domainNames = [string[]]@($domainLinks | ForEach-Object -Process { $NameById[[guid]$_.GpoId] })
+        $inBoth = @($domainNames | Where-Object -FilterScript { $listed -ccontains $_ })
+        $fileOrder = @($listed | Where-Object -FilterScript { $inBoth -ccontains $_ })
+        $differs = ($inBoth -join "`n") -cne ($fileOrder -join "`n")
+        $after = $null
+
+        for ($index = $at - 1; $index -ge 0 -and $null -eq $after; $index--) {
+            if ($listed -ccontains $domainNames[$index]) {
+                $after = $domainNames[$index]
+            }
+        }
+
+        $position = if ($null -eq $after) { 0 } else { [array]::IndexOf($listed, $after) + 1 }
+        $links.Insert($position, $entry)
+        $changed = $true
+
+        if ($differs) {
+            $where = if ($null -eq $after) {
+                'went first, as no GPO above it in the domain is listed'
+            } else {
+                "went after $after, the GPO above it in the domain"
+            }
+            $note = "links/$($LinkOrder.Name).yaml lists its links in another order than the domain; $Name " +
+            "$where, so after apply its precedence can differ from the domain's"
+        }
+    }
+
+    if ($changed) {
+        $content = [ordered]@{}
+
+        foreach ($key in $LinkOrder.Content.Keys) {
+            $content[$key] = $LinkOrder.Content[$key]
+        }
+
+        $content['links'] = $links
+        [pscustomobject]@{ Content = $content; Note = $note }
+    }
+}
+
+# One GPO imported into an existing policy/ (project decisions 81, 95 item 1, 96 item 1 and 99):
+# its definition under its binding's name, or a new one; its WMI filter's definition when no
+# definition binds the filter; and each link order the domain links it in but the file does not list.
+$script:ImportContentOne = {
+    param ([object]$Snapshot, [object]$DeclarationSet, [object[]]$Binding, [guid]$Id, [object[]]$Scope,
+        [bool]$Expanded, [object]$ApplyGroup)
+
+    $ordinal = [System.StringComparer]::Ordinal
+    $container = @($Snapshot.GroupPolicyContainer | Where-Object -FilterScript { [guid]$_.Id -eq $Id })
+
+    if ($container.Count -eq 0) {
+        $text = "The domain holds no GPO $(& $script:ImportContentBraced -Id $Id)"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+    }
+
+    $container = $container[0]
+    $boundById = @{ gpo = @{}; 'wmi-filter' = @{} }
+    # An orphan's object is imported under its binding's name, its file written again (decision 117).
+    $orphanFilter = [System.Collections.Generic.HashSet[guid]]::new()
+
+    foreach ($one in @($Binding | Where-Object -FilterScript { $null -ne $_.Id })) {
+        $boundById[$one.Kind][[guid]$one.Id] = $one.Definition
+
+        if ($one.Kind -ceq 'wmi-filter' -and $one.Source -ceq 'Orphan') {
+            $null = $orphanFilter.Add([guid]$one.Id)
+        }
+    }
+
+    # The file's bindings, and the new ones; written in order by Set-BindingsFile.
+    $gpoBinding = [System.Collections.Generic.SortedDictionary[string, guid]]::new($DeclarationSet.Bindings.Gpo,
+        $ordinal)
+    $filterBinding = [System.Collections.Generic.SortedDictionary[string, guid]]::new(
+        $DeclarationSet.Bindings.WmiFilter, $ordinal)
+    $name = $boundById.gpo[$Id]
+
+    if ($null -eq $name) {
+        $name = New-DefinitionName -Name $container.DisplayName
+
+        if ($DeclarationSet.Gpo.ContainsKey($name)) {
+            $takenArgs = @{
+                What   = 'GPO'
+                Object = $container.DisplayName
+                Id     = $Id
+                Name   = $name
+                Folder = 'gpos'
+            }
+            & $script:ImportContentTaken @takenArgs
+        }
+    }
+
+    $gpoBinding[$name] = $Id
+    $filterContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+    $filterName = $null
+    $filterId = & $script:ImportContentFilterId -Container $container
+
+    if ($null -ne $filterId) {
+        $filter = @($Snapshot.WmiFilter | Where-Object -FilterScript { [guid]$_.Id -eq $filterId })
+
+        if ($filter.Count -eq 0) {
+            & $script:ImportContentNoFilter -Container $container -FilterId $filterId
+        }
+
+        $filterName = $boundById['wmi-filter'][$filterId]
+
+        if ($null -eq $filterName) {
+            $filterName = New-DefinitionName -Name $filter[0].Name
+
+            if ($DeclarationSet.WmiFilter.ContainsKey($filterName)) {
+                $takenArgs = @{
+                    What   = 'WMI filter'
+                    Object = $filter[0].Name
+                    Id     = $filterId
+                    Name   = $filterName
+                    Folder = 'wmi-filters'
+                }
+                & $script:ImportContentTaken @takenArgs
+            }
+
+            $filterContent[$filterName] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter[0]).Content
+        } elseif ($orphanFilter.Contains($filterId)) {
+            $filterContent[$filterName] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter[0]).Content
+        }
+
+        $filterBinding[$filterName] = $filterId
+    }
+
+    $template = @($Snapshot.GroupPolicyTemplate | Where-Object -FilterScript { [guid]$_.Id -eq $Id })[0]
+    # Project decision 118 item 5: a certificate a file already holds keeps that file.
+    $ignoring = [System.StringComparer]::OrdinalIgnoreCase
+    $held = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoring)
+
+    foreach ($side in 'Machine', 'User') {
+        $readArgs = @{ Snapshot = $Snapshot; Template = $template; Side = $side }
+
+        foreach ($one in @(& $script:ImportContentCertificate @readArgs)) {
+            $held[$one.Thumbprint] = $one.Der
+        }
+    }
+
+    $named = & $script:ImportContentCertificateName -Certificate $held -Existing $DeclarationSet.CertificateFile
+    $allFiles = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoring)
+
+    foreach ($pair in @($DeclarationSet.CertificateFile.GetEnumerator()) + @($named.File.GetEnumerator())) {
+        $allFiles[[string]$pair.Key] = [byte[]]$pair.Value
+    }
+
+    # Decision 202: a stored script a file already holds keeps that file.
+    $scriptTaken = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoring)
+    $scriptAdded = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new($ordinal)
+
+    foreach ($pair in $DeclarationSet.ScriptFile.GetEnumerator()) {
+        $scriptTaken[[string]$pair.Key] = [byte[]]$pair.Value
+    }
+
+    $gpoArgs = @{
+        Snapshot        = $Snapshot
+        Container       = $container
+        Template        = $template
+        Name            = $name
+        FilterName      = $filterName
+        CertificateName = $named.Name
+        CertificateFile = $allFiles
+        ScriptTaken     = $scriptTaken
+        ScriptAdded     = $scriptAdded
+        Expanded        = $Expanded
+        ApplyGroup      = $ApplyGroup
+    }
+    $namedArgs = @{
+        Container = $container
+        Name      = $name
+        Step      = $script:ImportContentGpo
+        Argument  = $gpoArgs
+    }
+    $mapped = & $script:ImportContentNamed @namedArgs
+    $gpoContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+    $gpoContent[$name] = $mapped.Content
+    $linkContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+    $notes = [System.Collections.Generic.List[string]]::new()
+
+    # Each link order's scope is in the snapshot: Get-DomainSnapshot refuses one that does not exist.
+    foreach ($linkOrder in $DeclarationSet.LinkOrder.Values) {
+        $linkArgs = @{
+            LinkOrder = $linkOrder
+            Scope     = $Snapshot.Scope[[string]$linkOrder.Content['scope']]
+            Id        = $Id
+            Name      = $name
+            NameById  = $boundById.gpo
+        }
+        $inserted = & $script:ImportContentLink @linkArgs
+
+        if ($null -ne $inserted) {
+            $linkContent[$linkOrder.Name] = $inserted.Content
+
+            if ($null -ne $inserted.Note) {
+                $notes.Add($inserted.Note)
+            }
+        }
+    }
+
+    # Decision 100 item 1: a scope linking it that no link order names (as AD compares names,
+    # ignoring case) is not managed; say so, as apply will never touch that link.
+    $managed = [string[]]@($DeclarationSet.LinkOrder.Values | ForEach-Object -Process {
+            [string]$_.Content['scope']
+        })
+
+    foreach ($one in $Scope) {
+        $links = @($one.LinkOrder.Link | Where-Object -FilterScript { [guid]$_.GpoId -eq $Id })
+
+        if ($links.Count -gt 0 -and $managed -notcontains $one.DistinguishedName) {
+            $notes.Add("linked in $($one.DistinguishedName), which no link order manages; apply never touches " +
+                'that link')
+        }
+    }
+
+    [pscustomobject]@{
+        PSTypeName       = 'GpoHammer.DeclarationSetContent'
+        Gpo              = $gpoContent
+        WmiFilter        = $filterContent
+        LinkOrder        = $linkContent
+        GpoBinding       = $gpoBinding
+        WmiFilterBinding = $filterBinding
+        CertificateFile  = $named.File
+        ScriptFile       = $scriptAdded
+        Cleanup          = [System.Collections.Generic.List[object]]::new([object[]]@($mapped.Cleanup))
+        Note             = $notes.ToArray()
+    }
+}
+
+
+function ConvertTo-DeclarationSet {
+    <#
+        .SYNOPSIS
+            Makes import's declarations, bindings and cleanup list from the domain snapshot.
+
+        .DESCRIPTION
+            Emits one GpoHammer.DeclarationSetContent:
+              - Gpo, WmiFilter and LinkOrder: each file's content by its name, ordered ordinally;
+                a GPO's and a WMI filter's definition name from New-DefinitionName on its name
+                (ADR-0004 rules 10 and 11), a link order's file name from New-LinkOrderFileName on
+                its scope's DN (decision 69); every GPO (decision 71) and every scope holding link
+                state (decision 70);
+              - GpoBinding and WmiFilterBinding: each definition name to its object's GUID;
+              - CertificateFile: each certificate file to write, its name to its certificate in DER
+                (project decision 118 item 5): one file per certificate any GPO holds, named after
+                its subject's common name as a definition name is made, or its thumbprint when
+                that makes none; two certificates making one name both take '-' and the first eight
+                thumbprint digits;
+              - Cleanup: one GpoHammer.ImportCleanup (Kind, Definition, Part, Subject, Reason) per
+                thing apply will change, GPO definitions first by definition name, each with what
+                ConvertTo-GpoDefinition lists, then its Registry.pol files out of canonical order
+                (decision 54: Compare-RegistryPolFile on the content just made) and its
+                certificates' cleanups (Compare-Certificate, decision 118 items 8 and 10), Machine
+                then User, then its empty content files (decision 53); then link orders by file
+                name, with what ConvertTo-LinkOrder lists (decision 73).
+
+            A GPO is mapped from Get-GpoPermission, Get-SecurityTemplateSetting (none for a GPO
+            with no template), and Get-AdmxPolicy, Get-RawRegistrySetting and Get-Certificate on
+            each side's records (none for a side with no Registry.pol), with its WMI filter by the
+            definition name import gives that filter.
+
+            Refused with a GpoHammerException, Category Precondition, before anything is mapped:
+              - every clash, listed together (ADR-0004 rule 10, decision 69): two GPOs, or two WMI
+                filters, making one definition name, and two scopes making one link order file
+                name, naming both sides;
+              - what New-DefinitionName and New-LinkOrderFileName refuse of one name;
+              - a GPO whose WMI filter reference points at a filter the domain does not hold.
+            What the mappings and reads refuse passes through.
+
+            Note: none for a domain import.
+
+            With -Gpo, one GPO into the existing policy/ -DeclarationSet holds (project decision
+            81), the same object holding only what changes:
+              - Gpo: its definition, under the name its binding has (re-imported over the file,
+                decision 95 item 1, or an orphan's file written again, decision 117), or else
+                New-DefinitionName on its display name;
+              - WmiFilter: its WMI filter's definition, when no definition binds that filter or
+                the binding is an orphan's, under that name;
+              - LinkOrder: each link order whose scope the domain links the GPO in and whose links
+                do not list it, the whole file's content with the link inserted after the nearest
+                GPO above it in the domain that the file lists, or first (decision 96 item 1), with
+                its enabled and noOverride from the domain;
+              - GpoBinding and WmiFilterBinding: the bindings file's, with the GPO's and any new
+                filter's, ordered ordinally;
+              - CertificateFile: only the certificate files it adds; a certificate a file in
+                policy/certificates/ already holds keeps that file, and a new one whose name an
+                existing file has takes the eight digits too (project decision 118 item 5);
+              - Cleanup: the GPO's, as for a domain import;
+              - Note: one line per link order whose own order differs from the domain's, naming
+                where the link went; then one per scope in -Scope that links the GPO but that no
+                link order names, ignoring case (decision 100 item 1).
+            A link the file already lists keeps its place, with enabled and noOverride refreshed
+            from the domain (decision 100 item 3); the file is in LinkOrder only when that or an
+            insert changed it.
+            Refused, Category Precondition, before anything is mapped: a GPO the domain does not
+            hold; a new definition name a file already has (decision 99); a WMI filter reference
+            the domain does not hold.
+
+        .PARAMETER DomainSnapshot
+            The domain, from Get-DomainSnapshot: without -DistinguishedName for a domain import;
+            with the link orders' scopes for one GPO.
+
+        .PARAMETER DeclarationSet
+            The existing policy/, from Get-DeclarationSet.
+
+        .PARAMETER Binding
+            Its bindings, from Get-Binding.
+
+        .PARAMETER Gpo
+            The GPO to import, by its ID.
+
+        .PARAMETER Scope
+            Every scope holding links, from Get-Scope without -DistinguishedName, to find the ones
+            linking the GPO that no link order manages.
+
+        .PARAMETER Expanded
+            Writes each preference item in full (an expanded definition). Left out, a preference
+            field at its default is left out (a compact definition, project decision 210).
+
+        .PARAMETER ApplyGroup
+            The apply group policy/gpohammer.yaml names, from Get-SettingsFile, or null for none.
+            Its held permission is never emitted, as apply holds it at EditDeleteModifySecurity on
+            every GPO (ADR-0010 rule 9); held any other way, it is listed as a cleanup, Part
+            permissions.delegation, Subject its name.
+
+        .PARAMETER HeldDefinitionName
+            For a domain import over a snapshot that skipped unreadable GPOs: each skipped GPO's ID
+            ([guid]) to the definition name policy/ already holds for it (PRD-0038 key decision 4).
+            A link to one keeps its place in its link order, named by that definition, and is not
+            listed as dangling; it makes no definition and no binding. A readable GPO's own name
+            wins over a held one. Left out, none.
+
+        .EXAMPLE
+            $content = ConvertTo-DeclarationSet -DomainSnapshot $snapshot
+
+            Returns everything import writes, and the cleanups it lists.
+
+        .EXAMPLE
+            $oneArgs = @{
+                DomainSnapshot = $snapshot
+                DeclarationSet = $set
+                Binding        = $bound
+                Gpo            = $id
+                Scope          = $all
+            }
+            $content = ConvertTo-DeclarationSet @oneArgs
+
+            Returns the files one GPO's import writes or edits.
+
+        .LINK
+            docs/adr/0004-gpo-identity.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding(DefaultParameterSetName = 'Domain')]
+    [OutputType('GpoHammer.DeclarationSetContent')]
+    param (
+        # The domain.
+        [Parameter(Mandatory)]
+        [object]$DomainSnapshot,
+
+        # The existing policy/.
+        [Parameter(Mandatory, ParameterSetName = 'Gpo')]
+        [PSTypeName('GpoHammer.DeclarationSet')]
+        [object]$DeclarationSet,
+
+        # Its bindings.
+        [Parameter(Mandatory, ParameterSetName = 'Gpo')]
+        [AllowEmptyCollection()]
+        [object[]]$Binding,
+
+        # The GPO to import.
+        [Parameter(Mandatory, ParameterSetName = 'Gpo')]
+        [guid]$Gpo,
+
+        # Every scope holding links.
+        [Parameter(Mandatory, ParameterSetName = 'Gpo')]
+        [AllowEmptyCollection()]
+        [object[]]$Scope,
+
+        # Every preference field written in full.
+        [Parameter()]
+        [switch]$Expanded,
+
+        # The apply group the settings file names (decision 489), or null for none.
+        [Parameter()]
+        [AllowNull()]
+        [PSTypeName('GpoHammer.Principal')]
+        [object]$ApplyGroup = $null,
+
+        # Each skipped GPO's definition name policy/ already holds, by its ID (PRD-0038 key decision 4).
+        [Parameter(ParameterSetName = 'Domain')]
+        [System.Collections.IDictionary]$HeldDefinitionName = @{}
+    )
+
+    process {
+        # Decision 254 item 9: the run machine's app package names are read at most once per run.
+        $script:ImportContentPackage = $null
+
+        if ($PSCmdlet.ParameterSetName -eq 'Gpo') {
+            $oneArgs = @{
+                Snapshot       = $DomainSnapshot
+                DeclarationSet = $DeclarationSet
+                Binding        = $Binding
+                Id             = $Gpo
+                Scope          = $Scope
+                Expanded       = $Expanded.IsPresent
+                ApplyGroup     = $ApplyGroup
+            }
+            & $script:ImportContentOne @oneArgs
+        } else {
+            $ordinal = [System.StringComparer]::Ordinal
+            $containers = @($DomainSnapshot.GroupPolicyContainer)
+            $filters = @($DomainSnapshot.WmiFilter)
+            # Decision 441: only the forest root domain's repo manages sites.
+            $scopes = @($DomainSnapshot.Scope.Values | Where-Object -FilterScript {
+                    [string]$_.ObjectClass -cne 'site' -or
+                    $DomainSnapshot.DomainSid -ceq $DomainSnapshot.ForestRootSid
+                })
+
+            $gpoArgs = @{
+                Object   = $containers
+                Plural   = 'GPOs'
+                What     = 'definition name'
+                Fix      = 'rename one in the directory'
+                NameOf   = { param ($One) New-DefinitionName -Name $One.DisplayName }
+                Describe = { param ($One) "'$($One.DisplayName)' ($(& $script:ImportContentBraced -Id $One.Id))" }
+            }
+            $gpoNames = & $script:ImportContentName @gpoArgs
+            $filterArgs = @{
+                Object   = $filters
+                Plural   = 'WMI filters'
+                What     = 'definition name'
+                Fix      = 'rename one in the directory'
+                NameOf   = { param ($One) New-DefinitionName -Name $One.Name }
+                Describe = { param ($One) "'$($One.Name)' ($(& $script:ImportContentBraced -Id $One.Id))" }
+            }
+            $filterNames = & $script:ImportContentName @filterArgs
+            $scopeArgs = @{
+                Object   = $scopes
+                Plural   = 'Scopes'
+                What     = 'link order file name'
+                Fix      = 'rename the OU'
+                NameOf   = { param ($One) New-LinkOrderFileName -DistinguishedName $One.DistinguishedName }
+                Describe = { param ($One) "'$($One.DistinguishedName)'" }
+            }
+            $scopeNames = & $script:ImportContentName @scopeArgs
+
+            $errors = @($gpoNames.Errors) + @($filterNames.Errors) + @($scopeNames.Errors)
+
+            if ($errors.Count -gt 0) {
+                $text = 'Import cannot name every definition ({0} errors):' -f $errors.Count
+
+                foreach ($line in $errors) {
+                    $text += "`n  " + $line
+                }
+
+                throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+            }
+
+            $gpoContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $filterContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $linkContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $gpoBinding = [System.Collections.Generic.Dictionary[string, guid]]::new($ordinal)
+            $filterBinding = [System.Collections.Generic.Dictionary[string, guid]]::new($ordinal)
+            $gpoCleanup = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $linkCleanup = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $filterNameById = @{}
+            $gpoNameById = @{}
+
+            foreach ($filter in $filters) {
+                $name = $filterNames.Name[$filter]
+                $filterNameById[[guid]$filter.Id] = $name
+                $filterBinding[$name] = [guid]$filter.Id
+                $filterContent[$name] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter).Content
+            }
+
+            $templateById = @{}
+            $held = [System.Collections.Generic.Dictionary[string, byte[]]]::new(
+                [System.StringComparer]::OrdinalIgnoreCase)
+
+            foreach ($template in @($DomainSnapshot.GroupPolicyTemplate)) {
+                $templateById[[guid]$template.Id] = $template
+
+                foreach ($side in 'Machine', 'User') {
+                    $readArgs = @{ Snapshot = $DomainSnapshot; Template = $template; Side = $side }
+
+                    foreach ($one in @(& $script:ImportContentCertificate @readArgs)) {
+                        $held[$one.Thumbprint] = $one.Der
+                    }
+                }
+            }
+
+            $named = & $script:ImportContentCertificateName -Certificate $held -Existing @{}
+            $scriptTaken = [System.Collections.Generic.Dictionary[string, byte[]]]::new(
+                [System.StringComparer]::OrdinalIgnoreCase)
+            $scriptAdded = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new($ordinal)
+
+            foreach ($container in $containers) {
+                $name = $gpoNames.Name[$container]
+                $gpoNameById[[guid]$container.Id] = $name
+                $gpoBinding[$name] = [guid]$container.Id
+                $filterName = $null
+                $filterId = & $script:ImportContentFilterId -Container $container
+
+                if ($null -ne $filterId) {
+                    if (-not $filterNameById.Contains($filterId)) {
+                        & $script:ImportContentNoFilter -Container $container -FilterId $filterId
+                    }
+
+                    $filterName = $filterNameById[$filterId]
+                }
+
+                $gpoArgs = @{
+                    Snapshot        = $DomainSnapshot
+                    Container       = $container
+                    Template        = $templateById[[guid]$container.Id]
+                    Name            = $name
+                    FilterName      = $filterName
+                    CertificateName = $named.Name
+                    CertificateFile = $named.File
+                    ScriptTaken     = $scriptTaken
+                    ScriptAdded     = $scriptAdded
+                    Expanded        = $Expanded.IsPresent
+                    ApplyGroup      = $ApplyGroup
+                }
+                $namedArgs = @{
+                    Container = $container
+                    Name      = $name
+                    Step      = $script:ImportContentGpo
+                    Argument  = $gpoArgs
+                }
+                $mapped = & $script:ImportContentNamed @namedArgs
+                $gpoContent[$name] = $mapped.Content
+                $gpoCleanup[$name] = $mapped.Cleanup
+            }
+
+            # PRD-0038 key decision 4: a link to a skipped GPO that policy/ holds keeps its place, named by
+            # that definition. The held names reach the link orders only: no definition, no binding.
+            $linkNameById = @{}
+
+            foreach ($pair in $HeldDefinitionName.GetEnumerator()) {
+                $linkNameById[[guid]$pair.Key] = [string]$pair.Value
+            }
+
+            foreach ($pair in $gpoNameById.GetEnumerator()) {
+                $linkNameById[$pair.Key] = $pair.Value
+            }
+
+            foreach ($held in $scopes) {
+                $name = $scopeNames.Name[$held]
+                $linkOrder = ConvertTo-LinkOrder -Scope $held -DefinitionName $linkNameById
+                $linkContent[$name] = $linkOrder.Content
+                $linkCleanup[$name] = @(@($linkOrder.Cleanup) | ForEach-Object -Process {
+                        & $script:ImportContentCleanup -Kind 'link-order' -Definition $name -Item $_
+                    })
+            }
+
+            $result = [ordered]@{
+                PSTypeName       = 'GpoHammer.DeclarationSetContent'
+                Gpo              = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+                WmiFilter        = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+                LinkOrder        = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+                GpoBinding       = $gpoBinding
+                WmiFilterBinding = $filterBinding
+                CertificateFile  = $named.File
+                ScriptFile       = $scriptAdded
+                Cleanup          = [System.Collections.Generic.List[object]]::new()
+                Note             = [string[]]@()
+            }
+
+            # The unary comma keeps each pair a pair; a bare one would be unrolled into the list.
+            $pairs = @(
+                , @($gpoContent, $result.Gpo)
+                , @($filterContent, $result.WmiFilter)
+                , @($linkContent, $result.LinkOrder)
+            )
+
+            foreach ($pair in $pairs) {
+                foreach ($key in (& $script:ImportContentSorted -Map $pair[0])) {
+                    $pair[1].Add($key, $pair[0][$key])
+                }
+            }
+
+            foreach ($key in (& $script:ImportContentSorted -Map $gpoCleanup)) {
+                $result.Cleanup.AddRange([object[]]@($gpoCleanup[$key]))
+            }
+
+            foreach ($key in (& $script:ImportContentSorted -Map $linkCleanup)) {
+                $result.Cleanup.AddRange([object[]]@($linkCleanup[$key]))
+            }
+
+            [pscustomobject]$result
+        }
+    }
+}

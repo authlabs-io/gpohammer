@@ -1,0 +1,119 @@
+[
+  { "id": "computer.policies.windows.security.account-policies", "parent": "computer.policies.windows.security", "label": "Account Policies" },
+  {
+    "id": "computer.policies.windows.security.account-policies.password-policy",
+    "parent": "computer.policies.windows.security.account-policies",
+    "label": "Password Policy",
+    "page": true,
+    "note": "Microsoft documents Password Policy as applied at the domain level; fine-grained password policies are how a group gets a different one. The values are written in the security template's own units: days for ages, characters for length, and 0 or 1 for a switch. MS-GPSB keeps these in systemAccess beside the lockout policy.",
+    "example": { "at": "$.computer.securityTemplate.systemAccess", "value": { "MinimumPasswordAge": 1, "MaximumPasswordAge": 60, "MinimumPasswordLength": 12, "PasswordComplexity": 1, "PasswordHistorySize": 24, "ClearTextPassword": 0 } }
+  },
+  {
+    "id": "computer.policies.windows.security.account-policies.account-lockout-policy",
+    "parent": "computer.policies.windows.security.account-policies",
+    "label": "Account Lockout Policy",
+    "page": true,
+    "note": "The lockout duration only has meaning while a lockout threshold above 0 is set, and the reset time must not exceed the duration. The built-in Administrator account is excluded from lockout.",
+    "example": { "at": "$.computer.securityTemplate.systemAccess", "value": { "LockoutBadCount": 10, "ResetLockoutCount": 15, "LockoutDuration": 15 } }
+  },
+  {
+    "id": "computer.policies.windows.security.account-policies.kerberos-policy",
+    "parent": "computer.policies.windows.security.account-policies",
+    "label": "Kerberos Policy",
+    "page": true,
+    "note": "The ticket ages are in different units: hours for the user ticket, days for its renewal, minutes for the service ticket and the clock tolerance. In most environments these settings should not need to change.",
+    "example": { "at": "$.computer.securityTemplate.kerberosPolicy", "value": { "MaxTicketAge": 10, "MaxRenewAge": 7, "MaxServiceAge": 600, "MaxClockSkew": 5, "TicketValidateClient": 1 } }
+  },
+  { "id": "computer.policies.windows.security.local-policies", "parent": "computer.policies.windows.security", "label": "Local Policies" },
+  {
+    "id": "computer.policies.windows.security.local-policies.audit-policy",
+    "parent": "computer.policies.windows.security.local-policies",
+    "label": "Audit Policy",
+    "page": true,
+    "note": "The nine basic audit categories. Each is a number: 0 audits nothing, 1 successes, 2 failures, 3 both. Advanced Audit Policy Configuration is the finer-grained alternative and has its own pages.",
+    "example": { "at": "$.computer.securityTemplate.eventAudit", "value": { "AuditAccountLogon": 3, "AuditLogonEvents": 3, "AuditPolicyChange": 1 } }
+  },
+  {
+    "id": "computer.policies.windows.security.local-policies.user-rights-assignment",
+    "parent": "computer.policies.windows.security.local-policies",
+    "label": "User Rights Assignment",
+    "page": true,
+    "note": "Each right is named by the constant Windows logs it under (SeBackupPrivilege), with the GPMC policy name as its label. A right is the complete list of accounts that hold it: an account not listed loses it, and an empty list gives the right to no one. A right left out is not configured. A deny right overrides the matching allow right.",
+    "example": {
+      "at": "$.computer.securityTemplate.privilegeRights",
+      "value": {
+        "SeBackupPrivilege": [
+          { "sid": "S-1-5-32-544", "name": "BUILTIN\\Administrators" },
+          { "sid": "S-1-5-21-1111111111-2222222222-3333333333-512", "name": "EXAMPLE\\Domain Admins" }
+        ],
+        "SeCreateTokenPrivilege": [],
+        "SeDenyNetworkLogonRight": [
+          { "sid": "S-1-5-21-1111111111-2222222222-3333333333-513", "name": "EXAMPLE\\Domain Users" }
+        ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.local-policies.security-options",
+    "parent": "computer.policies.windows.security.local-policies",
+    "label": "Security Options",
+    "page": true,
+    "note": "Most Security Options are a registry value under MACHINE\\, written in registryValues by its full path with its registry type and data. Four more (the Administrator and Guest account status, anonymous SID/name translation, and forced logoff at logon-hours expiry) are numbers in systemAccess. A value left out is not configured, and apply removes it from the GPO.",
+    "example": {
+      "at": "$.computer.securityTemplate.registryValues",
+      "value": {
+        "MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\LmCompatibilityLevel": { "type": "REG_DWORD", "data": 5 },
+        "MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\LegalNoticeText": { "type": "REG_MULTI_SZ", "data": ["Authorised use only", "All activity is logged"] }
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.event-log",
+    "parent": "computer.policies.windows.security",
+    "label": "Event Log",
+    "page": true,
+    "note": "The Application, Security and System logs each have the same four settings. Retention days only count when the retention method is 1 (overwrite by days). Sizes are in kilobytes.",
+    "example": { "at": "$.computer.securityTemplate.securityLog", "value": { "MaximumLogSize": 1048576, "AuditLogRetentionPeriod": 0, "RestrictGuestAccess": 1 } }
+  },
+  {
+    "id": "computer.policies.windows.security.restricted-groups",
+    "parent": "computer.policies.windows.security",
+    "label": "Restricted Groups",
+    "page": true,
+    "note": "A restricted group names the group and, for either or both relations, who belongs. Members of this group is exact: anyone else is removed from the group when policy applies. This group is a member of only adds: other groups it belongs to are left alone. A group that declares neither relation is refused.",
+    "example": {
+      "at": "$.computer.securityTemplate.groupMembership",
+      "value": [
+        {
+          "group": { "sid": "S-1-5-32-544", "name": "BUILTIN\\Administrators" },
+          "members": [ { "sid": "S-1-5-21-1111111111-2222222222-3333333333-512", "name": "EXAMPLE\\Domain Admins" } ],
+          "memberOf": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.system-services",
+    "parent": "computer.policies.windows.security",
+    "label": "System Services",
+    "page": true,
+    "note": "A service is named by its short service name (Spooler), not its display name. Its startup mode is Automatic, Manual or Disabled, and its security is the access list as SDDL, or empty to leave the service's own list alone. A service set to Disabled that is running is stopped when the policy applies; an Automatic one that is stopped is started.",
+    "example": { "at": "$.computer.securityTemplate.services", "value": { "Spooler": { "startMode": "Disabled", "sddl": "" } } }
+  },
+  {
+    "id": "computer.policies.windows.security.registry",
+    "parent": "computer.policies.windows.security",
+    "label": "Registry",
+    "page": true,
+    "note": "Each entry is a registry key under MACHINE\\, USERS\\ or CLASSES_ROOT\\ (upper case) and the access list it is given, as SDDL, with GPMC's choice of how that list reaches the subkeys. An empty access list is refused.",
+    "example": { "at": "$.computer.securityTemplate.registryKeys", "value": { "MACHINE\\SOFTWARE\\Example": { "propagation": "Propagate", "sddl": "D:AR(A;CI;KA;;;BA)(A;CI;KR;;;AU)" } } }
+  },
+  {
+    "id": "computer.policies.windows.security.file-system",
+    "parent": "computer.policies.windows.security",
+    "label": "File System",
+    "page": true,
+    "note": "Each entry is a file or folder, written as GPMC writes it (%SystemRoot%\\Temp), and the access list it is given, as SDDL, with GPMC's choice of how that list reaches the files below. Only NTFS drives hold permissions. An empty access list is refused.",
+    "example": { "at": "$.computer.securityTemplate.fileSecurity", "value": { "%SystemRoot%\\Example": { "propagation": "Replace", "sddl": "D:PAR(A;OICI;FA;;;BA)(A;OICI;FR;;;AU)" } } }
+  }
+]

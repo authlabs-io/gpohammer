@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:bindings:1",
+  "title": "GPOHammer bindings file",
+  "description": "policy/bindings.yaml: each declaration kind's definition names bound to the GUIDs of their GPOs and WMI filters. Tool state, not a declaration, so it has no kind field. ADR-0004 rule 12; project decisions 64 to 67. Read by Get-BindingsFile, which checks the definition names (the keys) and repeated GUIDs itself.",
+  "type": "object",
+  "required": ["gpo", "wmi-filter"],
+  "additionalProperties": false,
+  "properties": {
+    "gpo": {
+      "x-label": "gpo",
+      "description": "GPO definitions, by definition name, bound to their GPOs' GUIDs.",
+      "x-node": "bindings",
+      "x-keywords": ["GPO binding", "GPO GUID", "definition name to GUID"],
+      "$ref": "#/$defs/section"
+    },
+    "wmi-filter": {
+      "x-label": "wmi-filter",
+      "description": "WMI filter definitions, by definition name, bound to their filters' GUIDs.",
+      "x-node": "bindings",
+      "x-keywords": ["WMI filter binding", "WMI filter GUID", "definition name to GUID"],
+      "$ref": "#/$defs/section"
+    }
+  },
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/guid" }
+    },
+    "guid": {
+      "x-label": "Binding",
+      "$comment": "ADR-0004 rules 3, 4 and 12: never changed once written.",
+      "x-means": "The definition is unbound; apply binds it to the one existing object of its name, or creates the object.",
+      "x-keywords": ["GUID", "object id", "binding"],
+      "x-checked-at-plan": "Plan reads the GPO or WMI filter by this GUID and refuses a binding to one the domain does not hold.",
+      "description": "a quoted, braced upper-case GUID such as '{31B2F340-016D-11D2-945F-00C04FB984F9}'",
+      "type": "string",
+      "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$"
+    }
+  }
+}

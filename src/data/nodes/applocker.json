@@ -1,0 +1,145 @@
+[
+  { "id": "computer.policies.windows.security.application-control", "parent": "computer.policies.windows.security", "label": "Application Control Policies" },
+  { "id": "computer.policies.windows.security.application-control.applocker", "parent": "computer.policies.windows.security.application-control", "label": "AppLocker" },
+  {
+    "id": "computer.policies.windows.security.application-control.applocker.executable",
+    "parent": "computer.policies.windows.security.application-control.applocker",
+    "label": "Executable Rules",
+    "page": true,
+    "note": "AppLocker is declared whole: all five rule collections under applocker, each with its enforcement mode and its rules, and a rule is matched by its id (a GUID that New-Guid gives; GPMC keeps it across edits). A rule has one condition: path, publisher or hashes. A path or publisher rule also declares exceptions, each list [] for none; a hash rule declares none. Only this collection may declare services and systemApps. Once a collection is enforced, a file no allow rule covers is blocked, and a deny rule beats any allow.",
+    "example": {
+      "at": "$.computer.applocker.executable",
+      "value": {
+        "enforcement": "enforce",
+        "services": "enforce",
+        "systemApps": "allow",
+        "rules": [
+          {
+            "id": "a1b2c3d4-0001-4000-8000-000000000001",
+            "name": "Everyone: all files in the Program Files folder",
+            "description": "",
+            "action": "allow",
+            "user": { "sid": "S-1-1-0", "name": "Everyone" },
+            "path": "%PROGRAMFILES%\\*",
+            "exceptions": { "paths": [], "publishers": [], "hashes": [] }
+          },
+          {
+            "id": "a1b2c3d4-0001-4000-8000-000000000002",
+            "name": "Helpdesk: signed EXAMPLE CORP tools",
+            "description": "Version 2 and later",
+            "action": "allow",
+            "user": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-1105", "name": "EXAMPLE\\Helpdesk" },
+            "publisher": { "publisher": "O=EXAMPLE CORP, L=REDMOND, C=US", "product": "*", "file": "*", "versionLow": "2.0.0.0", "versionHigh": "*" },
+            "exceptions": { "paths": ["%SYSTEM32%\\regedit.exe"], "publishers": [], "hashes": [] }
+          },
+          {
+            "id": "a1b2c3d4-0001-4000-8000-000000000003",
+            "name": "Everyone: block one tool",
+            "description": "",
+            "action": "deny",
+            "user": { "sid": "S-1-1-0", "name": "Everyone" },
+            "hashes": [
+              { "hash": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "file": "badtool.exe", "length": 123456 }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.application-control.applocker.windows-installer",
+    "parent": "computer.policies.windows.security.application-control.applocker",
+    "label": "Windows Installer Rules",
+    "page": true,
+    "note": "Covers .msi, .mst and .msp files. The collection is declared with the other four under applocker, and its rules are written the way the Executable Rules page describes. It takes no services or systemApps.",
+    "example": {
+      "at": "$.computer.applocker.windowsInstaller",
+      "value": {
+        "enforcement": "audit",
+        "rules": [
+          {
+            "id": "a1b2c3d4-0002-4000-8000-000000000001",
+            "name": "Administrators: all Windows Installer files",
+            "description": "",
+            "action": "allow",
+            "user": { "sid": "S-1-5-32-544", "name": "BUILTIN\\Administrators" },
+            "path": "*",
+            "exceptions": { "paths": [], "publishers": [], "hashes": [] }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.application-control.applocker.script",
+    "parent": "computer.policies.windows.security.application-control.applocker",
+    "label": "Script Rules",
+    "page": true,
+    "note": "Covers .ps1, .bat, .cmd, .vbs and .js files. The collection is declared with the other four under applocker, and its rules are written the way the Executable Rules page describes. It takes no services or systemApps.",
+    "example": {
+      "at": "$.computer.applocker.script",
+      "value": {
+        "enforcement": "enforce",
+        "rules": [
+          {
+            "id": "a1b2c3d4-0003-4000-8000-000000000001",
+            "name": "Everyone: scripts in the Windows folder",
+            "description": "",
+            "action": "allow",
+            "user": { "sid": "S-1-1-0", "name": "Everyone" },
+            "path": "%WINDIR%\\*",
+            "exceptions": { "paths": [], "publishers": [], "hashes": [] }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.application-control.applocker.packaged-app",
+    "parent": "computer.policies.windows.security.application-control.applocker",
+    "label": "Packaged app Rules",
+    "page": true,
+    "note": "Covers packaged apps and packaged app installers (.appx). Its rules take a publisher condition only. The collection is declared with the other four under applocker, and it takes no services or systemApps.",
+    "example": {
+      "at": "$.computer.applocker.packagedApp",
+      "value": {
+        "enforcement": "audit",
+        "rules": [
+          {
+            "id": "a1b2c3d4-0004-4000-8000-000000000001",
+            "name": "Everyone: signed EXAMPLE CORP apps",
+            "description": "",
+            "action": "allow",
+            "user": { "sid": "S-1-1-0", "name": "Everyone" },
+            "publisher": { "publisher": "O=EXAMPLE CORP, L=REDMOND, C=US", "product": "*", "file": "*", "versionLow": "*", "versionHigh": "*" },
+            "exceptions": { "paths": [], "publishers": [], "hashes": [] }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.application-control.applocker.dll",
+    "parent": "computer.policies.windows.security.application-control.applocker",
+    "label": "DLL Rules",
+    "page": true,
+    "note": "Covers .dll and .ocx files. The collection is declared with the other four under applocker, and its rules are written the way the Executable Rules page describes. It takes no services or systemApps. GPMC's Enable the DLL rule collection box has no key of its own: with this collection enforced, GPMC showed it ticked and greyed out (PRD-0023).",
+    "example": {
+      "at": "$.computer.applocker.dll",
+      "value": {
+        "enforcement": "notConfigured",
+        "rules": [
+          {
+            "id": "a1b2c3d4-0005-4000-8000-000000000001",
+            "name": "Everyone: DLLs in the Windows folder",
+            "description": "",
+            "action": "allow",
+            "user": { "sid": "S-1-1-0", "name": "Everyone" },
+            "path": "%WINDIR%\\*",
+            "exceptions": { "paths": [], "publishers": [], "hashes": [] }
+          }
+        ]
+      }
+    }
+  }
+]

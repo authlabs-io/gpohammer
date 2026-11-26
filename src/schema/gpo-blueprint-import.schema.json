@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:gpo-blueprint-import:1",
+  "title": "GPOHammer GPO blueprint import request",
+  "description": "A request to import one GPO blueprint into the repo (kind: gpo-blueprint-import), carried out by Import-GpoBlueprint -Path <policy folder> -Request <file> as the same command's parameters would (project decision 421, PRD-0034 R8). Kept in requests/ beside policy/, which plan and apply never read. Not a declaration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "blueprint"],
+  "properties": {
+    "kind": {
+      "description": "Marks the file as a GPO blueprint import request.",
+      "const": "gpo-blueprint-import"
+    },
+    "blueprint": {
+      "description": "The GPO blueprint file, relative to the folder holding policy/, with forward slashes, such as blueprints/prd-user-drivemap.yaml. Its certificate and script files are read beside it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.yaml$"
+    },
+    "name": {
+      "description": "The GPO's display name, in place of the blueprint's name (Import-GpoBlueprint -Name). Left out, the blueprint's.",
+      "type": "string",
+      "minLength": 1
+    },
+    "placeholders": {
+      "description": "Placeholder values for this import, by exact name, in place of the header's (Import-GpoBlueprint -Placeholder). A name left out keeps the header's value.",
+      "type": "object",
+      "propertyNames": { "pattern": "^(group|user|computer|value|cert)[0-9]{2,}$" },
+      "additionalProperties": {
+        "description": "The value as text, or for a cert placeholder a certificate file beside the blueprint and its thumbprint.",
+        "type": ["string", "object"],
+        "if": { "type": "string" },
+        "then": { "minLength": 1 },
+        "else": {
+          "additionalProperties": false,
+          "required": ["file"],
+          "properties": {
+            "file": { "type": "string", "minLength": 1 },
+            "thumbprint": { "type": "string" }
+          }
+        }
+      }
+    },
+    "noPermission": {
+      "description": "Leave the blueprint's permissions out: the GPO definition gets those New-GPO gives a GPO (Import-GpoBlueprint -NoPermission).",
+      "type": "boolean"
+    },
+    "noWmiFilter": {
+      "description": "Leave the blueprint's WMI filter out: the GPO definition has none (Import-GpoBlueprint -NoWmiFilter).",
+      "type": "boolean"
+    }
+  }
+}

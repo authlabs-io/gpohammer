@@ -1,0 +1,261 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Matthew Shortland */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Fluent 2, as Outlook and the Azure portal draw it, in the amber of the Outlook (classic) icon.
+   Fonts are Windows' own (Segoe UI, Cascadia Mono): the Studio runs in Edge on an admin's PC. */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-tint: var(--brand-tint);
+  --color-tip: var(--tip);
+  --color-brand-tint-hover: var(--brand-tint-hover);
+  --color-label: var(--label);
+  --color-subtle: var(--subtle);
+  --color-canvas: var(--canvas);
+  --color-pane: var(--pane);
+  --color-divider: var(--divider);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-ok-line: var(--ok-line);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-warn-line: var(--warn-line);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+  --color-bad-line: var(--bad-line);
+  --font-heading: var(--font-sans);
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --shadow-fluent-4: 0 0 2px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.14);
+  --shadow-fluent-16: 0 0 2px rgb(0 0 0 / 0.12), 0 8px 16px rgb(0 0 0 / 0.14);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
+  --radius-4xl: 20px;
+}
+
+:root {
+  --radius: 0.375rem;
+  /* Neutrals: Fluent 2's light theme. */
+  --canvas: #f5f5f5;
+  /* The folder pane, a shade darker, as Outlook for Mac has it; and the hard line between settings. */
+  --pane: #e8e8e8;
+  --divider: #b3b3b3;
+  --background: #ffffff;
+  --foreground: #242424;
+  --card: #ffffff;
+  --card-foreground: #242424;
+  --popover: #ffffff;
+  --popover-foreground: #242424;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #242424;
+  --muted: #f5f5f5;
+  --muted-foreground: #616161;
+  --accent: #f0f0f0;
+  --accent-foreground: #242424;
+  --subtle: #ebebeb;
+  --border: #e0e0e0;
+  --input: #d1d1d1;
+  /* Brand: the Outlook (classic) amber. Text in brand uses the deeper shade, for contrast. */
+  --brand: #f39a1b;
+  --brand-fg: #a84f00;
+  --brand-tint: #fff1dc;
+  --brand-tint-hover: #ffe6c2;
+  /* A tip's text: yellow, as deep as it can be and still read on white. */
+  --tip: #8f6a00;
+  --primary: #c25e00;
+  --primary-foreground: #ffffff;
+  --ring: #c25e00;
+  --label: #a84f00;
+  /* Status: Fluent's message bar colours. */
+  --ok: #107c10;
+  --ok-tint: #f1faf1;
+  --ok-line: #9fd89f;
+  --warn: #bc4b09;
+  --warn-tint: #fff9f5;
+  --warn-line: #fdcfb4;
+  --bad: #b10e1c;
+  --bad-tint: #fdf3f4;
+  --bad-line: #eeacb2;
+  --destructive: #b10e1c;
+}
+
+.dark {
+  --canvas: #141414;
+  --pane: #181818;
+  --divider: #5c5c5c;
+  --background: #1f1f1f;
+  --foreground: #ffffff;
+  --card: #292929;
+  --card-foreground: #ffffff;
+  --popover: #292929;
+  --popover-foreground: #ffffff;
+  --secondary: #333333;
+  --secondary-foreground: #ffffff;
+  --muted: #2e2e2e;
+  --muted-foreground: #adadad;
+  --accent: #383838;
+  --accent-foreground: #ffffff;
+  --subtle: #333333;
+  --border: #3d3d3d;
+  --input: #666666;
+  --brand: #f7a21b;
+  --brand-fg: #ffb84d;
+  --brand-tint: #3d2608;
+  --brand-tint-hover: #4d300a;
+  --tip: #ffd84d;
+  --primary: #f7a21b;
+  --primary-foreground: #1f1300;
+  --ring: #ffb84d;
+  --label: #ffb84d;
+  --ok: #54b054;
+  --ok-tint: #052505;
+  --ok-line: #107c10;
+  --warn: #faa06b;
+  --warn-tint: #4a1e04;
+  --warn-line: #8a3707;
+  --bad: #dc626d;
+  --bad-tint: #3b0509;
+  --bad-line: #c50f1f;
+  --destructive: #dc626d;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-canvas text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* The suite bar: the icon's gradient, light gold to deep orange. */
+.suite-bar {
+  background: linear-gradient(100deg, #f7a21b 0%, #e8860f 45%, #c85d07 100%);
+}
+.dark .suite-bar {
+  background: linear-gradient(100deg, #b86a08 0%, #9a4f05 50%, #7a3a03 100%);
+}
+/* The splash page: a soft amber glow behind the hero, and the product in a frame that fades out
+   at its foot, as a launch page draws a screenshot. */
+.splash {
+  background: radial-gradient(60rem 28rem at 50% -6rem, var(--brand-tint) 0%, transparent 70%), var(--canvas);
+}
+.splash-frame {
+  border-color: var(--border);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.02),
+    0 24px 48px -16px rgb(0 0 0 / 0.18);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+}
+.dark .splash-frame {
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.6);
+}
+/* Unsaved changes: the suite bar's left-hand amber, solid (D48). */
+.draft-bar {
+  background: #f7a21b;
+}
+.dark .draft-bar {
+  background: #b86a08;
+}
+/* Table headings in the label style, so every key on every tab reads the same (D24). */
+[data-slot='table-head'] {
+  font-weight: 600;
+  color: var(--label);
+}
+
+/* Fluent's enter: a short fade and lift when a page opens. */
+@keyframes fluent-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.enter {
+  animation: fluent-enter 200ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation: none;
+  }
+}
+
+/* Scrollbars: thin, rounded and themed, with no arrow buttons. Edge draws these; the standard
+   scrollbar-color is left unset because Chromium ignores these rules when it is set.
+   .scroll-quiet scrolls, and shows its bar, only while the pointer is over it or focus is in it
+   (the folder pane); Edge does not repaint a thumb's colour on hover. Its gutter is kept, so
+   nothing moves when the bar appears. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.scroll-quiet::-webkit-scrollbar-track {
+  margin-block: 12px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--divider);
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted-foreground);
+}
+.scroll-quiet {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
+.scroll-quiet:hover,
+.scroll-quiet:focus-within {
+  overflow-y: auto;
+}

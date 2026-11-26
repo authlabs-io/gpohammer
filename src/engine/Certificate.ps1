@@ -1,0 +1,1272 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Matthew Shortland
+
+#Requires -PSEdition Core
+#Requires -Version 7.4
+
+using namespace System.Collections.Generic
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Certificates - project decision 118, ADR-0008 rules 15 to 18.
+#
+# A certificate in Public Key Policies is a set of Registry.pol records the public key editor writes:
+# a Blob under SystemCertificates\<store>\Certificates\<thumbprint>, EFS's EFSBlob, WIP's
+# RecoveryAgent, and the editor's key-only records. This file reads a side's records into
+# certificates (the claim), builds those records from certificates, and compares the two. Pure: the
+# certificate files are read by src/adapters/DeclarationSet.ps1.
+#
+# Formats: MS-GPEF 2.2.1.1.1.1 (certificate blob properties, KEY_PROV_INFO), 2.2.1.2.1 (EfsBlob) and
+# 2.2.1.2.2 (EfsKey); where MS-GPEF and GPMC differ (properties 15, 20 and 92), GPMC's captures
+# (tests/fixtures/certificates/, docs/reference/live-probes.md section Certificate probe) decide.
+
+$script:CertificateAdr = 'docs/adr/0008-registry-setting-declarations.md'
+$script:CertificateRoot = 'Software\Policies\Microsoft\SystemCertificates'
+$script:CertificateAgentKey = 'Software\Policies\Microsoft\Cryptography\NProtect'
+$script:CertificateAgentValue = 'RecoveryAgent'
+$script:CertificateAgentPrefix = 'DRACERTIFICATE=KeyId:'
+$script:CertificateEfsValue = 'EFSBlob'
+$script:CertificateBlobValue = 'Blob'
+$script:CertificateKeyKind = @('Certificates', 'CRLs', 'CTLs')
+$script:CertificateKeyOnlyReason = 'some of the public key editor''s key-only records are missing; apply adds ' +
+'them, as GPMC writes on any edit of Public Key Policies'
+$script:CertificateEmptyAgentReason = 'an empty RecoveryAgent is what GPMC leaves when its Windows Information ' +
+'Protection recovery agent is removed; apply deletes it'
+
+# Per side (decision 118 items 2 and 12): the stores a certificate may be in, in the order a
+# definition lists them, and the stores whose Certificates, CRLs and CTLs keys the editor writes.
+$script:CertificateSide = @{
+    Machine = [pscustomobject]@{
+        Store    = @('Root', 'CA', 'TrustedPublisher', 'Disallowed', 'TrustedPeople', 'FVE', 'FVE_NKP', 'DPNGRA',
+            'EFS')
+        KeyStore = @('ACRS', 'CA', 'Disallowed', 'DPNGRA', 'FVE', 'FVE_NKP', 'Root', 'Trust', 'TrustedPeople',
+            'TrustedPublisher')
+    }
+    User    = [pscustomobject]@{
+        Store    = @('TrustedPeople')
+        KeyStore = @('Trust', 'TrustedPeople')
+    }
+}
+
+# The properties GPMC writes when it imports a certificate into each store, in its order
+# (decision 118 build choice 5). EFS takes 2 first when the agent has a key provider.
+$script:CertificateTrustProperty = @(4, 15, 20, 25, 3, 92, 32)
+$script:CertificateProperty = @{
+    Root             = $script:CertificateTrustProperty
+    CA               = $script:CertificateTrustProperty
+    TrustedPublisher = $script:CertificateTrustProperty
+    Disallowed       = $script:CertificateTrustProperty
+    TrustedPeople    = $script:CertificateTrustProperty
+    FVE              = @(3, 32)
+    FVE_NKP          = @(3, 32)
+    EFS              = @(3, 32)
+    DPNGRA           = @(20, 3, 32)
+}
+$script:CertificateKeyProviderId = 2
+$script:CertificateDerId = 32
+# The properties derived from the certificate, which a blob may hold in any order and subset
+# (decision 118 item 9).
+$script:CertificateDerivedId = @(3, 4, 15, 20, 25, 92)
+$script:CertificateSha256Rsa = '1.2.840.113549.1.1.11'
+$script:CertificateRsa = '1.2.840.113549.1.1.1'
+
+# A store's name as the definition spells it, from any case; null for a store not on the side.
+$script:CertificateStoreName = {
+    param ([string]$Side, [string]$Store)
+
+    foreach ($name in $script:CertificateSide[$Side].Store) {
+        if ($name -eq $Store) {
+            $name
+        }
+    }
+}
+
+# A record's key and value name as one string, ignoring case.
+$script:CertificateRecordName = {
+    param ([object]$Record)
+
+    $Record.Key.ToUpperInvariant() + "`n" + $Record.Value.ToUpperInvariant()
+}
+
+# The certificate in exactly these bytes, one DER element; refused with the text given, Category as
+# given, when they are not one, or hold more after it (whose thumbprint would not be the file's).
+$script:CertificateX509 = {
+    param ([byte[]]$Der, [string]$Refusal, [string]$Category)
+
+    try {
+        $reader = [System.Formats.Asn1.AsnReader]::new($Der, [System.Formats.Asn1.AsnEncodingRules]::DER)
+        $null = $reader.ReadEncodedValue()
+        $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
+    } catch [System.Security.Cryptography.CryptographicException], [System.Formats.Asn1.AsnContentException] {
+        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr, $_.Exception)
+    }
+
+    if ($reader.HasData) {
+        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr)
+    }
+
+    $x509
+}
+
+# The values of the derived properties (decision 118 items 1 and 9), by ID: 3 SHA-1 of the
+# certificate, 4 MD5 of it, 15 SHA-256 of its signed part, 20 its subject key identifier or else the
+# SHA-1 of its SubjectPublicKeyInfo, 25 MD5 of the public key's bits, 92 the key length in bits.
+# 15 and 92 are $null outside the captured shape, an RSA key signed with SHA-256.
+$script:CertificateDerived = {
+    param ([byte[]]$Der)
+
+    $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
+    $values = [Dictionary[int, byte[]]]::new()
+    $values[3] = [System.Security.Cryptography.SHA1]::HashData($Der)
+    $values[4] = [System.Security.Cryptography.MD5]::HashData($Der)
+    $values[15] = $null
+    $values[92] = $null
+    $reader = [System.Formats.Asn1.AsnReader]::new($Der, [System.Formats.Asn1.AsnEncodingRules]::DER)
+    $signed = $reader.ReadSequence().ReadEncodedValue().ToArray()
+    $isRsa = $x509.PublicKey.Oid.Value -eq $script:CertificateRsa
+
+    if ($x509.SignatureAlgorithm.Value -eq $script:CertificateSha256Rsa -and $isRsa) {
+        $values[15] = [System.Security.Cryptography.SHA256]::HashData($signed)
+    }
+
+    if ($isRsa) {
+        $values[92] = [System.BitConverter]::GetBytes([uint32]$x509.PublicKey.GetRSAPublicKey().KeySize)
+    }
+
+    $identifier = $null
+
+    foreach ($extension in $x509.Extensions) {
+        if ($extension.Oid.Value -eq '2.5.29.14') {
+            $subjectKey = [System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new(
+                $extension, $false)
+            $identifier = [System.Convert]::FromHexString($subjectKey.SubjectKeyIdentifier)
+        }
+    }
+
+    if ($null -eq $identifier) {
+        $identifier = [System.Security.Cryptography.SHA1]::HashData($x509.PublicKey.ExportSubjectPublicKeyInfo())
+    }
+
+    $values[20] = $identifier
+    $values[25] = [System.Security.Cryptography.MD5]::HashData($x509.PublicKey.EncodedKeyValue.RawData)
+    Write-Output -InputObject $values -NoEnumerate
+}
+
+# Little-endian 32-bit integers and byte runs, as one byte array.
+$script:CertificateBytes = {
+    param ([object[]]$Part)
+
+    $stream = [System.IO.MemoryStream]::new()
+
+    foreach ($piece in $Part) {
+        # Assigned in each branch: an if expression would unroll an empty array to $null.
+        if ($piece -is [byte[]]) {
+            $bytes = $piece
+        } else {
+            $bytes = [System.BitConverter]::GetBytes([uint32]$piece)
+        }
+
+        $stream.Write($bytes, 0, $bytes.Length)
+    }
+
+    Write-Output -InputObject $stream.ToArray() -NoEnumerate
+}
+
+# A certificate blob from its properties, each { Id, Data }: (ID, 1, length, data) in turn
+# (MS-GPEF 2.2.1.1.1.1).
+$script:CertificateBlobBytes = {
+    param ([object[]]$Property)
+
+    $parts = foreach ($item in $Property) {
+        $item.Id
+        1
+        $item.Data.Length
+        , [byte[]]$item.Data
+    }
+
+    & $script:CertificateBytes -Part @($parts)
+}
+
+# A certificate blob's properties, each { Id, Reserved, Data }, in order; $null when the bytes are
+# not a run of whole properties.
+$script:CertificateBlobRead = {
+    param ([byte[]]$Data)
+
+    $found = [List[object]]::new()
+    $at = 0
+    $whole = $true
+
+    while ($at -lt $Data.Length) {
+        if ($at + 12 -gt $Data.Length) {
+            $whole = $false
+            break
+        }
+
+        $length = [System.BitConverter]::ToUInt32($Data, $at + 8)
+
+        if ($at + 12 + [long]$length -gt $Data.Length) {
+            $whole = $false
+            break
+        }
+
+        $value = [byte[]]::new($length)
+        [System.Array]::Copy($Data, $at + 12, $value, 0, $length)
+        $found.Add([pscustomobject]@{
+                Id       = [int][System.BitConverter]::ToUInt32($Data, $at)
+                Reserved = [System.BitConverter]::ToUInt32($Data, $at + 4)
+                Data     = $value
+            })
+        $at += 12 + $length
+    }
+
+    if ($whole) {
+        Write-Output -InputObject $found.ToArray() -NoEnumerate
+    }
+}
+
+# A Unicode string with its terminator, zero-padded to a multiple of 8 bytes (KEY_PROV_INFO's Name
+# Data, as the Default Domain Policy's agent holds it).
+$script:CertificatePaddedName = {
+    param ([string]$Text)
+
+    $bytes = [System.Text.Encoding]::Unicode.GetBytes($Text + [char]0)
+    $padded = [byte[]]::new([int]([System.Math]::Ceiling($bytes.Length / 8) * 8))
+    [System.Array]::Copy($bytes, $padded, $bytes.Length)
+    Write-Output -InputObject $padded -NoEnumerate
+}
+
+# Property 2, KEY_PROV_INFO (MS-GPEF 2.2.1.1.1.1): the container name at offset 28, the provider
+# name after it, provider type 1, flags 0, reserved zero, key specification 1.
+$script:CertificateKeyProviderBytes = {
+    param ([string]$Container, [string]$Provider)
+
+    $containerName = & $script:CertificatePaddedName -Text $Container
+    $providerName = & $script:CertificatePaddedName -Text $Provider
+    $parts = @(28, (28 + $containerName.Length), 1, 0, 0, 0, 1, $containerName, $providerName)
+    & $script:CertificateBytes -Part $parts
+}
+
+# Property 2's container and provider names; $null unless the bytes are exactly what
+# CertificateKeyProviderBytes writes for them.
+$script:CertificateKeyProviderRead = {
+    param ([byte[]]$Data)
+
+    if ($Data.Length -ge 28) {
+        $read = {
+            param ([int]$At)
+
+            if ($At -ge 28 -and $At -lt $Data.Length) {
+                $text = [System.Text.Encoding]::Unicode.GetString($Data, $At, $Data.Length - $At)
+                $end = $text.IndexOf([char]0)
+
+                if ($end -ge 0) {
+                    $text.Substring(0, $end)
+                }
+            }
+        }
+        $container = & $read -At ([int][System.BitConverter]::ToUInt32($Data, 0))
+        $provider = & $read -At ([int][System.BitConverter]::ToUInt32($Data, 4))
+
+        if ($null -ne $container -and $null -ne $provider) {
+            $again = & $script:CertificateKeyProviderBytes -Container $container -Provider $provider
+
+            if ([System.Linq.Enumerable]::SequenceEqual($again, $Data)) {
+                [pscustomobject]@{ Container = $container; Provider = $provider }
+            }
+        }
+    }
+}
+
+# EFSBlob (MS-GPEF 2.2.1.2.1): 01 00 01 00, the key count, then each agent's EfsKey (2.2.1.2.2):
+# Length1, Length2, the SID's offset (28, or 0 for none), 2, the certificate's length and offset,
+# eight zero bytes, the SID, the certificate. Offsets count from Length2. Each agent is { Der, Sid }.
+$script:CertificateEfsBytes = {
+    param ([object[]]$Agent)
+
+    $parts = [List[object]]::new()
+    $parts.Add([byte[]](1, 0, 1, 0))
+    $parts.Add($Agent.Count)
+
+    foreach ($one in $Agent) {
+        $sid = [byte[]]@()
+
+        if (-not [string]::IsNullOrEmpty($one.Sid)) {
+            $identifier = [System.Security.Principal.SecurityIdentifier]::new([string]$one.Sid)
+            $sid = [byte[]]::new($identifier.BinaryLength)
+            $identifier.GetBinaryForm($sid, 0)
+        }
+
+        $der = [byte[]]$one.Der
+        $parts.Add(32 + $sid.Length + $der.Length)
+        $parts.Add(28 + $sid.Length + $der.Length)
+        $parts.Add($(if ($sid.Length -gt 0) { 28 } else { 0 }))
+        $parts.Add(2)
+        $parts.Add($der.Length)
+        $parts.Add(28 + $sid.Length)
+        $parts.Add([byte[]]::new(8))
+        $parts.Add($sid)
+        $parts.Add($der)
+    }
+
+    & $script:CertificateBytes -Part $parts.ToArray()
+}
+
+# EFSBlob's agents, each { Der, Sid } in order; $null unless the bytes are exactly what
+# CertificateEfsBytes writes for them.
+$script:CertificateEfsRead = {
+    param ([byte[]]$Data)
+
+    $agents = [List[object]]::new()
+    $good = $Data.Length -ge 8
+
+    if ($good) {
+        $count = [System.BitConverter]::ToUInt32($Data, 4)
+        $at = 8
+
+        for ($index = 0; $good -and $index -lt $count; $index++) {
+            if ($at + 32 -gt $Data.Length) {
+                $good = $false
+                break
+            }
+
+            $base = $at + 4
+            $sidAt = [System.BitConverter]::ToUInt32($Data, $base + 4)
+            $length = [System.BitConverter]::ToUInt32($Data, $base + 12)
+            $offset = [System.BitConverter]::ToUInt32($Data, $base + 16)
+
+            if ($base + [long]$offset + $length -gt $Data.Length -or $offset -lt 28) {
+                $good = $false
+                break
+            }
+
+            $sid = $null
+
+            if ($sidAt -ne 0) {
+                # A SID is revision 1, a count of at most 15 sub-authorities, 8 + 4 per count bytes.
+                $sidStart = $base + [long]$sidAt
+                $fits = $sidStart + 8 -le $Data.Length -and $Data[$sidStart] -eq 1 -and
+                $Data[$sidStart + 1] -le 15 -and $sidStart + 8 + 4 * [long]$Data[$sidStart + 1] -le $Data.Length
+
+                if (-not $fits) {
+                    $good = $false
+                    break
+                }
+
+                $sid = [System.Security.Principal.SecurityIdentifier]::new($Data, [int]$sidStart).Value
+            }
+
+            $der = [byte[]]::new($length)
+            [System.Array]::Copy($Data, $base + $offset, $der, 0, $length)
+            $agents.Add([pscustomobject]@{ Der = $der; Sid = $sid })
+            $at = $base + $offset + $length
+        }
+    }
+
+    if ($good) {
+        $again = & $script:CertificateEfsBytes -Agent $agents.ToArray()
+
+        if ([System.Linq.Enumerable]::SequenceEqual($again, $Data)) {
+            Write-Output -InputObject $agents.ToArray() -NoEnumerate
+        }
+    }
+}
+
+# WIP's RecoveryAgent text for its one agent: the key identifier, property 20, in lower-case hex.
+$script:CertificateAgentText = {
+    param ([byte[]]$Der)
+
+    $identifier = (& $script:CertificateDerived -Der $Der)[20]
+    $script:CertificateAgentPrefix + [System.Convert]::ToHexString($identifier).ToLowerInvariant()
+}
+
+# The editor's key-only records a side with these certificates holds (decision 118 item 7): each
+# key store's Certificates, CRLs and CTLs, EFS's CRLs and CTLs with an EFS certificate, but the
+# Certificates key of a store holding one. Full key paths, in no particular order.
+$script:CertificateKeyName = {
+    param ([string]$Side, [object[]]$Certificate)
+
+    $holding = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($one in $Certificate) {
+        $null = $holding.Add($one.Store)
+    }
+
+    $stores = [List[string]]::new()
+    $stores.AddRange([string[]]$script:CertificateSide[$Side].KeyStore)
+
+    if ($holding.Contains('EFS')) {
+        $stores.Add('EFS')
+    }
+
+    foreach ($store in $stores) {
+        foreach ($kind in $script:CertificateKeyKind) {
+            if ($kind -ne 'Certificates' -or -not $holding.Contains($store)) {
+                "$script:CertificateRoot\$store\$kind"
+            }
+        }
+    }
+}
+
+# One record as the codec builds it.
+$script:CertificateRegistryRecord = {
+    param ([string]$Key, [string]$Value, [int]$Type, [byte[]]$Data)
+
+    Get-RegistryPolRecord -Position 1 -Key $Key -Value $Value -Type $Type -Data $Data
+}
+
+# The records a side's certificates are written as (decision 118 build choices 5 and 6): each
+# certificate's Blob in GPMC's import order for its store, the EFS agents' EFSBlob in their order,
+# WIP's RecoveryAgent, and the editor's key-only records. Nothing for no certificates.
+$script:CertificateRecordOf = {
+    param ([string]$Side, [object[]]$Certificate)
+
+    $efs = [List[object]]::new()
+
+    foreach ($one in $Certificate) {
+        $derived = & $script:CertificateDerived -Der $one.Der
+        $ids = [List[int]]::new()
+
+        if ($null -ne $one.KeyProvider) {
+            $ids.Add($script:CertificateKeyProviderId)
+        }
+
+        $ids.AddRange([int[]]$script:CertificateProperty[$one.Store])
+        $properties = foreach ($id in $ids) {
+            $data = switch ($id) {
+                $script:CertificateDerId {
+                    , [byte[]]$one.Der
+                }
+                $script:CertificateKeyProviderId {
+                    $providerArgs = @{
+                        Container = $one.KeyProvider.Container
+                        Provider  = $one.KeyProvider.Provider
+                    }
+                    , (& $script:CertificateKeyProviderBytes @providerArgs)
+                }
+                default {
+                    , $derived[$id]
+                }
+            }
+            [pscustomobject]@{ Id = $id; Data = $data }
+        }
+
+        $key = "$script:CertificateRoot\$($one.Store)\Certificates\$($one.Thumbprint)"
+        $blob = & $script:CertificateBlobBytes -Property @($properties)
+        & $script:CertificateRegistryRecord -Key $key -Value $script:CertificateBlobValue -Type 3 -Data $blob
+
+        if ($one.Store -eq 'EFS') {
+            $efs.Add($one)
+        }
+
+        if ($one.Store -eq 'DPNGRA') {
+            $text = & $script:CertificateAgentText -Der $one.Der
+            $data = [System.Text.Encoding]::Unicode.GetBytes($text + [char]0)
+            $agentArgs = @{ Key = $script:CertificateAgentKey; Value = $script:CertificateAgentValue; Type = 1 }
+            & $script:CertificateRegistryRecord @agentArgs -Data $data
+        }
+    }
+
+    if ($efs.Count -gt 0) {
+        $agents = @($efs | Sort-Object -Property Order -Stable | ForEach-Object -Process {
+                $sid = if ($null -ne $_.Owner) { $_.Owner.Sid } else { $null }
+                [pscustomobject]@{ Der = $_.Der; Sid = $sid }
+            })
+        $bytes = & $script:CertificateEfsBytes -Agent $agents
+        $efsArgs = @{ Key = "$script:CertificateRoot\EFS"; Value = $script:CertificateEfsValue; Type = 3 }
+        & $script:CertificateRegistryRecord @efsArgs -Data $bytes
+    }
+
+    if (@($Certificate).Count -gt 0) {
+        foreach ($name in (& $script:CertificateKeyName -Side $Side -Certificate $Certificate)) {
+            & $script:CertificateRegistryRecord -Key $name -Value '' -Type 0 -Data ([byte[]]@())
+        }
+    }
+}
+
+# A side's records to write, each declared certificate's Blob replaced by the one the GPO holds
+# when that is the same certificate by meaning (decision 118 item 9: apply leaves a matching
+# certificate alone, whatever properties and order GPMC gave it). Held is the side's current
+# records; Certificate the side's declared certificates.
+$script:CertificateKept = {
+    param ([string]$Side, [object[]]$Record, [object[]]$Held, [object[]]$Certificate)
+
+    $keep = [Dictionary[string, object]]::new([StringComparer]::Ordinal)
+
+    if (@($Held).Count -gt 0 -and @($Certificate).Count -gt 0) {
+        $wanted = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($one in $Certificate) {
+            $wanted["$($one.Store) $($one.Thumbprint)"] = & $script:CertificateMeaning -Certificate $one
+        }
+
+        $claim = & $script:CertificateClaim -Side $Side -Record $Held
+
+        foreach ($item in $claim.Claimed) {
+            if ($item.Value -ne $script:CertificateBlobValue) {
+                continue
+            }
+
+            foreach ($one in $claim.Certificate) {
+                $blobKey = "$script:CertificateRoot\$($one.Store)\Certificates\$($one.Thumbprint)"
+                $meaning = $null
+                $found = $wanted.TryGetValue("$($one.Store) $($one.Thumbprint)", [ref]$meaning)
+
+                $same = $found -and $meaning -ceq (& $script:CertificateMeaning -Certificate $one)
+
+                if ($item.Key -eq $blobKey -and $same) {
+                    $keep[(& $script:CertificateRecordName -Record $item)] = $item
+                }
+            }
+        }
+    }
+
+    foreach ($item in $Record) {
+        $kept = $null
+
+        if ($keep.TryGetValue((& $script:CertificateRecordName -Record $item), [ref]$kept)) {
+            $recordArgs = @{ Position = $item.Position; Key = $item.Key; Value = $item.Value }
+            Get-RegistryPolRecord @recordArgs -Type $kept.Type -Data $kept.Data
+        } else {
+            $item
+        }
+    }
+}
+
+# Refuses a record the certificate reader cannot take (decision 118 build choice 9).
+$script:CertificateRefuse = {
+    param ([string]$Side, [object]$Record, [string]$Problem)
+
+    $where = "$Side Registry.pol record $($Record.Position) '$($Record.Key)\$($Record.Value)'"
+    throw [GpoHammerException]::new("$where $Problem", 'Precondition', $script:CertificateAdr)
+}
+
+# One certificate Blob record read and checked against its certificate: every property a derived
+# one with the value GPMC derives (any order, any subset), or 2 in EFS, and 32 the certificate the
+# key's thumbprint names. Emits the certificate, Owner and Order unset.
+$script:CertificateBlobCheck = {
+    param ([string]$Side, [string]$Store, [string]$Thumbprint, [object]$Record)
+
+    $refuse = {
+        param ([string]$Problem)
+        & $script:CertificateRefuse -Side $Side -Record $Record -Problem $Problem
+    }
+
+    if ($Record.Value -ne $script:CertificateBlobValue -or $Record.Type -ne 3) {
+        & $refuse 'is under a certificate''s key, which holds only its Blob, REG_BINARY'
+    }
+
+    if ($Thumbprint -notmatch '^[0-9A-Fa-f]{40}$') {
+        & $refuse 'is under a key that is not a certificate thumbprint (40 hexadecimal digits)'
+    }
+
+    $properties = & $script:CertificateBlobRead -Data $Record.Data
+
+    if ($null -eq $properties -or @($properties | Where-Object -Property Reserved -NE -Value 1).Count -gt 0) {
+        & $refuse 'is not a run of certificate properties (MS-GPEF 2.2.1.1.1.1)'
+    }
+
+    $byId = [Dictionary[int, byte[]]]::new()
+
+    foreach ($item in $properties) {
+        if ($byId.ContainsKey($item.Id)) {
+            & $refuse "holds property $($item.Id) twice"
+        }
+
+        $byId[$item.Id] = $item.Data
+    }
+
+    if (-not $byId.ContainsKey($script:CertificateDerId)) {
+        & $refuse 'holds no certificate (property 32)'
+    }
+
+    $der = $byId[$script:CertificateDerId]
+    $where = "$Side Registry.pol record $($Record.Position) '$($Record.Key)\$($Record.Value)'"
+    $x509Args = @{ Der = $der; Category = 'Precondition' }
+    $x509Args.Refusal = "$where holds a property 32 that is not an X.509 certificate"
+    $null = & $script:CertificateX509 @x509Args
+
+    $derived = & $script:CertificateDerived -Der $der
+    $actual = [System.Convert]::ToHexString($derived[3])
+
+    if ($actual -ne $Thumbprint.ToUpperInvariant()) {
+        & $refuse "is under the thumbprint $($Thumbprint.ToUpperInvariant()), but its certificate's is $actual"
+    }
+
+    $keyProvider = $null
+
+    foreach ($id in $byId.Keys) {
+        if ($id -eq $script:CertificateDerId) {
+            continue
+        }
+
+        if ($id -eq $script:CertificateKeyProviderId -and $Store -eq 'EFS') {
+            $keyProvider = & $script:CertificateKeyProviderRead -Data $byId[$id]
+
+            if ($null -eq $keyProvider) {
+                & $refuse 'holds a property 2 that is not a key provider in the form MS-GPEF gives'
+            }
+
+            continue
+        }
+
+        if ($script:CertificateDerivedId -notcontains $id) {
+            & $refuse "holds property $id, which GPMC is not seen writing in $Store"
+        }
+
+        if ($null -eq $derived[$id]) {
+            & $refuse ("holds property $id, which GPMC is seen writing only for an RSA key signed with " +
+                'SHA-256')
+        }
+
+        if (-not [System.Linq.Enumerable]::SequenceEqual($derived[$id], $byId[$id])) {
+            & $refuse "holds a property $id that is not the value derived from its certificate"
+        }
+    }
+
+    [pscustomobject]@{
+        PSTypeName  = 'GpoHammer.Certificate'
+        Side        = $Side
+        Store       = $Store
+        Thumbprint  = $actual
+        Der         = $der
+        File        = $null
+        Owner       = $null
+        KeyProvider = $keyProvider
+        Order       = 0
+    }
+}
+
+# A side's records as certificates (decision 118): Certificate, the certificates in store order
+# (EFS by EFSBlob's order, the rest by thumbprint), each Owner a bare SID or $null; Claimed, the
+# records they own, the empty RecoveryAgent included; Missing, the editor's key-only records a side
+# with certificates lacks; EmptyAgent, GPMC's empty RecoveryAgent or $null. Records in other stores
+# are not claimed: they stay raw registry settings. A record under any store's CTLs key, a
+# certificate trust list, is refused for good (decision 307); the key-only CTLs record is not.
+$script:CertificateClaim = {
+    param ([string]$Side, [object[]]$Record)
+
+    $about = $script:CertificateSide[$Side]
+    $pattern = '^' + [regex]::Escape($script:CertificateRoot) + '\\([^\\]+)\\Certificates\\([^\\]+)$'
+    $listPattern = '^' + [regex]::Escape($script:CertificateRoot) + '\\[^\\]+\\CTLs\\'
+    $certificates = [List[object]]::new()
+    $claimed = [List[object]]::new()
+    $efsRecord = $null
+    $agentRecord = $null
+    $hasEfs = $about.Store -contains 'EFS'
+    $hasAgent = $about.Store -contains 'DPNGRA'
+    $efsKey = "$script:CertificateRoot\EFS"
+
+    foreach ($item in $Record) {
+        if ($item.Key -match $listPattern) {
+            & $script:CertificateRefuse -Side $Side -Record $item -Problem ('is a certificate trust list, which ' +
+                'is refused for good: Enterprise Trust is not managed')
+        }
+
+        if ($item.Key -match $pattern) {
+            $store = & $script:CertificateStoreName -Side $Side -Store $Matches[1]
+            $thumbprint = $Matches[2]
+
+            if ($null -ne $store) {
+                $checkArgs = @{ Side = $Side; Store = $store; Thumbprint = $thumbprint; Record = $item }
+                $certificates.Add((& $script:CertificateBlobCheck @checkArgs))
+                $claimed.Add($item)
+            }
+        } elseif ($hasEfs -and $item.Key -eq $efsKey -and $item.Value -eq $script:CertificateEfsValue) {
+            $efsRecord = $item
+        } elseif ($hasAgent -and $item.Key -eq $script:CertificateAgentKey -and
+            $item.Value -eq $script:CertificateAgentValue) {
+            $agentRecord = $item
+        }
+    }
+
+    $duplicate = @($certificates | Group-Object -Property Store, Thumbprint |
+            Where-Object -Property Count -GT -Value 1)
+
+    if ($duplicate.Count -gt 0) {
+        $text = "$Side Registry.pol holds the certificate $($duplicate[0].Name -replace ', ', ' ') twice"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+    }
+
+    $agents = @($certificates | Where-Object -Property Store -EQ -Value 'DPNGRA')
+
+    if ($agents.Count -gt 1) {
+        $text = "$Side Registry.pol holds $($agents.Count) Windows Information Protection recovery agents; GPMC " +
+        'allows one'
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+    }
+
+    $efs = @($certificates | Where-Object -Property Store -EQ -Value 'EFS')
+
+    if ($efs.Count -gt 0 -and $null -eq $efsRecord) {
+        $text = "$Side Registry.pol holds EFS recovery agents but no EFSBlob listing them"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+    }
+
+    if ($null -ne $efsRecord) {
+        $refuseEfs = {
+            param ([string]$Problem)
+            & $script:CertificateRefuse -Side $Side -Record $efsRecord -Problem $Problem
+        }
+        $listed = $null
+
+        if ($efsRecord.Type -eq 3) {
+            $listed = & $script:CertificateEfsRead -Data $efsRecord.Data
+        }
+
+        if ($null -eq $listed) {
+            & $refuseEfs 'is not an EFSBlob in the form MS-GPEF gives (2.2.1.2.1, 2.2.1.2.2)'
+        }
+
+        $left = [List[object]]::new()
+        $left.AddRange([object[]]$efs)
+        $order = 0
+
+        foreach ($agent in $listed) {
+            $match = $null
+
+            foreach ($candidate in $left) {
+                if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$candidate.Der, [byte[]]$agent.Der)) {
+                    $match = $candidate
+                    break
+                }
+            }
+
+            if ($null -eq $match) {
+                & $refuseEfs 'lists an agent that is not one of the EFS certificates beside it'
+            }
+
+            $null = $left.Remove($match)
+            $match.Order = $order
+            $order++
+
+            if ($null -ne $agent.Sid) {
+                $match.Owner = & $script:SettingPrincipal -Sid $agent.Sid.ToUpperInvariant() -Name $null
+            }
+        }
+
+        if ($left.Count -gt 0) {
+            & $refuseEfs "does not list the EFS certificate $($left[0].Thumbprint) beside it"
+        }
+
+        $claimed.Add($efsRecord)
+    }
+
+    $emptyAgent = $null
+
+    if ($null -ne $agentRecord) {
+        if ($agents.Count -eq 1) {
+            $text = & $script:CertificateAgentText -Der $agents[0].Der
+            $expected = [System.Text.Encoding]::Unicode.GetBytes($text + [char]0)
+            $same = [System.Linq.Enumerable]::SequenceEqual($expected, [byte[]]$agentRecord.Data)
+
+            if ($agentRecord.Type -ne 1 -or -not $same) {
+                & $script:CertificateRefuse -Side $Side -Record $agentRecord -Problem (
+                    "does not name the key identifier of the recovery agent $($agents[0].Thumbprint)")
+            }
+        } elseif ($agentRecord.Type -eq 1 -and $agentRecord.Data.Length -eq 0) {
+            $emptyAgent = $agentRecord
+        } else {
+            & $script:CertificateRefuse -Side $Side -Record $agentRecord -Problem (
+                'names a recovery agent, but no Windows Information Protection certificate is beside it')
+        }
+
+        $claimed.Add($agentRecord)
+    } elseif ($agents.Count -eq 1) {
+        $text = "$Side Registry.pol holds the Windows Information Protection recovery agent " +
+        "$($agents[0].Thumbprint) but no RecoveryAgent naming it"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+    }
+
+    $missing = [List[string]]::new()
+
+    if ($certificates.Count -gt 0) {
+        $keyOnly = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($item in $Record) {
+            if ($item.Value -eq '' -and $item.Type -eq 0 -and $item.Data.Length -eq 0) {
+                $keyOnly[$item.Key] = $item
+            }
+        }
+
+        $names = [string[]]@(& $script:CertificateKeyName -Side $Side -Certificate $certificates.ToArray())
+        [array]::Sort($names, [StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($name in $names) {
+            if ($keyOnly.ContainsKey($name)) {
+                $claimed.Add($keyOnly[$name])
+            } else {
+                $missing.Add($name)
+            }
+        }
+    }
+
+    $storeOrder = $about.Store
+    $sorted = @($certificates | Sort-Object -Stable -Property @(
+            @{ Expression = { [array]::IndexOf($storeOrder, $_.Store) } }
+            @{ Expression = { $_.Order } }
+            @{ Expression = { $_.Thumbprint } }
+        ))
+
+    [pscustomobject]@{
+        Certificate = $sorted
+        Claimed     = $claimed.ToArray()
+        Missing     = $missing.ToArray()
+        EmptyAgent  = $emptyAgent
+    }
+}
+
+
+function Get-Certificate {
+    <#
+        .SYNOPSIS
+            Reads the certificates one side of a GPO's Registry.pol holds.
+
+        .DESCRIPTION
+            Emits one GpoHammer.Certificate per certificate in a store the side takes (project
+            decision 118: Root, CA, TrustedPublisher, Disallowed, TrustedPeople, FVE, FVE_NKP,
+            DPNGRA and EFS on the Machine side, TrustedPeople on the User side), in the order a
+            definition lists them: by store, EFS agents in EFSBlob's order, the rest by thumbprint.
+            Each has Side, Store, Thumbprint (upper case), Der, File ($null: import names it), Owner
+            (an EFS agent's SID hint, as a GpoHammer.Principal named from NtAccountName, Name $null
+            for a dead SID; else $null), KeyProvider (an EFS agent's { Container, Provider }, else
+            $null) and Order (an EFS agent's place in EFSBlob).
+
+            A blob is read by meaning (decision 118 item 9): its properties may be any derived ones,
+            in any order, each holding the value derived from the certificate. Refused, Category
+            Precondition, naming the record: a Blob that is not a run of properties, holds no
+            certificate, holds one under another thumbprint, a property GPMC is not seen writing or
+            a derived one with another value; an EFSBlob or key provider not in MS-GPEF's form, or
+            listing other agents than the EFS certificates; two WIP agents; a RecoveryAgent not
+            naming its agent, or naming one when there is none (an empty one is GPMC's leftover).
+
+        .PARAMETER Side
+            Machine or User.
+
+        .PARAMETER Record
+            The side's decoded Registry.pol records.
+
+        .PARAMETER NtAccountName
+            SID to name, from Get-NtAccountName: an owner's name, or $null for a dead SID.
+
+        .EXAMPLE
+            $certificates = Get-Certificate -Side Machine -Record $pol.Record -NtAccountName $names
+
+            Returns the Machine side's certificates.
+
+        .LINK
+            docs/adr/0008-registry-setting-declarations.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.Certificate')]
+    param (
+        # Machine or User.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # The side's records.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Record,
+
+        # SID to name.
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$NtAccountName
+    )
+
+    process {
+        $names = & $script:SettingNameMap -Names $NtAccountName
+
+        foreach ($one in (& $script:CertificateClaim -Side $Side -Record $Record).Certificate) {
+            if ($null -ne $one.Owner) {
+                $name = $null
+                $null = $names.TryGetValue($one.Owner.Sid, [ref]$name)
+                $one.Owner = & $script:SettingPrincipal -Sid $one.Owner.Sid -Name $name
+            }
+
+            $one
+        }
+    }
+}
+
+
+function New-Certificate {
+    <#
+        .SYNOPSIS
+            Builds one declared certificate, checked against its certificate file.
+
+        .DESCRIPTION
+            Emits one GpoHammer.Certificate (see Get-Certificate) for a definition's entry. Refused,
+            Category Schema (ADR-0008 rule 15, project decision 118): a store the side does not
+            take; a file that is not one X.509 certificate; a thumbprint that is not the file's;
+            owner or keyProvider outside EFS; and a certificate in a store whose blob GPMC is seen
+            writing only for an RSA key signed with SHA-256, when it is not one (build choice 5).
+
+        .PARAMETER Side
+            Machine or User.
+
+        .PARAMETER Store
+            The store, by its registry name.
+
+        .PARAMETER Thumbprint
+            The thumbprint the definition states.
+
+        .PARAMETER Der
+            The certificate file's certificate, in DER.
+
+        .PARAMETER File
+            The certificate file's name, as the definition names it.
+
+        .PARAMETER Owner
+            An EFS agent's SID hint, a GpoHammer.Principal from New-Principal; $null for none.
+
+        .PARAMETER KeyProvider
+            An EFS agent's key provider, { Container, Provider }; $null for none.
+
+        .PARAMETER Order
+            An EFS agent's place in EFSBlob: its place among the definition's EFS entries.
+
+        .EXAMPLE
+            $one = New-Certificate -Side Machine -Store Root -Thumbprint $t -Der $der -File 'nr-root-ca.cer'
+
+            Returns the certificate the entry declares.
+
+        .LINK
+            docs/adr/0008-registry-setting-declarations.md
+    #>
+
+    # No SupportsShouldProcess: builds a value, changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.Certificate')]
+    param (
+        # Machine or User.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # The store.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Store,
+
+        # The declared thumbprint.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Thumbprint,
+
+        # The certificate, in DER.
+        [Parameter(Mandatory)]
+        [byte[]]$Der,
+
+        # The certificate file's name.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$File,
+
+        # An EFS agent's owner.
+        [Parameter()]
+        [AllowNull()]
+        [object]$Owner = $null,
+
+        # An EFS agent's key provider.
+        [Parameter()]
+        [AllowNull()]
+        [object]$KeyProvider = $null,
+
+        # An EFS agent's place.
+        [Parameter()]
+        [int]$Order = 0
+    )
+
+    process {
+        $where = "Certificate $Store '$File'"
+        $refuse = {
+            param ([string]$Problem)
+            throw [GpoHammerException]::new("$where $Problem", 'Schema', $script:CertificateAdr)
+        }
+        $name = & $script:CertificateStoreName -Side $Side -Store $Store
+
+        if ($null -eq $name -or $name -cne $Store) {
+            $stores = $script:CertificateSide[$Side].Store -join ', '
+            & $refuse "is in a store the $Side side does not take; it takes $stores"
+        }
+
+        $x509Args = @{ Der = $Der; Refusal = "$where is not an X.509 certificate"; Category = 'Schema' }
+        $null = & $script:CertificateX509 @x509Args
+        $derived = & $script:CertificateDerived -Der $Der
+        $actual = [System.Convert]::ToHexString($derived[3])
+
+        if ($actual -cne $Thumbprint) {
+            & $refuse "has the thumbprint $actual; the definition says $Thumbprint"
+        }
+
+        if ($Store -ne 'EFS' -and ($null -ne $Owner -or $null -ne $KeyProvider)) {
+            & $refuse 'has an owner or keyProvider, which only an EFS recovery agent carries'
+        }
+
+        foreach ($id in $script:CertificateProperty[$Store]) {
+            if ($script:CertificateDerivedId -contains $id -and $null -eq $derived[$id]) {
+                & $refuse ("is not an RSA key signed with SHA-256; GPMC is seen writing $Store certificates " +
+                    'only for those')
+            }
+        }
+
+        $provider = $null
+
+        if ($null -ne $KeyProvider) {
+            $provider = [pscustomobject]@{
+                Container = [string]$KeyProvider.Container
+                Provider  = [string]$KeyProvider.Provider
+            }
+        }
+
+        [pscustomobject]@{
+            PSTypeName  = 'GpoHammer.Certificate'
+            Side        = $Side
+            Store       = $Store
+            Thumbprint  = $actual
+            Der         = $Der
+            File        = $File
+            Owner       = $Owner
+            KeyProvider = $provider
+            Order       = $Order
+        }
+    }
+}
+
+
+# What decides whether a held certificate is the declared one: its owner's SID and its key provider
+# (the blob itself is checked by meaning when read).
+$script:CertificateMeaning = {
+    param ([object]$Certificate)
+
+    $owner = if ($null -ne $Certificate.Owner) { [string]$Certificate.Owner.Sid } else { '' }
+    $provider = if ($null -ne $Certificate.KeyProvider) {
+        $Certificate.KeyProvider.Container + "`n" + $Certificate.KeyProvider.Provider
+    } else {
+        ''
+    }
+
+    $owner.ToUpperInvariant() + "`r" + $provider
+}
+
+
+function Compare-Certificate {
+    <#
+        .SYNOPSIS
+            Compares one side's certificates with its definition, as drift items.
+
+        .DESCRIPTION
+            Emits GpoHammer.DriftItem objects (project decision 49), Part computer.certificates or
+            user.certificates (project decision 118 build choice 4), in this order:
+              - one per certificate that differs, Subject '<store> <thumbprint>': Add, Remove, or
+                Change when an EFS agent's owner or key provider differs. Current and Desired are
+                GpoHammer.Certificate values. A blob is the same certificate however GPMC ordered or
+                chose its derived properties (item 9);
+              - Subject 'EFS agent order', Change, when the same EFS agents are listed in another
+                order; Current and Desired are their thumbprints in order;
+              - Subject 'key-only records', when the editor's key-only records differ: Add, Remove
+                or Change, Current and Desired the key paths held and written, sorted; a Change
+                adding only missing records to a side holding certificates is a cleanup (item 8);
+              - Subject the empty RecoveryAgent, Remove, a cleanup (item 10).
+            The records this compares are the certificates' records on both sides, but those the
+            definition declares as raw registry settings, which Compare-RegistryPolFile compares:
+            a held certificate whose Blob is declared raw is not compared here.
+
+            Refused, Category Schema (ADR-0009 rule 4): an owner whose SID the GPO holds under
+            another name than the definition's. What Get-Certificate refuses passes through.
+
+        .PARAMETER Gpo
+            The GPO, by definition name, for the drift items.
+
+        .PARAMETER Side
+            Machine or User.
+
+        .PARAMETER Current
+            The side's Registry.pol, from Get-GroupPolicyTemplate; null when the GPO has none.
+
+        .PARAMETER Desired
+            The GPO's definition, from ConvertFrom-GpoDefinition.
+
+        .PARAMETER NtAccountName
+            SID to name, from Get-NtAccountName.
+
+        .EXAMPLE
+            Compare-Certificate -Gpo 'trust-root-ca' -Side Machine -Current $pol -Desired $def -NtAccountName $n
+
+            Returns the Machine side's certificate drift; nothing when it matches.
+
+        .LINK
+            docs/adr/0008-registry-setting-declarations.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.DriftItem')]
+    param (
+        # The GPO, by definition name.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Gpo,
+
+        # Machine or User.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # The side's Registry.pol. Mandatory, and null for a GPO without one.
+        [Parameter(Mandatory)]
+        [AllowNull()]
+        [PSTypeName('GpoHammer.RegistryPolFile')]
+        [object]$Current,
+
+        # The GPO's definition.
+        [Parameter(Mandatory)]
+        [PSTypeName('GpoHammer.GpoDefinition')]
+        [object]$Desired,
+
+        # SID to name.
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$NtAccountName
+    )
+
+    process {
+        $part = $script:RegistryPolFileBlock[$Side] + '.certificates'
+        $records = @(if ($null -ne $Current) { $Current.Record })
+        $held = & $script:CertificateClaim -Side $Side -Record $records
+        $declared = @($Desired."${Side}Certificate")
+        $declaredRecords = @($Desired."${Side}CertificateRecord")
+        $rawNames = [HashSet[string]]::new([StringComparer]::Ordinal)
+
+        foreach ($item in @($Desired."${Side}RawRegistrySetting")) {
+            $null = $rawNames.Add((& $script:CertificateRecordName -Record $item))
+        }
+
+        $names = & $script:SettingNameMap -Names $NtAccountName
+        $itemArgs = @{ Kind = 'gpo'; Definition = $Gpo; Part = $part }
+        # A certificate whose Blob the definition declares raw is the raw compare's, as before
+        # certificates were declared.
+        $heldCertificates = @($held.Certificate | Where-Object -FilterScript {
+                $blobKey = "$script:CertificateRoot\$($_.Store)\Certificates\$($_.Thumbprint)"
+                -not $rawNames.Contains(($blobKey + "`n" + $script:CertificateBlobValue).ToUpperInvariant())
+            })
+        $keyOf = { param ($One) $One.Store + ' ' + $One.Thumbprint }
+        $heldBy = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+        $declaredBy = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($one in $heldCertificates) {
+            $heldBy[(& $keyOf $one)] = $one
+        }
+
+        foreach ($one in $declared) {
+            $declaredBy[(& $keyOf $one)] = $one
+        }
+
+        $storeOrder = $script:CertificateSide[$Side].Store
+        $only = @($declared | Where-Object -FilterScript { -not $heldBy.ContainsKey((& $keyOf $_)) })
+        $all = @($heldCertificates + $only |
+                Sort-Object -Stable -Property @(
+                    @{ Expression = { [array]::IndexOf($storeOrder, $_.Store) } }
+                    @{ Expression = { $_.Thumbprint } }
+                ))
+
+        foreach ($one in $all) {
+            $key = & $keyOf $one
+            $now = $null
+            $want = $null
+            $null = $heldBy.TryGetValue($key, [ref]$now)
+            $null = $declaredBy.TryGetValue($key, [ref]$want)
+
+            if ($null -ne $now -and $null -ne $now.Owner) {
+                $name = $null
+                $null = $names.TryGetValue($now.Owner.Sid, [ref]$name)
+                $now.Owner = & $script:SettingPrincipal -Sid $now.Owner.Sid -Name $name
+            }
+
+            if ($null -ne $now -and $null -ne $want -and $null -ne $now.Owner -and $null -ne $want.Owner -and
+                $now.Owner.Sid -eq $want.Owner.Sid -and $null -ne $now.Owner.Name -and
+                $now.Owner.Name -cne $want.Owner.Name) {
+                $text = "Principal $($now.Owner.Sid) is named '$($now.Owner.Name)', the declaration says " +
+                "'$($want.Owner.Name)'"
+                throw [GpoHammerException]::new($text, 'Schema', 'docs/adr/0009-security-template-settings.md')
+            }
+
+            $diffArgs = $itemArgs + @{ Subject = $key; Current = $now; Desired = $want }
+
+            if ($null -eq $now) {
+                New-DriftItem @diffArgs -Action 'Add'
+            } elseif ($null -eq $want) {
+                New-DriftItem @diffArgs -Action 'Remove'
+            } elseif ((& $script:CertificateMeaning -Certificate $now) -cne
+                (& $script:CertificateMeaning -Certificate $want)) {
+                New-DriftItem @diffArgs -Action 'Change'
+            }
+        }
+
+        $heldOrder = @($heldCertificates | Where-Object -Property Store -EQ -Value 'EFS' |
+                Sort-Object -Property Order -Stable | ForEach-Object -Process { $_.Thumbprint })
+        $wantOrder = @($declared | Where-Object -Property Store -EQ -Value 'EFS' |
+                Sort-Object -Property Order -Stable | ForEach-Object -Process { $_.Thumbprint })
+        $sameSet = $heldOrder.Count -eq $wantOrder.Count -and
+        @($heldOrder | Where-Object -FilterScript { $wantOrder -notcontains $_ }).Count -eq 0
+
+        if ($heldOrder.Count -gt 1 -and $sameSet -and ($heldOrder -join ',') -ne ($wantOrder -join ',')) {
+            $orderArgs = $itemArgs + @{ Subject = 'EFS agent order'; Current = $heldOrder; Desired = $wantOrder }
+            New-DriftItem @orderArgs -Action 'Change'
+        }
+
+        # The editor's key-only records: those either side's certificates own, but declared raw ones.
+        $heldKeys = [SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $wantKeys = [SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($item in $held.Claimed) {
+            if ($item.Value -eq '' -and -not $rawNames.Contains((& $script:CertificateRecordName -Record $item))) {
+                $null = $heldKeys.Add($item.Key)
+            }
+        }
+
+        $declaredKeyNames = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($item in $declaredRecords) {
+            if ($item.Value -eq '') {
+                $null = $declaredKeyNames.Add($item.Key)
+                $null = $wantKeys.Add($item.Key)
+            }
+        }
+
+        foreach ($item in $records) {
+            $name = & $script:CertificateRecordName -Record $item
+
+            $declaredKey = $item.Value -eq '' -and $declaredKeyNames.Contains($item.Key)
+
+            if ($declaredKey -and -not $rawNames.Contains($name)) {
+                $null = $heldKeys.Add($item.Key)
+            }
+        }
+
+        if (-not $heldKeys.SetEquals($wantKeys)) {
+            $now = [string[]]@($heldKeys)
+            $want = [string[]]@($wantKeys)
+            $keyArgs = $itemArgs + @{ Subject = 'key-only records' }
+
+            if ($now.Count -eq 0) {
+                New-DriftItem @keyArgs -Action 'Add' -Current $null -Desired $want
+            } elseif ($want.Count -eq 0) {
+                New-DriftItem @keyArgs -Action 'Remove' -Current $now -Desired $null
+            } else {
+                $onlyAdds = $heldKeys.IsSubsetOf($wantKeys) -and $heldCertificates.Count -gt 0
+                $cleanup = if ($onlyAdds) { $script:CertificateKeyOnlyReason } else { $null }
+                New-DriftItem @keyArgs -Action 'Change' -Current $now -Desired $want -Cleanup $cleanup
+            }
+        }
+
+        if ($null -ne $held.EmptyAgent) {
+            $subject = "$($held.EmptyAgent.Key) : $($held.EmptyAgent.Value)"
+            $emptyArgs = $itemArgs + @{ Subject = $subject; Current = $held.EmptyAgent; Desired = $null }
+            New-DriftItem @emptyArgs -Action 'Remove' -Cleanup $script:CertificateEmptyAgentReason
+        }
+    }
+}

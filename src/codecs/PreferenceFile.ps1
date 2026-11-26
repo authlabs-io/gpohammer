@@ -1,0 +1,564 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Matthew Shortland
+
+#Requires -PSEdition Core
+#Requires -Version 7.4
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Preference file codec - ADR-0011 rules 1-5, project decision 125.
+#
+# One codec for every preference type: a preference file's bytes to a typed tree and back. Every
+# captured file is a root naming its preference type, by element and clsid, then preference items,
+# each one element with a clsid, a name, a uid and a changed time. What an item's attributes and
+# children mean is each preference type's own layer; here every element, attribute and text value
+# is kept exactly, and so are comments.
+#
+# Read and written with .NET's XML parser and writer, as GPMC does (decision 125): the file's
+# meaning is kept, not its bytes. Whitespace between elements is layout and is dropped; the text of
+# an element without child elements is kept as written. Set-PreferenceFile writes UTF-8 without a
+# BOM, CRLF and tab indentation, then parses what it wrote, so encode is exactly as strict as decode.
+#
+# Refused by name, never guessed: a preference type or item kind not captured, a registry
+# collection (decision 147), and a cpassword (MS14-025) anywhere but the empty one GPMC writes on a
+# local user's Properties (decision 191). The types captured are data, in preference-types.json.
+
+$script:PreferenceFileAdr = 'docs/adr/0011-group-policy-preferences.md'
+$script:PreferenceFileDataPath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'data'
+$script:PreferenceFileData = Get-Content -Raw -LiteralPath (
+    Join-Path -Path $script:PreferenceFileDataPath -ChildPath 'preference-types.json') | ConvertFrom-Json
+$script:PreferenceFileGuidPattern = '^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$'
+$script:PreferenceFileChangedPattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+# Throws on a byte that is not UTF-8, where the default decoder would put U+FFFD in its place.
+$script:PreferenceFileUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+# The name a comment has in the tree, which no element can have.
+$script:PreferenceFileComment = '#comment'
+# Decisions 191 and 205: the elements that may hold a cpassword, and only an empty one. GPMC writes
+# cpassword="" on every local user it saves, its password boxes greyed out (MS14-025), and on a data
+# source saved with no password (probe-random).
+$script:PreferenceFileEmptyPassword = @('Groups/User/Properties', 'DataSources/DataSource/Properties')
+
+# Who a message is about: the file by path, when it was read from one.
+$script:PreferenceFileWhere = {
+    param ([string]$Path)
+
+    if ([string]::IsNullOrEmpty($Path)) { 'Preference file' } else { "Preference file '$Path'" }
+}
+
+# An attribute's value as written, or $null when the node has no such attribute.
+$script:PreferenceFileAttribute = {
+    param ([object]$Node, [string]$Name)
+
+    $value = $null
+
+    foreach ($attribute in $Node.Attribute) {
+        if ($attribute.Name -ceq $Name) {
+            $value = $attribute.Value
+        }
+    }
+
+    $value
+}
+
+# Two clsids are the same when they are the same GUID; GPMC writes some hex digits in lower case.
+$script:PreferenceFileSameClsid = {
+    param ([object]$Written, [string]$Known)
+
+    $Written -is [string] -and $Written -cmatch $script:PreferenceFileGuidPattern -and
+    [guid]$Written -eq [guid]$Known
+}
+
+# One element, its attributes, text and children, as a GpoHammer.PreferenceNode. A comment is a node
+# named '#comment' whose Text is the comment. XML nodes are read through get_ accessors: PowerShell
+# shows an element's attributes and children as properties, so $element.Name is a drive's name="P:".
+# Trail is the path of elements above it, from the root, '' for the root itself.
+$script:PreferenceFileNode = {
+    param ([System.Xml.XmlElement]$Element, [string]$Where, [string]$Trail)
+
+    $tag = $Element.get_Name()
+    $here = if ($Trail.Length -eq 0) { $tag } else { "$Trail/$tag" }
+
+    if ($tag.Contains(':')) {
+        $message = "$Where has element '$tag', with a namespace prefix, which no preference file captured has"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    $attributes = foreach ($attribute in $Element.get_Attributes()) {
+        $empty = $attribute.get_Name() -ceq 'cpassword' -and $attribute.get_Value().Length -eq 0 -and
+        $here -cin $script:PreferenceFileEmptyPassword
+
+        if ($attribute.get_Name() -ieq 'cpassword' -and -not $empty) {
+            $message = "$Where has a cpassword in element '$tag': a stored password is never" +
+            ' read or written (MS14-025)'
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        if ($attribute.get_Name().Contains(':') -or $attribute.get_Name() -ceq 'xmlns') {
+            $message = "$Where has attribute '$($attribute.get_Name())' in element '$tag'," +
+            ' a namespace, which no preference file captured has'
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        [pscustomobject]@{
+            PSTypeName = 'GpoHammer.PreferenceAttribute'
+            Name       = $attribute.get_Name()
+            Value      = $attribute.get_Value()
+        }
+    }
+
+    $children = [System.Collections.Generic.List[object]]::new()
+    $text = [System.Text.StringBuilder]::new()
+    $written = $false
+
+    foreach ($child in $Element.get_ChildNodes()) {
+        $kind = $child.get_NodeType()
+
+        if ($kind -eq [System.Xml.XmlNodeType]::Element) {
+            $children.Add((& $script:PreferenceFileNode -Element $child -Where $Where -Trail $here))
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Comment) {
+            $children.Add([pscustomobject]@{
+                    PSTypeName = 'GpoHammer.PreferenceNode'
+                    Name       = $script:PreferenceFileComment
+                    Attribute  = @()
+                    Text       = $child.get_Value()
+                    Child      = @()
+                })
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Text) {
+            $null = $text.Append($child.get_Value())
+            $written = $true
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Whitespace -or
+            $kind -eq [System.Xml.XmlNodeType]::SignificantWhitespace) {
+            $null = $text.Append($child.get_Value())
+        } else {
+            $message = "$Where has a $kind in element '$tag', which no preference file captured has"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+    }
+
+    if ($written -and $children.Count -gt 0) {
+        $message = "$Where has text beside child elements in element '$tag', which no preference" +
+        ' file captured has'
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    # Whitespace beside child elements is layout; an element's own text is kept as written.
+    $value = $null
+
+    if ($children.Count -eq 0 -and $text.Length -gt 0) {
+        $value = $text.ToString()
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.PreferenceNode'
+        Name       = $tag
+        Attribute  = @($attributes)
+        Text       = $value
+        Child      = @($children.ToArray())
+    }
+}
+
+# The file's bytes to a GpoHammer.PreferenceFile, or a refusal naming what is wrong.
+$script:PreferenceFileParse = {
+    param ([byte[]]$Byte, [string]$Path)
+
+    $where = & $script:PreferenceFileWhere -Path $Path
+
+    if ($Byte.Length -eq 0) {
+        throw [GpoHammerException]::new("$where is empty", 'Codec', $script:PreferenceFileAdr)
+    }
+
+    $start = 0
+
+    if ($Byte.Length -ge 3 -and $Byte[0] -eq 0xEF -and $Byte[1] -eq 0xBB -and $Byte[2] -eq 0xBF) {
+        $start = 3
+    } elseif ($Byte.Length -ge 2 -and (($Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) -or
+            ($Byte[0] -eq 0xFE -and $Byte[1] -eq 0xFF))) {
+        $message = "$where starts with a UTF-16 byte order mark; every preference file captured is UTF-8"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    try {
+        $text = $script:PreferenceFileUtf8.GetString($Byte, $start, $Byte.Length - $start)
+    } catch {
+        $message = "$where is not UTF-8: $($_.Exception.GetBaseException().Message)"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+    }
+
+    # No DTD and no resolver: a preference file has neither, and an entity could reach the network.
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $document = [System.Xml.XmlDocument]::new()
+    $document.PreserveWhitespace = $true
+    $document.XmlResolver = $null
+    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($text), $settings)
+
+    try {
+        $document.Load($reader)
+    } catch {
+        $message = "$where is not well-formed XML: $($_.Exception.GetBaseException().Message)"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+    } finally {
+        $reader.Dispose()
+    }
+
+    $comments = [System.Collections.Generic.List[string]]::new()
+    $root = $null
+
+    foreach ($node in $document.get_ChildNodes()) {
+        $kind = $node.get_NodeType()
+
+        if ($kind -eq [System.Xml.XmlNodeType]::XmlDeclaration) {
+            if ($node.Encoding.Length -gt 0 -and $node.Encoding -ine 'utf-8') {
+                $message = "$where declares encoding '$($node.Encoding)'; every preference file captured is UTF-8"
+                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            }
+
+            if ($node.Standalone.Length -gt 0) {
+                $message = "$where declares standalone, which no preference file captured does"
+                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            }
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Comment -and $null -eq $root) {
+            $comments.Add($node.get_Value())
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Comment) {
+            $message = "$where has a comment after its root element, which no preference file captured has"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        } elseif ($kind -eq [System.Xml.XmlNodeType]::Element) {
+            $root = $node
+        } elseif ($kind -ne [System.Xml.XmlNodeType]::Whitespace) {
+            $message = "$where has a $kind, which no preference file captured has"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+    }
+
+    $rootName = $root.get_Name()
+    $type = @($script:PreferenceFileData.types | Where-Object -FilterScript { $_.root -ceq $rootName })
+
+    if ($type.Count -eq 0) {
+        $known = @($script:PreferenceFileData.types | ForEach-Object -Process { $_.root }) -join ', '
+        $message = "$where has root element '$rootName', which is not a preference type captured ($known)"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    $type = $type[0]
+    $tree = & $script:PreferenceFileNode -Element $root -Where $where -Trail ''
+    $clsid = & $script:PreferenceFileAttribute -Node $tree -Name 'clsid'
+
+    if (-not (& $script:PreferenceFileSameClsid -Written $clsid -Known $type.clsid)) {
+        $message = "$where has root element '$rootName' with clsid '$clsid', which is not the" +
+        " $($type.type) preference type's, $($type.clsid)"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    if ($null -ne $tree.Text) {
+        $message = "$where has text in its root element, which no preference file captured has"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    $items = [System.Collections.Generic.List[object]]::new()
+    $before = [System.Collections.Generic.List[string]]::new()
+    $position = 0
+
+    foreach ($child in $tree.Child) {
+        if ($child.Name -ceq $script:PreferenceFileComment) {
+            $before.Add($child.Text)
+            continue
+        }
+
+        $position++
+        $at = "$where item $position"
+        $kind = @($type.items | Where-Object -FilterScript { $_.element -ceq $child.Name })
+
+        if ($kind.Count -eq 0) {
+            $message = if ($child.Name -ceq 'Collection') {
+                "$at is a registry collection, which is not supported: in GPMC," +
+                ' move its items out of the collection and put its targets on each item'
+            } else {
+                $known = @($type.items | ForEach-Object -Process { $_.element }) -join ', '
+                "$at is a '$($child.Name)', which is not a $($type.type) item kind captured ($known)"
+            }
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $itemClsid = & $script:PreferenceFileAttribute -Node $child -Name 'clsid'
+
+        if (-not (& $script:PreferenceFileSameClsid -Written $itemClsid -Known $kind[0].clsid)) {
+            $message = "$at has clsid '$itemClsid', which is not the $($child.Name) item kind's, $($kind[0].clsid)"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $name = & $script:PreferenceFileAttribute -Node $child -Name 'name'
+
+        if ($null -eq $name) {
+            throw [GpoHammerException]::new("$at has no name", 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $uid = & $script:PreferenceFileAttribute -Node $child -Name 'uid'
+
+        if ($uid -cnotmatch $script:PreferenceFileGuidPattern) {
+            $message = "$at has uid '$uid', which is not a GUID in braces"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $changed = & $script:PreferenceFileAttribute -Node $child -Name 'changed'
+
+        if ($changed -cnotmatch $script:PreferenceFileChangedPattern) {
+            $message = "$at has changed '$changed', which is not a time written yyyy-MM-dd HH:mm:ss"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $items.Add([pscustomobject]@{
+                PSTypeName = 'GpoHammer.PreferenceItem'
+                Position   = $position
+                Kind       = $child.Name
+                Clsid      = $itemClsid
+                Name       = $name
+                Uid        = $uid
+                Changed    = $changed
+                Comment    = @($before.ToArray())
+                Node       = $child
+            })
+        $before.Clear()
+    }
+
+    if ($before.Count -gt 0) {
+        $message = "$where has a comment after its last preference item, which no preference file captured has"
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.PreferenceFile'
+        Path       = $Path
+        Type       = $type.type
+        Clsid      = $clsid
+        Attribute  = $tree.Attribute
+        Comment    = @($comments.ToArray())
+        Item       = @($items.ToArray())
+    }
+}
+
+# One node and its children, through .NET's writer.
+$script:PreferenceFileWriteNode = {
+    param ([System.Xml.XmlWriter]$Writer, [object]$Node)
+
+    if ($Node.Name -ceq $script:PreferenceFileComment) {
+        $Writer.WriteComment($Node.Text)
+    } else {
+        $Writer.WriteStartElement($Node.Name)
+
+        foreach ($attribute in $Node.Attribute) {
+            $Writer.WriteAttributeString($attribute.Name, $attribute.Value)
+        }
+
+        if (-not [string]::IsNullOrEmpty($Node.Text)) {
+            $Writer.WriteString($Node.Text)
+        }
+
+        foreach ($child in $Node.Child) {
+            & $script:PreferenceFileWriteNode -Writer $Writer -Node $child
+        }
+
+        $Writer.WriteEndElement()
+    }
+}
+
+
+function Get-PreferenceFile {
+    <#
+        .SYNOPSIS
+            Decodes a preference file into its preference type and its ordered preference items.
+
+        .DESCRIPTION
+            Returns one GpoHammer.PreferenceFile: Path (empty when given bytes), Type (the
+            preference type, as its folder is named: Drives, Registry, ScheduledTasks, Services),
+            Clsid (the root's, as written), Attribute (the root's attributes, clsid included),
+            Comment (the comments before the root element, as written) and Item, the
+            GpoHammer.PreferenceItem items in file order, which is the order a client applies them.
+
+            An item holds Position (1-based), Kind (its element's name), Clsid, Name, Uid and
+            Changed (its attributes, as written), Comment (the comments just before it) and Node.
+            Node is what is written; the other properties are read from it. A
+            GpoHammer.PreferenceNode holds Name, Attribute (GpoHammer.PreferenceAttribute items,
+            Name and Value, in order), Text (the element's text as written, or null) and Child (its
+            child nodes in order). A comment inside an item is a node named '#comment' whose Text
+            is the comment. Whitespace between elements is layout, and is not kept.
+
+            Refused with a GpoHammerException, Category Codec, naming the file and item: an empty
+            file, a UTF-16 byte order mark, bytes that are not UTF-8, XML that is not well-formed
+            (a DTD included), an encoding other than UTF-8 declared, standalone declared, a
+            processing instruction or CDATA section, a comment after the last item, a namespace, a
+            preference type or item kind not captured, a registry collection, a clsid that is not
+            its type's or kind's, text in the root or beside child elements, an item without a
+            name, a uid that is not a GUID in braces, a changed time not written yyyy-MM-dd
+            HH:mm:ss, and a cpassword (MS14-025) anywhere but an empty one on a Groups file's User
+            item's Properties, as GPMC writes it (project decision 191).
+
+        .PARAMETER Byte
+            The file's bytes, which is how the engine reads a file it fetched from SYSVOL.
+
+        .PARAMETER Path
+            Path to a preference file. Read with -AsByteStream; nothing is written.
+
+        .EXAMPLE
+            $file = Get-PreferenceFile -Path $drivesPath
+
+            $file.Item | Format-Table Position, Kind, Name, Uid, Changed
+
+            Decodes one Drives file and lists its drive maps in the order the client applies them.
+
+        .LINK
+            docs/adr/0011-group-policy-preferences.md
+    #>
+
+    # No SupportsShouldProcess: a codec changes nothing (ADR-0001 rule 8).
+    [CmdletBinding(DefaultParameterSetName = 'Byte')]
+    [OutputType('GpoHammer.PreferenceFile')]
+    param (
+        # The preference file as a byte array.
+        [Parameter(Mandatory, ParameterSetName = 'Byte')]
+        [AllowEmptyCollection()]
+        [byte[]]$Byte,
+
+        # Path of the preference file to read.
+        [Parameter(Mandatory, ParameterSetName = 'Path')]
+        [ValidateNotNullOrEmpty()]
+        [string]$Path
+    )
+
+    process {
+        $bytes = $Byte
+        $sourcePath = ''
+
+        if ($PSCmdlet.ParameterSetName -eq 'Path') {
+            $bytes = [byte[]]@(Get-Content -LiteralPath $Path -AsByteStream)
+            $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
+        }
+
+        & $script:PreferenceFileParse -Byte $bytes -Path $sourcePath
+    }
+}
+
+
+function Set-PreferenceFile {
+    <#
+        .SYNOPSIS
+            Encodes a preference file as UTF-8 bytes in .NET's XML form.
+
+        .DESCRIPTION
+            Writes the whole file with .NET's XML writer, as GPMC rewrites a file it saves
+            (decision 125): the declaration, then the comments before the root, the root element
+            named for the preference type with its attributes, and each item's comments and node
+            in order. UTF-8 without a byte order mark, CRLF line ends and a final CRLF, one tab per
+            level; an empty element is written with " />", where GPMC writes "/>".
+
+            Each item's node is what is written. Nothing is added or changed: a new or edited
+            item's uid and changed time are its preference type's to set. The bytes are then
+            parsed, so encode is exactly as strict as decode, and refused when the file's Type or
+            Clsid, or an item's Kind, Clsid, Name, Uid or Changed, is not what its node says.
+
+        .PARAMETER PreferenceFile
+            A GpoHammer.PreferenceFile from Get-PreferenceFile, or one built in its shape.
+
+        .EXAMPLE
+            [byte[]]$bytes = Set-PreferenceFile -PreferenceFile $file
+
+            Returns the file's bytes, ready for the adapter that writes SYSVOL.
+
+        .LINK
+            docs/adr/0011-group-policy-preferences.md
+    #>
+
+    # No SupportsShouldProcess: a codec changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType([byte[]])]
+    param (
+        # The preference file to encode.
+        [Parameter(Mandatory)]
+        [PSTypeName('GpoHammer.PreferenceFile')]
+        [pscustomobject]$PreferenceFile
+    )
+
+    process {
+        $type = @($script:PreferenceFileData.types | Where-Object -FilterScript {
+                $_.type -ceq $PreferenceFile.Type
+            })
+
+        if ($type.Count -eq 0) {
+            $message = "Preference type '$($PreferenceFile.Type)' is not one captured"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $settings = [System.Xml.XmlWriterSettings]::new()
+        $settings.Encoding = [System.Text.UTF8Encoding]::new($false)
+        $settings.Indent = $true
+        $settings.IndentChars = "`t"
+        $settings.NewLineChars = "`r`n"
+        $settings.NewLineHandling = [System.Xml.NewLineHandling]::Replace
+        $stream = [System.IO.MemoryStream]::new()
+        $writer = [System.Xml.XmlWriter]::Create($stream, $settings)
+
+        try {
+            $writer.WriteStartDocument()
+
+            foreach ($comment in $PreferenceFile.Comment) {
+                $writer.WriteComment($comment)
+            }
+
+            $writer.WriteStartElement($type[0].root)
+
+            foreach ($attribute in $PreferenceFile.Attribute) {
+                $writer.WriteAttributeString($attribute.Name, $attribute.Value)
+            }
+
+            foreach ($item in $PreferenceFile.Item) {
+                foreach ($comment in $item.Comment) {
+                    $writer.WriteComment($comment)
+                }
+
+                & $script:PreferenceFileWriteNode -Writer $writer -Node $item.Node
+            }
+
+            $writer.WriteEndElement()
+            $writer.WriteEndDocument()
+            $writer.Flush()
+        } catch {
+            $message = "Preference file cannot be written: $($_.Exception.GetBaseException().Message)"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+        } finally {
+            $writer.Dispose()
+        }
+
+        # GPMC ends the file with a line break; .NET's writer does not.
+        $stream.Write([byte[]](13, 10), 0, 2)
+        [byte[]]$bytes = $stream.ToArray()
+        $built = & $script:PreferenceFileParse -Byte $bytes -Path ''
+
+        # The root is named for Type, so only Clsid can disagree with what was written.
+        if ($built.Clsid -cne $PreferenceFile.Clsid) {
+            $message = "Preference file's Clsid '$($PreferenceFile.Clsid)' is not its root's, '$($built.Clsid)'"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        $given = @($PreferenceFile.Item)
+
+        if ($built.Item.Count -ne $given.Count) {
+            $message = "Preference file has $($given.Count) items, but its nodes hold $($built.Item.Count)"
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        }
+
+        for ($index = 0; $index -lt $given.Count; $index++) {
+            foreach ($name in 'Kind', 'Clsid', 'Name', 'Uid', 'Changed') {
+                $held = $built.Item[$index].$name
+
+                if ($held -cne $given[$index].$name) {
+                    $message = "Preference file item $($index + 1)'s $name '$($given[$index].$name)' is not its" +
+                    " node's, '$held'"
+                    throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                }
+            }
+        }
+
+        Write-Output -InputObject $bytes -NoEnumerate
+    }
+}

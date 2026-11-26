@@ -1,0 +1,58 @@
+name: Report a problem
+description: Something GPOHammer or the Studio did that it should not have, or refused that it should not.
+labels: [problem]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying GPOHammer. Before you paste anything, **replace your domain's names** with
+        made-up ones. Replace these names: domain and server names, GPO and OU names, user and group
+        names, SIDs, and share paths. Keep a refusal's message exactly as it was, except for those
+        names. The message says what to fix.
+  - type: input
+    id: version
+    attributes:
+      label: GPOHammer version
+      description: "The output of `(Get-Module -ListAvailable -Name GPOHammer).Version`, newest first."
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: working-mode
+    attributes:
+      label: Working mode
+      description: "`workingMode` in your `policy/gpohammer.yaml`."
+      options:
+        - folder
+        - git-push
+        - git-pr
+        - Not set up yet
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: What you ran
+      description: The command, or what you did in the Studio, step by step.
+      render: powershell
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: The run's result as JSON, names replaced
+      description: "Run the same command again with `-Output Json` and paste what it prints. Leave this empty only for a problem in the Studio or the installer."
+      render: json
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Names replaced
+      options:
+        - label: I replaced my domain's names, SIDs and paths in everything above.
+          required: true

@@ -1,0 +1,90 @@
+[
+  { "id": "computer.policies.windows.security.advanced-audit", "parent": "computer.policies.windows.security", "label": "Advanced Audit Policy Configuration" },
+  { "id": "computer.policies.windows.security.advanced-audit.audit-policies", "parent": "computer.policies.windows.security.advanced-audit", "label": "Audit Policies" },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.account-logon",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Account Logon",
+    "page": true,
+    "note": "Account Logon events are logged where the account is checked: on a domain controller for a domain account, on the computer itself for a local account. A subcategory left out is not configured, and a subcategory set to No Auditing cannot be declared (PRD-0020). Every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Credential Validation": "successAndFailure", "Audit Kerberos Authentication Service": "failure" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.account-management",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Account Management",
+    "page": true,
+    "note": "Group and account changes in the domain are logged on the domain controller that made them. A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Security Group Management": "success", "Audit User Account Management": "successAndFailure" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.detailed-tracking",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Detailed Tracking",
+    "page": true,
+    "note": "Process creation events carry the command line only when the Administrative Templates policy Include command line in process creation events is also enabled. A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Process Creation": "success" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.ds-access",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "DS Access",
+    "page": true,
+    "note": "DS Access events are logged only on domain controllers, and Directory Service Access and Changes only for objects whose SACL asks for them. A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Directory Service Changes": "success" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.global-object-access",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Global Object Access Auditing",
+    "page": true,
+    "note": "A global SACL audits every file, or every registry key, on the computer as if each carried the entry; it logs only while Audit File System or Audit Registry is configured. Each entry names a principal, success, failure or both, and the rights to audit. Rights are written as GPMC shows them: fullControl alone, or each whole bundle (read, write, execute) and then the rights left over. The registry has no execute.",
+    "example": {
+      "at": "$.computer.advancedAuditPolicy.globalObjectAccess",
+      "value": {
+        "fileSystem": [ { "principal": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-512", "name": "EXAMPLE\\Domain Admins" }, "audit": "success", "rights": ["fullControl"] } ],
+        "registry": [ { "principal": "localAdministrator", "audit": "successAndFailure", "rights": ["read", "setValue"] } ]
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.logon-logoff",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Logon/Logoff",
+    "page": true,
+    "note": "Logon/Logoff events are logged on the computer the session is on, not where the account is checked (that is Account Logon). A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Logon": "successAndFailure", "Audit Special Logon": "success" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.object-access",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Object Access",
+    "page": true,
+    "note": "File System, Registry and Kernel Object log only for objects whose SACL asks for auditing, or that a global SACL covers (Global Object Access Auditing). A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit File Share": "success", "Audit Removable Storage": "successAndFailure" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.policy-change",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Policy Change",
+    "page": true,
+    "note": "A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Audit Policy Change": "success" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.privilege-use",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "Privilege Use",
+    "page": true,
+    "note": "A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Sensitive Privilege Use": "failure" } }
+  },
+  {
+    "id": "computer.policies.windows.security.advanced-audit.audit-policies.system",
+    "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
+    "label": "System",
+    "page": true,
+    "note": "A subcategory left out is not configured; every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Security State Change": "success", "Audit Security System Extension": "success" } }
+  }
+]

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:last-mirror:1",
+  "title": "GPOHammer last-mirror file",
+  "description": ".gpohammer/last-mirror.json, which a mirror run (Invoke-Mirror, GPOHammer.ps1 -Mode Mirror) writes after every run that got past the role check, refused or not (PRD-0038 key decision 6). It sits beside the apply lock, not in policy/, which a mirror run replaces whole. A versioned contract: adding a property keeps FormatVersion; renaming or removing one, or changing its meaning, increments it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["FormatVersion", "Time", "Outcome", "Server", "WrittenCount", "RemovedCount", "PushOutcome", "Unreadable", "Note", "Refusal"],
+  "$defs": {
+    "category": { "enum": ["Binding", "Precondition", "Schema", "Sysvol", "Replication", "Codec", "Write"] }
+  },
+  "properties": {
+    "FormatVersion": { "const": 1 },
+    "Time": {
+      "description": "When the run ended, ISO 8601 to the second with the computer's UTC offset.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "Outcome": { "description": "Mirrored, policy/ is the domain's copy; Refused, the run stopped and the refusal says why.", "enum": ["Mirrored", "Refused"] },
+    "Server": { "description": "The PDC emulator (or the DC named in its place) read; null when the run was refused before one was found.", "type": ["string", "null"] },
+    "WrittenCount": { "description": "Files under policy/ the run added or changed.", "type": "integer", "minimum": 0 },
+    "RemovedCount": { "description": "Files under policy/ the run removed.", "type": "integer", "minimum": 0 },
+    "PushOutcome": {
+      "description": "What a git-push mirror did with git: NotGitPush (folder mode, or a refusal), NothingToPush, NoRemote, Pushed or PushFailed.",
+      "enum": ["NotGitPush", "NothingToPush", "NoRemote", "Pushed", "PushFailed"]
+    },
+    "Unreadable": {
+      "description": "Each GPO the account cannot read, in the snapshot's order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Id", "Definition"],
+        "properties": {
+          "Id": { "description": "The GPO's GUID, braced upper-case.", "type": "string", "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$" },
+          "Definition": { "description": "The definition name policy/ kept for it; empty when none is kept.", "type": "string" }
+        }
+      }
+    },
+    "Note": { "description": "The run's notes, one line each: how to let the account read a GPO, a push that failed, a site not read.", "type": "array", "items": { "type": "string" } },
+    "Refusal": {
+      "description": "Null for a mirrored run; for a refused one, its category and message.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Category", "Message"],
+          "properties": {
+            "Category": { "$ref": "#/$defs/category" },
+            "Message": { "type": "string" }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+[
+  { "id": "computer", "parent": null, "label": "Computer Configuration" },
+  { "id": "computer.policies", "parent": "computer", "label": "Policies" },
+  { "id": "computer.policies.software", "parent": "computer.policies", "label": "Software Settings" },
+  { "id": "computer.policies.windows", "parent": "computer.policies", "label": "Windows Settings" },
+  { "id": "computer.policies.windows.security", "parent": "computer.policies.windows", "label": "Security Settings" },
+  { "id": "computer.policies.admin-templates", "parent": "computer.policies", "label": "Administrative Templates" },
+  { "id": "computer.preferences", "parent": "computer", "label": "Preferences" },
+  { "id": "computer.preferences.windows", "parent": "computer.preferences", "label": "Windows Settings" },
+  { "id": "computer.preferences.control-panel", "parent": "computer.preferences", "label": "Control Panel Settings" },
+  { "id": "user", "parent": null, "label": "User Configuration" },
+  { "id": "user.policies", "parent": "user", "label": "Policies" },
+  { "id": "user.policies.software", "parent": "user.policies", "label": "Software Settings" },
+  { "id": "user.policies.windows", "parent": "user.policies", "label": "Windows Settings" },
+  { "id": "user.policies.windows.security", "parent": "user.policies.windows", "label": "Security Settings" },
+  { "id": "user.policies.admin-templates", "parent": "user.policies", "label": "Administrative Templates" },
+  { "id": "user.preferences", "parent": "user", "label": "Preferences" },
+  { "id": "user.preferences.windows", "parent": "user.preferences", "label": "Windows Settings" },
+  { "id": "user.preferences.control-panel", "parent": "user.preferences", "label": "Control Panel Settings" }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "computer.policies.windows.scripts",
+    "parent": "computer.policies.windows",
+    "label": "Scripts (Startup/Shutdown)",
+    "page": true,
+    "note": "Each script event (startup, shutdown) is written in full: a Scripts tab list, a PowerShell Scripts tab list and the order of the two. A stored script is a file kept in the policy repo's policy/scripts/ folder and copied into the GPO; a command line is held as typed and nothing is copied. Any other file in the GPO's script folder is drift.",
+    "example": {
+      "at": "$.computer.scripts",
+      "value": {
+        "startup": {
+          "scripts": [
+            { "commandLine": "\\\\example.com\\NETLOGON\\map-drives.cmd", "parameters": "" },
+            { "file": "inventory.cmd", "name": "inventory.cmd", "parameters": "/quiet" }
+          ],
+          "powerShellScripts": [
+            { "file": "configure.ps1", "name": "configure.ps1", "parameters": "-Mode Baseline" }
+          ],
+          "powerShellOrder": "First"
+        },
+        "shutdown": { "scripts": [], "powerShellScripts": [], "powerShellOrder": "NotConfigured" }
+      }
+    }
+  },
+  {
+    "id": "user.policies.windows.scripts",
+    "parent": "user.policies.windows",
+    "label": "Scripts (Logon/Logoff)",
+    "page": true,
+    "note": "Each script event (logon, logoff) is written in full: a Scripts tab list, a PowerShell Scripts tab list and the order of the two. A stored script is a file kept in the policy repo's policy/scripts/ folder and copied into the GPO; a command line is held as typed and nothing is copied. Any other file in the GPO's script folder is drift.",
+    "example": {
+      "at": "$.user.scripts",
+      "value": {
+        "logon": {
+          "scripts": [
+            { "file": "mapdrives.cmd", "name": "mapdrives.cmd", "parameters": "" }
+          ],
+          "powerShellScripts": [
+            { "commandLine": "\\\\example.com\\NETLOGON\\welcome.ps1", "parameters": "-Quiet" }
+          ],
+          "powerShellOrder": "Last"
+        },
+        "logoff": { "scripts": [], "powerShellScripts": [], "powerShellOrder": "NotConfigured" }
+      }
+    }
+  }
+]

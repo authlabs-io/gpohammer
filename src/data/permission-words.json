@@ -1,0 +1,107 @@
+{
+  "comment": "How the settings report reads a security template's SDDL as GPMC's permission tables (decision 368), measured from GPMC's report (Get-GPOReport -ReportType Html) of probe-report-words-acl-n1, -n2 and -n3 in a test domain on 2026-11-05 (docs/reference/live-probes.md, GPMC's permission tables). Per kind: generic, the mask each generic right reads as (GW on a file reads Write alone, without Read permissions); groups, GPMC's permission groups in the order it tries them, a group taken when the entry holds all its bits and it shares none with a group already taken; rights, the single rights in the order GPMC lists those no group took, on a second row where a group was taken; applyTo, the entry's OI, CI and IO flags (NP ignored, none for no flag) as GPMC's Apply To; owner and inheritance, whether the kind has an Owner row and the two inheritance rows. ignored: bits GPMC never shows (SYNCHRONIZE, MAXIMUM_ALLOWED); an entry of only those has no row. Masks are hexadecimal, as in security-descriptor.json.",
+  "types": { "A": "Allow", "D": "Deny" },
+  "audit": { "SA": "Success", "FA": "Failure", "SAFA": "All" },
+  "ignored": "0x02100000",
+  "labels": {
+    "owner": "Owner",
+    "permissions": "Permissions",
+    "auditing": "Auditing",
+    "inheritPermissions": "Allow inheritable permissions from the parent to propagate to this object and all child objects",
+    "inheritAuditing": "Allow inheritable auditing entries from the parent to propagate to this object and all child objects",
+    "inherited": "Enabled",
+    "protected": "Disabled"
+  },
+  "kinds": {
+    "file": {
+      "owner": true,
+      "inheritance": true,
+      "generic": { "GA": "0x001F01FF", "GR": "0x00120089", "GW": "0x00100116", "GX": "0x001200A0" },
+      "groups": [
+        { "word": "Full Control", "mask": "0x001F01FF" },
+        { "word": "Modify", "mask": "0x001301BF" },
+        { "word": "Read and Execute", "mask": "0x001200A9" },
+        { "word": "Read", "mask": "0x00120089" },
+        { "word": "Write", "mask": "0x00100116" }
+      ],
+      "rights": [
+        { "word": "Traverse Folder/Execute File", "mask": "0x00000020" },
+        { "word": "List folder / Read data", "mask": "0x00000001" },
+        { "word": "Read attributes", "mask": "0x00000080" },
+        { "word": "Read extended attributes", "mask": "0x00000008" },
+        { "word": "Create files / Write data", "mask": "0x00000002" },
+        { "word": "Create folders / Append data", "mask": "0x00000004" },
+        { "word": "Write attributes", "mask": "0x00000100" },
+        { "word": "Write extended attributes", "mask": "0x00000010" },
+        { "word": "Delete subfolders and files", "mask": "0x00000040" },
+        { "word": "Delete", "mask": "0x00010000" },
+        { "word": "Read permissions", "mask": "0x00020000" },
+        { "word": "Change permissions", "mask": "0x00040000" },
+        { "word": "Take ownership", "mask": "0x00080000" }
+      ],
+      "applyTo": {
+        "none": "This folder only",
+        "CI": "This folder and subfolders",
+        "OI": "This folder and files",
+        "OICI": "This folder, subfolders and files",
+        "CIIO": "Subfolders only",
+        "OIIO": "Files only",
+        "OICIIO": "Subfolders and files only"
+      }
+    },
+    "registry": {
+      "owner": true,
+      "inheritance": true,
+      "generic": { "GA": "0x000F003F", "GR": "0x00020019", "GW": "0x00020006", "GX": "0x00020019" },
+      "groups": [
+        { "word": "Full control", "mask": "0x000F003F" },
+        { "word": "Read", "mask": "0x00020019" }
+      ],
+      "rights": [
+        { "word": "Query Value", "mask": "0x00000001" },
+        { "word": "Set Value", "mask": "0x00000002" },
+        { "word": "Create Subkey", "mask": "0x00000004" },
+        { "word": "Enumerate Subkeys", "mask": "0x00000008" },
+        { "word": "Notify", "mask": "0x00000010" },
+        { "word": "Create Link", "mask": "0x00000020" },
+        { "word": "Delete", "mask": "0x00010000" },
+        { "word": "Read permissions", "mask": "0x00020000" },
+        { "word": "Change permissions", "mask": "0x00040000" },
+        { "word": "Take ownership", "mask": "0x00080000" }
+      ],
+      "applyTo": {
+        "none": "This key only",
+        "CI": "This key and subkeys",
+        "OI": "This key and subkeys",
+        "OICI": "This key and subkeys",
+        "CIIO": "Subkeys only"
+      }
+    },
+    "service": {
+      "owner": false,
+      "inheritance": false,
+      "generic": { "GA": "0x000F01FF", "GR": "0x0002018D", "GW": "0x00020002", "GX": "0x00020070" },
+      "groups": [
+        { "word": "Full Control", "mask": "0x000F01FF" },
+        { "word": "Read", "mask": "0x0002018D" },
+        { "word": "Start, stop and pause", "mask": "0x00020070" },
+        { "word": "Write", "mask": "0x00020002" },
+        { "word": "Delete", "mask": "0x00010000" }
+      ],
+      "rights": [
+        { "word": "Query template", "mask": "0x00000001" },
+        { "word": "Change template", "mask": "0x00000002" },
+        { "word": "Query status", "mask": "0x00000004" },
+        { "word": "Enumerate dependents", "mask": "0x00000008" },
+        { "word": "Start", "mask": "0x00000010" },
+        { "word": "Stop", "mask": "0x00000020" },
+        { "word": "Pause and continue", "mask": "0x00000040" },
+        { "word": "Interrogate", "mask": "0x00000080" },
+        { "word": "User-defined control", "mask": "0x00000100" },
+        { "word": "Read permissions", "mask": "0x00020000" },
+        { "word": "Change permissions", "mask": "0x00040000" },
+        { "word": "Take ownership", "mask": "0x00080000" }
+      ]
+    }
+  }
+}

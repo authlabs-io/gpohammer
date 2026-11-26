@@ -1,0 +1,24 @@
+[
+  {
+    "id": "computer.policies.windows.deployed-printers",
+    "parent": "computer.policies.windows",
+    "label": "Deployed Printers",
+    "page": true,
+    "note": "The printer connections the GPO pushes to its computers, each by its path \\\\server\\share. The list is compared ignoring case and order and written sorted; a connection in the GPO that the list leaves out is drift, and apply removes it.",
+    "example": {
+      "at": "$.computer.deployedPrinters",
+      "value": ["\\\\print01.example.com\\Floor2-Color", "\\\\print01.example.com\\Floor2-Mono"]
+    }
+  },
+  {
+    "id": "user.policies.windows.deployed-printers",
+    "parent": "user.policies.windows",
+    "label": "Deployed Printers",
+    "page": true,
+    "note": "The printer connections the GPO pushes to its users, each by its path \\\\server\\share. The list is compared ignoring case and order and written sorted; a connection in the GPO that the list leaves out is drift, and apply removes it.",
+    "example": {
+      "at": "$.user.deployedPrinters",
+      "value": ["\\\\print01.example.com\\Reception"]
+    }
+  }
+]

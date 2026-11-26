@@ -1,0 +1,106 @@
+# The scopes sync for a policy repo (PRD-0033, decision 405 item 14). Copy it to
+# .github/workflows/sync-scopes.yml. Weekly and on "Run now", it runs Import-ScopesFile, which reads AD
+# and SYSVOL only and rewrites policy/scopes.yaml and the link order files an OU or site change implies.
+# A git diff becomes one PR, on one branch, updated in place while it is open. Nothing here writes to
+# the domain: the change reaches AD only through review, merge and apply.
+#
+# It pushes and opens the PR with SYNC_TOKEN, a repository secret (decision 414): a fine-grained token
+# for this repo alone, read and write on Contents and Pull requests, or a GitHub App's. github.token
+# will not do: GitHub refuses it a PR unless the repo lets Actions create and approve PRs, and a PR or
+# push made with it starts no other workflow, so plan would never run on the sync's PR.
+name: sync-scopes
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'  # Mondays 05:17 UTC
+  workflow_dispatch:
+
+# github.token only reads; SYNC_TOKEN pushes and opens the PR.
+permissions:
+  contents: read
+
+# One run against the domain at a time, shared with plan and apply; a queued run is never cancelled.
+concurrency:
+  group: domain
+  cancel-in-progress: false
+
+env:
+  SYNC_BRANCH: gpohammer/scopes-sync
+
+jobs:
+  sync:
+    runs-on: [self-hosted, windows, gpohammer]
+    steps:
+      - name: Runner
+        # Every runner server must run the same GPOHammer version; the summary says which ran this.
+        shell: pwsh
+        run: |
+          $hammer = Get-Module -ListAvailable -Name GPOHammer | Sort-Object -Property Version -Descending |
+              Select-Object -First 1
+          "GPOHammer $($hammer.Version) on $env:COMPUTERNAME" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Token
+        shell: pwsh
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if (-not $env:SYNC_TOKEN) { throw 'SYNC_TOKEN is not set: add the repository secret (see the header)' }
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          token: ${{ secrets.SYNC_TOKEN }}  # the push below uses it, so plan runs on the PR
+
+      - name: Sync
+        id: sync
+        shell: pwsh
+        env:
+          PDC_OVERRIDE: ${{ vars.PDC_OVERRIDE }}
+        run: |
+          $md = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'sync.md'
+          Import-Module -Name powershell-yaml -RequiredVersion 0.4.12
+          Import-Module -Name GPOHammer
+          $syncArgs = @{ Path = (Join-Path -Path $PWD -ChildPath 'policy') }
+          if ($env:PDC_OVERRIDE) { $syncArgs.OverridePdcEmulator = $env:PDC_OVERRIDE }
+          $result = Import-ScopesFile @syncArgs
+          $table = @(ConvertTo-ResultTable -ImportResult $result)
+          (@('### GPOHammer scopes sync', '', '```text') + $table + @('```')) -join "`n" |
+              Set-Content -LiteralPath $md -Encoding utf8NoBOM
+          Get-Content -LiteralPath $md -Raw | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "exit=$($result.ExitCode)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "md=$md" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          exit 0  # the code is judged in "Pass on 0"; a non-zero step would skip the steps after it
+
+      - name: Open or update the PR
+        if: steps.sync.outputs.exit == '0'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if (-not (git status --porcelain -- policy)) {
+              'The scopes file matches the domain; no PR.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+              exit 0
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --force-create $env:SYNC_BRANCH
+          git add -- policy
+          git commit -m "Sync policy/scopes.yaml with the domain (run $env:GITHUB_RUN_ID)"
+          # One branch, rebuilt from main each run, so the open PR shows today's difference only.
+          git push --force origin "HEAD:refs/heads/$env:SYNC_BRANCH"
+          $open = gh pr list --head $env:SYNC_BRANCH --state open --json number --jq '.[0].number'
+          $md = '${{ steps.sync.outputs.md }}'
+          if ($open) {
+              gh pr edit $open --body-file $md
+          } else {
+              gh pr create --base main --head $env:SYNC_BRANCH --title 'Sync the scopes file with the domain' --body-file $md
+          }
+
+      - name: Pass on 0
+        if: always()
+        shell: pwsh
+        run: |
+          $given = '${{ steps.sync.outputs.exit }}'
+          if ($given -eq '') { throw 'the Sync step failed before it gave an exit code (a bug); see it' }
+          $code = [int]$given
+          if ($code -ne 0) { throw "Import-ScopesFile exited $code (4 refusal, 1 bug); see the Sync step" }

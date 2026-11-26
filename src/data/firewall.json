@@ -1,0 +1,291 @@
+{
+  "comment": "The firewall's words (PRD-0017, decisions 243, 250 and 254 item 4). fields: every rule-string field a probe captured, in GPMC's order; fields sharing a rank keep their declared order (local ports, remote ports, ICMP rows, addresses). From probe-fw-03 to -09 (tests/fixtures/firewall/) and, where no capture holds two fields together, the 1,396 rule strings Windows itself wrote on the user's PC (docs/reference/live-probes.md, Firewall field order). The rest map dialog words to stored words. protocols: each named IP protocol's word, number and label, GPMC's Protocol type list's word for it (probed 2026-11-12, decision 426).",
+  "policyVersion": 545,
+  "ruleVersion": "v2.33",
+  "fields": [
+    { "name": "Action", "rank": 1 },
+    { "name": "Active", "rank": 2 },
+    { "name": "Dir", "rank": 3 },
+    { "name": "Protocol", "rank": 4 },
+    { "name": "Profile", "rank": 5 },
+    { "name": "LPort", "rank": 6 },
+    { "name": "LPort2_10", "rank": 6 },
+    { "name": "LPort2_20", "rank": 6 },
+    { "name": "RPort", "rank": 7 },
+    { "name": "RPort2_10", "rank": 7 },
+    { "name": "ICMP4", "rank": 8 },
+    { "name": "ICMP6", "rank": 8 },
+    { "name": "LA4", "rank": 9 },
+    { "name": "LA6", "rank": 9 },
+    { "name": "RA4", "rank": 10 },
+    { "name": "RA6", "rank": 10 },
+    { "name": "RA42", "rank": 10 },
+    { "name": "RA62", "rank": 10 },
+    { "name": "RA43", "rank": 10 },
+    { "name": "RA63", "rank": 10 },
+    { "name": "IFType", "rank": 11 },
+    { "name": "App", "rank": 12 },
+    { "name": "Svc", "rank": 13 },
+    { "name": "Name", "rank": 14 },
+    { "name": "Desc", "rank": 15 },
+    { "name": "AppPkgId", "rank": 16 },
+    { "name": "LUAuth", "rank": 17 },
+    { "name": "RMauth", "rank": 18 },
+    { "name": "RUAuth", "rank": 19 },
+    { "name": "EmbedCtxt", "rank": 20 },
+    { "name": "Platform", "rank": 21 },
+    { "name": "Platform2", "rank": 22 },
+    { "name": "Edge", "rank": 23 },
+    { "name": "Defer", "rank": 24 },
+    { "name": "Security", "rank": 25 },
+    { "name": "Security2_9", "rank": 26 },
+    { "name": "Security2", "rank": 27 }
+  ],
+  "actions": {
+    "allowTheConnection": "Allow",
+    "blockTheConnection": "Block",
+    "allowTheConnectionIfItIsSecure": "Allow"
+  },
+  "bypassAction": "ByPass",
+  "protocols": [
+    { "word": "hopopt", "number": 0, "label": "HOPOPT" },
+    { "word": "icmpv4", "number": 1, "label": "ICMPv4" },
+    { "word": "igmp", "number": 2, "label": "IGMP" },
+    { "word": "tcp", "number": 6, "label": "TCP" },
+    { "word": "udp", "number": 17, "label": "UDP" },
+    { "word": "ipv6", "number": 41, "label": "IPv6" },
+    { "word": "ipv6Route", "number": 43, "label": "IPv6-Route" },
+    { "word": "ipv6Frag", "number": 44, "label": "IPv6-Frag" },
+    { "word": "gre", "number": 47, "label": "GRE" },
+    { "word": "icmpv6", "number": 58, "label": "ICMPv6" },
+    { "word": "ipv6NoNxt", "number": 59, "label": "IPv6-NoNxt" },
+    { "word": "ipv6Opts", "number": 60, "label": "IPv6-Opts" },
+    { "word": "vrrp", "number": 112, "label": "VRRP" },
+    { "word": "pgm", "number": 113, "label": "PGM" },
+    { "word": "l2tp", "number": 115, "label": "L2TP" }
+  ],
+  "portProtocols": [6, 17],
+  "icmpProtocols": { "1": "ICMP4", "58": "ICMP6" },
+  "icmpTypes": [
+    { "word": "destinationUnreachable", "icmpv4": 3, "icmpv6": 1 },
+    { "word": "packetTooBig", "icmpv4": 2, "icmpv6": 2 },
+    { "word": "timeExceeded", "icmpv4": 11, "icmpv6": 3 },
+    { "word": "parameterProblem", "icmpv4": 12, "icmpv6": 4 },
+    { "word": "sourceQuench", "icmpv4": 4 },
+    { "word": "redirect", "icmpv4": 5, "icmpv6": 137 },
+    { "word": "echoRequest", "icmpv4": 8, "icmpv6": 128 },
+    { "word": "routerAdvertisement", "icmpv4": 9, "icmpv6": 134 },
+    { "word": "routerSolicitation", "icmpv4": 10, "icmpv6": 133 },
+    { "word": "timestampRequest", "icmpv4": 13 },
+    { "word": "addressMaskRequest", "icmpv4": 17 },
+    { "word": "multicastListenerQuery", "icmpv6": 130 },
+    { "word": "multicastListenerReport", "icmpv6": 131 },
+    { "word": "multicastListenerDone", "icmpv6": 132 },
+    { "word": "neighborDiscoverySolicitation", "icmpv6": 135 },
+    { "word": "neighborDiscoveryAdvertisement", "icmpv6": 136 },
+    { "word": "multicastListenerReportV2", "icmpv6": 143 }
+  ],
+  "portKeywords": [
+    { "word": "rpcDynamicPorts", "local": [["LPort", "RPC"]] },
+    { "word": "rpcEndpointMapper", "local": [["LPort", "RPC-EPMap"]] },
+    { "word": "ipHttps", "local": [["LPort2_10", "IPTLSIn"], ["LPort2_10", "IPHTTPSIn"]], "remote": [["RPort2_10", "IPTLSOut"], ["RPort2_10", "IPHTTPSOut"]] },
+    { "word": "edgeTraversal", "local": [["LPort", "Teredo"]] },
+    { "word": "playToDiscovery", "local": [["LPort2_20", "Ply2Disc"]] }
+  ],
+  "addressSets": [
+    { "word": "localSubnet", "stored": "LocalSubnet", "v4": "RA4", "v6": "RA6" },
+    { "word": "dnsServers", "stored": "DNS", "v4": "RA4", "v6": "RA6" },
+    { "word": "dhcpServers", "stored": "DHCP", "v4": "RA4", "v6": "RA6" },
+    { "word": "winsServers", "stored": "WINS", "v4": "RA4", "v6": "RA6" },
+    { "word": "defaultGateway", "stored": "DefaultGateway", "v4": "RA4", "v6": "RA6" },
+    { "word": "intranet", "stored": "IntrAnet", "v4": "RA42", "v6": "RA62" },
+    { "word": "internet", "stored": "IntErnet", "v4": "RA42", "v6": "RA62" },
+    { "word": "playToRenderers", "stored": "Ply2Renders", "v4": "RA42", "v6": "RA62" },
+    { "word": "remoteCorpNetwork", "stored": "RmtIntrAnet", "v4": "RA42", "v6": "RA62" },
+    { "word": "captivePortalAddresses", "stored": "CaptivePortal", "v4": "RA43", "v6": "RA63" }
+  ],
+  "profiles": [
+    { "word": "domain", "stored": "Domain", "key": "DomainProfile" },
+    { "word": "private", "stored": "Private", "key": "PrivateProfile" },
+    { "word": "public", "stored": "Public", "key": "PublicProfile" }
+  ],
+  "interfaceTypes": [
+    { "word": "localAreaNetwork", "stored": "Lan" },
+    { "word": "wireless", "stored": "Wireless" },
+    { "word": "remoteAccess", "stored": "RemoteAccess" }
+  ],
+  "edgeTraversal": [
+    { "word": "allowEdgeTraversal", "stored": [["Edge", "TRUE"]] },
+    { "word": "deferToApplication", "stored": [["Edge", "TRUE"], ["Defer", "App"]] },
+    { "word": "deferToUser", "stored": [["Defer", "User"]] }
+  ],
+  "security": [
+    { "word": "authentication", "stored": [["Security", "Authenticate"]] },
+    { "word": "authenticationNoEncapsulation", "stored": [["Security", "Authenticate"], ["Security2_9", "An-NoEncap"]] },
+    { "word": "encryption", "stored": [["Security", "AuthenticateEncrypt"]] },
+    { "word": "encryptionDynamicNegotiation", "stored": [["Security", "AuthenticateEncrypt"], ["Security2", "AnE-Nego"]] }
+  ],
+  "principals": [
+    { "word": "localPrincipals", "field": "LUAuth" },
+    { "word": "remoteComputers", "field": "RMauth" },
+    { "word": "remoteUsers", "field": "RUAuth" }
+  ],
+  "profileSettings": [
+    { "word": "firewallState", "value": "EnableFirewall", "choices": { "on": 1, "off": 0 } },
+    { "word": "inboundConnections", "value": "DefaultInboundAction", "choices": { "block": 1, "blockAllConnections": 1, "allow": 0 } },
+    { "word": "outboundConnections", "value": "DefaultOutboundAction", "choices": { "allow": 0, "block": 1 } },
+    { "word": "displayANotification", "value": "DisableNotifications", "invert": true },
+    { "word": "allowUnicastResponse", "value": "DisableUnicastResponsesToMulticastBroadcast", "invert": true },
+    { "word": "applyLocalFirewallRules", "value": "AllowLocalPolicyMerge" },
+    { "word": "applyLocalConnectionSecurityRules", "value": "AllowLocalIPsecPolicyMerge" }
+  ],
+  "blockAllValue": "DoNotAllowExceptions",
+  "profileWriteOrder": [
+    "DisableNotifications", "DisableUnicastResponsesToMulticastBroadcast", "AllowLocalPolicyMerge",
+    "AllowLocalIPsecPolicyMerge", "EnableFirewall", "DefaultOutboundAction", "DefaultInboundAction",
+    "DoNotAllowExceptions"
+  ],
+  "loggingSettings": [
+    { "word": "name", "value": "LogFilePath", "type": "REG_SZ" },
+    { "word": "sizeLimitKb", "value": "LogFileSize", "type": "REG_DWORD" },
+    { "word": "logDroppedPackets", "value": "LogDroppedPackets", "type": "boolean" },
+    { "word": "logSuccessfulConnections", "value": "LogSuccessfulConnections", "type": "boolean" }
+  ]
+  ,
+  "ipsec": {
+    "comment": "IPsec settings and connection security rules (PRD-0018, decisions 272 to 276): the stored keys and IDs, then each dialog word to what it stores, from tests/fixtures/firewall/probe-ipsec-0* (docs/reference/live-probes.md, IPsec settings and connection security rules probe). newer marks a value written under its 2_1 name; skipVersion is what a method gets for it (probe-ipsec-07).",
+    "ruleVersion": "v2.33",
+    "cryptoVersion": "2.20",
+    "authenticationVersion": "2.33",
+    "keys": {
+      "rules": "ConSecRules",
+      "firstAuthentication": "Phase1AuthenticationSets",
+      "secondAuthentication": "Phase2AuthenticationSets",
+      "keyExchange": "Phase1CryptoSet",
+      "dataProtection": "Phase2CryptoSets"
+    },
+    "defaultIds": {
+      "keyExchange": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE1}",
+      "dataProtection": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE2}",
+      "firstAuthentication": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE3}",
+      "secondAuthentication": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE4}"
+    },
+    "wizardSets": { "computerKerberos": "ComputerKerberos", "userKerberos": "UserKerberos", "empty": "EmptySet" },
+    "exemptValue": "IPSecExempt",
+    "exemptIcmp": 2,
+    "tunnelLists": [
+      { "word": "computers", "value": "IPsecTunnelRemoteMachineAuthorizationList" },
+      { "word": "users", "value": "IPsecTunnelRemoteUserAuthorizationList" }
+    ],
+    "requirements": [
+      { "word": "requestInboundAndOutbound", "stored": "Boundary" },
+      { "word": "requireInboundRequestOutbound", "stored": "SecureServer" },
+      { "word": "requireInboundAndOutbound", "stored": "Secure" },
+      { "word": "doNotAuthenticate", "stored": "DoNotSecure" }
+    ],
+    "ruleFields": [
+      "Action", "Name", "Desc", "Protocol", "Active", "Authz", "Profile", "ByPassTunnel", "EP1_4", "EP1_6",
+      "EP1Port", "EP2_4", "EP2_6", "EP2Port", "LTunnel4", "RTunnel4", "LTunnel6", "RTunnel6", "IFType",
+      "Auth1Set", "Auth2Set", "Crypto2Set"
+    ],
+    "refusedRuleFields": [
+      { "name": "SkipVer", "why": "an IKEv2 rule's, which no GPMC dialog writes" },
+      { "name": "KeyMod", "why": "an IKEv2 rule's, which no GPMC dialog writes" },
+      { "name": "LTunnel4_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
+      { "name": "RTunnel4_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
+      { "name": "LTunnel6_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
+      { "name": "RTunnel6_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" }
+    ],
+    "endpointSets": [
+      { "word": "localSubnet", "stored": "LocalSubnet" },
+      { "word": "dnsServers", "stored": "DNS" },
+      { "word": "dhcpServers", "stored": "DHCP" },
+      { "word": "winsServers", "stored": "WINS" },
+      { "word": "defaultGateway", "stored": "DefaultGateway" }
+    ],
+    "mainMode": {
+      "integrity": [
+        { "word": "md5", "stored": "MD5" },
+        { "word": "sha1", "stored": "SHA1" },
+        { "word": "sha256", "stored": "SHA256", "newer": true },
+        { "word": "sha384", "stored": "SHA384", "newer": true }
+      ],
+      "encryption": [
+        { "word": "des", "stored": "DES" },
+        { "word": "3des", "stored": "3DES" },
+        { "word": "aes128", "stored": "AES-128" },
+        { "word": "aes192", "stored": "AES-192" },
+        { "word": "aes256", "stored": "AES-256" }
+      ],
+      "keyExchange": [
+        { "word": "dhGroup1", "stored": "DH1" },
+        { "word": "dhGroup2", "stored": "DH2" },
+        { "word": "dhGroup14", "stored": "DH2048" },
+        { "word": "ecdhP256", "stored": "ECDH-256" },
+        { "word": "ecdhP384", "stored": "ECDH-384" },
+        { "word": "dhGroup24", "stored": "DH24", "value": "2_16KeyExchange" }
+      ]
+    },
+    "quickMode": {
+      "pfs": "Disable",
+      "integrityProtocols": [
+        { "word": "esp", "stored": "ESP" },
+        { "word": "ah", "stored": "AH" },
+        { "word": "nullEncapsulation", "stored": "AUTH_NO_ENCAP", "value": "2_9Protocol" }
+      ],
+      "encryptionProtocols": [
+        { "word": "esp", "stored": "ESP" },
+        { "word": "espAndAh", "stored": "AH&ESP" }
+      ],
+      "integrity": [
+        { "word": "md5", "stored": "MD5" },
+        { "word": "sha1", "stored": "SHA1" },
+        { "word": "sha256", "stored": "SHA256", "newer": true },
+        { "word": "aesGmac128", "stored": "AES-GCM128", "newer": true, "gcm": 128 },
+        { "word": "aesGmac192", "stored": "AES-GCM192", "newer": true, "gcm": 192 },
+        { "word": "aesGmac256", "stored": "AES-GCM256", "newer": true, "gcm": 256 }
+      ],
+      "encryptionIntegrity": [
+        { "word": "md5", "stored": "MD5" },
+        { "word": "sha1", "stored": "SHA1" },
+        { "word": "sha256", "stored": "SHA256", "newer": true },
+        { "word": "aesGcm128", "stored": "AES-GCM128", "newer": true, "gcm": 128 },
+        { "word": "aesGcm192", "stored": "AES-GCM192", "newer": true, "gcm": 192 },
+        { "word": "aesGcm256", "stored": "AES-GCM256", "newer": true, "gcm": 256 }
+      ],
+      "encryption": [
+        { "word": "des", "stored": "DES" },
+        { "word": "3des", "stored": "3DES" },
+        { "word": "aes128", "stored": "AES-128" },
+        { "word": "aes192", "stored": "AES-192" },
+        { "word": "aes256", "stored": "AES-256" },
+        { "word": "aesGcm128", "stored": "AES-GCM128", "newer": true, "gcm": 128 },
+        { "word": "aesGcm192", "stored": "AES-GCM192", "newer": true, "gcm": 192 },
+        { "word": "aesGcm256", "stored": "AES-GCM256", "newer": true, "gcm": 256 }
+      ]
+    },
+    "authentication": {
+      "first": [
+        { "word": "computerKerberos", "method": "MachineKerb" },
+        { "word": "computerNtlm", "method": "MachineNtlm" },
+        { "word": "computerCertificate", "method": "MachineCert", "certificate": "computer" },
+        { "word": "anonymous", "method": "Anonymous" }
+      ],
+      "second": [
+        { "word": "userKerberos", "method": "UserKerb" },
+        { "word": "userNtlm", "method": "UserNTLM" },
+        { "word": "userCertificate", "method": "UserCert", "certificate": "user" },
+        { "word": "computerHealthCertificate", "method": "MachineCert", "certificate": "health" }
+      ],
+      "signing": [
+        { "word": "rsa" },
+        { "word": "ecdsa256", "stored": "ECDSA256" },
+        { "word": "ecdsa384", "stored": "ECDSA384" }
+      ],
+      "store": [
+        { "word": "rootCa" },
+        { "word": "intermediateCa" }
+      ]
+    }
+  }
+}

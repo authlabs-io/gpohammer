@@ -1,0 +1,109 @@
+[
+  {
+    "id": "computer.policies.windows.security.firewall",
+    "parent": "computer.policies.windows.security",
+    "label": "Windows Defender Firewall with Advanced Security",
+    "page": true,
+    "note": "The firewall's Properties dialog (the three profiles and the IPsec Settings tab) is declared here; the rules have their own pages. The whole firewall is declared together, under computer.firewall: apply removes any firewall setting the GPO holds that is not declared (PRD-0017). A setting left out is Not configured. A profile's settings are those of GPMC's Properties dialog whichever editor wrote them; the older Windows Defender Firewall policies under Administrative Templates for the same settings are refused.",
+    "example": {
+      "at": "$.computer.firewall",
+      "value": {
+        "profiles": {
+          "domain": {
+            "firewallState": "on",
+            "inboundConnections": "block",
+            "outboundConnections": "allow",
+            "displayANotification": false,
+            "applyLocalFirewallRules": false,
+            "logging": { "name": "%windir%\\system32\\logfiles\\firewall\\pfirewall_Domain.log", "sizeLimitKb": 20480, "logDroppedPackets": true }
+          },
+          "public": { "firewallState": "on", "inboundConnections": "blockAllConnections" }
+        },
+        "ipsecSettings": {
+          "exemptIcmp": true,
+          "tunnelAuthorization": {
+            "computers": {
+              "authorized": [{ "sid": "S-1-5-21-1111111111-2222222222-3333333333-515", "name": "EXAMPLE\\Domain Computers" }]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.firewall.inbound-rules",
+    "parent": "computer.policies.windows.security.firewall",
+    "label": "Inbound Rules",
+    "page": true,
+    "note": "A rule declares name, enabled and action; every other field left out means Any or All, which is what GPMC stores, so deleting a line such as remoteIpAddresses widens the rule. A rule is matched by its whole content: changing a field shows as one rule removed and one added. A predefined Windows rule declares predefined with its ID and its name, description and group as the stored resource strings. The same fields serve the Outbound Rules page.",
+    "example": {
+      "at": "$.computer.firewall.inboundRules",
+      "value": [
+        {
+          "name": "Web from the local subnet",
+          "enabled": true,
+          "action": "allowTheConnection",
+          "protocol": "tcp",
+          "localPorts": ["443", "8000-8010"],
+          "remoteIpAddresses": ["localSubnet", "10.0.0.0/8"],
+          "profiles": ["domain"]
+        },
+        {
+          "name": "Admin tools, authenticated",
+          "enabled": true,
+          "action": "allowTheConnectionIfItIsSecure",
+          "secure": { "require": "encryption", "overrideBlockRules": true },
+          "program": "%ProgramFiles%\\Tool\\tool.exe",
+          "remoteComputers": {
+            "authorized": [{ "sid": "S-1-5-21-1111111111-2222222222-3333333333-1105", "name": "EXAMPLE\\PAW01$" }]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.firewall.outbound-rules",
+    "parent": "computer.policies.windows.security.firewall",
+    "label": "Outbound Rules",
+    "page": true,
+    "note": "Outbound rules take the same fields as the Inbound Rules page. A profile whose Outbound connections is Block needs a rule for each kind of traffic it should let out. A rule left at Any or All for a field is declared by leaving the field out.",
+    "example": {
+      "at": "$.computer.firewall.outboundRules",
+      "value": [
+        {
+          "name": "Block DNS off-site",
+          "enabled": true,
+          "action": "blockTheConnection",
+          "protocol": "udp",
+          "remotePorts": ["53"],
+          "service": "Dnscache",
+          "profiles": ["private", "public"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.policies.windows.security.firewall.connection-security-rules",
+    "parent": "computer.policies.windows.security.firewall",
+    "label": "Connection Security Rules",
+    "page": true,
+    "note": "A rule declares name, enabled and requirements, and its authentication unless requirements is doNotAuthenticate; every other field left out means Any. The authentication is declared on the rule in the wizard's words, and GPOHammer derives the authentication sets GPMC stores. Preshared keys are refused. A rule is matched by its whole content: changing a field shows as one rule removed and one added.",
+    "example": {
+      "at": "$.computer.firewall.connectionSecurityRules",
+      "value": [
+        {
+          "name": "Isolation",
+          "enabled": true,
+          "requirements": "requireInboundRequestOutbound",
+          "authentication": "computerAndUserKerberos"
+        },
+        {
+          "name": "Exempt the gateways",
+          "enabled": true,
+          "requirements": "doNotAuthenticate",
+          "endpoint2": ["10.0.0.1", "10.0.1.0/24"]
+        }
+      ]
+    }
+  }
+]

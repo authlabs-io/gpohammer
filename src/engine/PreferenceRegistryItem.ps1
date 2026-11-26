@@ -1,0 +1,966 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Matthew Shortland
+
+#Requires -PSEdition Core
+#Requires -Version 7.4
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# Preference registry items - PRD-0010, ADR-0011, project decisions 147-151.
+#
+# The Registry preference type's layer over the preference file codec. A registry item held in a
+# Registry file (a Registry item's attributes and its Properties element) and one declared in
+# <side>.preferences.registry, in GPMC's words, both become one GpoHammer.PreferenceRegistryItem,
+# so the two compare directly. Only what the two Registry probes and a test domain's files captured is
+# accepted; anything else is refused by name (docs/reference/live-probes.md, Registry probe and
+# Registry probe 02). A collection is refused by the codec (decision 147). Targets, apply once and
+# the rest of the Common tab are shared with every type (the engine's PreferenceFile.ps1).
+#
+# A value is declared in its type's natural form (decision 148): a number in decimal or in 0x hex,
+# the form being the base GPMC shows it in (displayDecimal); binary as hex, compared by its bytes;
+# REG_MULTI_SZ as a list. The default value is valueName (Default), and a key on its own has no
+# value fields; a Delete has no valueType or valueData, and a held Delete's type and data, which
+# GPMC keeps from before the Delete, are read and ignored (decision 149).
+
+$script:PreferenceRegistryItemAdr = 'docs/adr/0011-group-policy-preferences.md'
+$script:PreferenceRegistryItemType = 'Registry'
+$script:PreferenceRegistryItemPart = @{
+    Machine = 'computer.preferences.registry'
+    User    = 'user.preferences.registry'
+}
+# Each action: the declared word, Properties' action, and what it adds to the image (the probes).
+$script:PreferenceRegistryItemAction = @(
+    [pscustomobject]@{ Name = 'create'; Code = 'C'; Image = 0 }
+    [pscustomobject]@{ Name = 'replace'; Code = 'R'; Image = 1 }
+    [pscustomobject]@{ Name = 'update'; Code = 'U'; Image = 2 }
+    [pscustomobject]@{ Name = 'delete'; Code = 'D'; Image = 3 }
+)
+# Each value type GPMC offers, with its image family: the image is the family plus the action's
+# (a key on its own is family 0). Measured in the Registry probes; binary Delete, 18, is inferred.
+$script:PreferenceRegistryItemValueType = [ordered]@{
+    REG_SZ        = 5
+    REG_EXPAND_SZ = 5
+    REG_MULTI_SZ  = 5
+    REG_DWORD     = 10
+    REG_QWORD     = 10
+    REG_BINARY    = 15
+}
+# The hives GPMC offers on the Computer side (Registry probe 02), accepted on both sides (decision 152).
+$script:PreferenceRegistryItemHive = @(
+    'HKEY_CLASSES_ROOT', 'HKEY_CURRENT_USER', 'HKEY_LOCAL_MACHINE', 'HKEY_USERS', 'HKEY_CURRENT_CONFIG'
+)
+# A number's width in hex digits, as GPMC writes it, and its largest value.
+$script:PreferenceRegistryItemNumber = @{
+    REG_DWORD = [pscustomobject]@{ Digits = 8; Max = [uint64][uint32]::MaxValue }
+    REG_QWORD = [pscustomobject]@{ Digits = 16; Max = [uint64]::MaxValue }
+}
+# What YAML reads an unquoted whole number as, and what import hands on.
+$script:PreferenceRegistryItemInteger = @(
+    [byte], [sbyte], [int16], [uint16], [int32], [uint32], [int64], [uint64], [System.Numerics.BigInteger]
+)
+$script:PreferenceRegistryItemDefault = '(Default)'
+# The Registry element's attributes captured; GPMC writes them in this order (Registry probe 02).
+$script:PreferenceRegistryItemAttribute = @(
+    'clsid', 'name', 'status', 'image', 'desc', 'userContext', 'removePolicy', 'bypassErrors', 'changed', 'uid'
+)
+# Properties' attributes: every captured item has all of them, in this order.
+$script:PreferenceRegistryItemProperty = @(
+    'action', 'displayDecimal', 'default', 'hive', 'key', 'name', 'type', 'value'
+)
+$script:PreferenceRegistryItemField = @(
+    'action', 'hive', 'keyPath', 'valueName', 'valueType', 'valueData', 'description', 'options',
+    'preferenceTargets', 'targets'
+)
+$script:PreferenceRegistryItemHexPattern = '^0x[0-9A-Fa-f]+$'
+$script:PreferenceRegistryItemBinaryPattern = '^([0-9A-Fa-f]{2})*$'
+
+# An attribute's value as written, or $null when the node has none.
+$script:PreferenceRegistryItemValue = {
+    param ([object]$Node, [string]$Name)
+
+    $value = $null
+
+    foreach ($attribute in $Node.Attribute) {
+        if ($attribute.Name -ceq $Name) {
+            $value = $attribute.Value
+        }
+    }
+
+    $value
+}
+
+# A hex number's value, without its 0x, or $null when it does not fit in 64 bits.
+$script:PreferenceRegistryItemHex = {
+    param ([string]$Text)
+
+    $digits = $Text.Substring(2).TrimStart('0')
+
+    if ($digits.Length -gt 16) {
+        $null
+    } elseif ($digits.Length -eq 0) {
+        [uint64]0
+    } else {
+        [uint64]::Parse($digits, [System.Globalization.NumberStyles]::AllowHexSpecifier)
+    }
+}
+
+# The last part of a key's path: the name GPMC gives an item for a key or its default value.
+$script:PreferenceRegistryItemLeaf = {
+    param ([string]$KeyPath)
+
+    @($KeyPath -split '\\')[-1]
+}
+
+# One registry item, in the shape both reads give. Image is the one GPMC writes for its action and
+# type (decision 167): the held read gives the held type's, whatever the item holds; for a declared
+# one it is the writer's, REG_SZ for a delete.
+$script:PreferenceRegistryItemNew = {
+    param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
+
+    $image = $Field['Image']
+
+    if ($null -eq $image) {
+        $family = 0
+
+        if ($null -ne $Field['ValueType']) {
+            $family = $script:PreferenceRegistryItemValueType[$Field['ValueType']]
+        } elseif ($null -ne $Field['ValueName']) {
+            $family = 5
+        }
+
+        $action = @($script:PreferenceRegistryItemAction | Where-Object -FilterScript {
+                $_.Name -ceq $Field['Action']
+            })[0]
+        $image = [string]($family + $action.Image)
+    }
+
+    [pscustomobject]@{
+        PSTypeName           = 'GpoHammer.PreferenceRegistryItem'
+        Position             = $Position
+        Action               = $Field['Action']
+        Image                = $image
+        Hive                 = $Field['Hive']
+        KeyPath              = $Field['KeyPath']
+        ValueName            = $Field['ValueName']
+        ValueType            = $Field['ValueType']
+        ValueData            = $Field['ValueData']
+        Description          = $Field['Description']
+        StopOnError          = $Field['StopOnError']
+        RunAsUser            = $Field['RunAsUser']
+        RemoveWhenNotApplied = $Field['RemoveWhenNotApplied']
+        ApplyOnce            = $Field['ApplyOnce']
+        Target               = $Field['Target']
+        Item                 = $Item
+    }
+}
+
+# What a value means (decision 148): a number by its value and the base it is shown in, binary by
+# its bytes, any other as it is.
+$script:PreferenceRegistryItemDataMeaning = {
+    param ([object]$Type, [object]$Data)
+
+    if ($null -eq $Data) {
+        $null
+    } elseif ($Type -cin 'REG_DWORD', 'REG_QWORD') {
+        if ($Data -is [string]) {
+            'hex ' + (& $script:PreferenceRegistryItemHex -Text $Data)
+        } else {
+            'decimal ' + $Data
+        }
+    } elseif ($Type -ceq 'REG_BINARY') {
+        $Data.ToUpperInvariant()
+    } else {
+        Write-Output -InputObject $Data -NoEnumerate
+    }
+}
+
+# What a registry item means: every declared field, its value and targets by what they mean, so
+# two are equal exactly when they mean the same.
+$script:PreferenceRegistryItemMeaning = {
+    param ([object]$RegistryItem)
+
+    $fields = [ordered]@{}
+
+    foreach ($name in 'Action', 'Hive', 'KeyPath', 'ValueName', 'ValueType', 'Description', 'StopOnError',
+        'RunAsUser', 'RemoveWhenNotApplied', 'ApplyOnce') {
+        $fields[$name] = $RegistryItem.$name
+    }
+
+    $dataArgs = @{ Type = $RegistryItem.ValueType; Data = $RegistryItem.ValueData }
+    $fields['ValueData'] = & $script:PreferenceRegistryItemDataMeaning @dataArgs
+    $fields['Target'] = & $script:PreferenceTargetMeaning -ItemTarget $RegistryItem.Target
+
+    ConvertTo-Json -InputObject $fields -Compress -Depth 8
+}
+
+# How a drift item names a registry item: its hive and key, its value name, and its position.
+$script:PreferenceRegistryItemSubject = {
+    param ([object]$RegistryItem)
+
+    $text = "$($RegistryItem.Hive)\$($RegistryItem.KeyPath)"
+
+    if ($null -ne $RegistryItem.ValueName) {
+        $text += " : $($RegistryItem.ValueName)"
+    }
+
+    "$text at $($RegistryItem.Position)"
+}
+
+# A number as GPMC writes it: its digits in upper-case hex, as wide as its type.
+$script:PreferenceRegistryItemNumberText = {
+    param ([string]$Type, [object]$Data)
+
+    $value = if ($Data -is [string]) { & $script:PreferenceRegistryItemHex -Text $Data } else { [uint64]$Data }
+    $value.ToString('X' + $script:PreferenceRegistryItemNumber[$Type].Digits, [cultureinfo]::InvariantCulture)
+}
+
+# A new Registry item for a declared registry item, stamped as GPMC stamps an item it saves.
+$script:PreferenceRegistryItemNode = {
+    param ([object]$RegistryItem, [string]$Uid, [string]$Changed)
+
+    $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {
+                $_.type -ceq $script:PreferenceRegistryItemType
+            })[0].items)[0]
+    $action = @($script:PreferenceRegistryItemAction | Where-Object -FilterScript {
+            $_.Name -ceq $RegistryItem.Action
+        })[0]
+    $attribute = {
+        param ([string]$Name, [string]$Value)
+
+        [pscustomobject]@{ PSTypeName = 'GpoHammer.PreferenceAttribute'; Name = $Name; Value = $Value }
+    }
+
+    $leaf = & $script:PreferenceRegistryItemLeaf -KeyPath $RegistryItem.KeyPath
+    $isDefault = $RegistryItem.ValueName -ceq $script:PreferenceRegistryItemDefault
+    $name = $leaf
+    $status = $leaf
+    $valueName = ''
+
+    if ($isDefault) {
+        $status = $script:PreferenceRegistryItemDefault
+    } elseif ($null -ne $RegistryItem.ValueName) {
+        $name = $RegistryItem.ValueName
+        $status = $RegistryItem.ValueName
+        $valueName = $RegistryItem.ValueName
+    }
+
+    # A key on its own and a Delete are written as GPMC writes them with REG_SZ left picked.
+    $type = 'REG_SZ'
+    $family = 0
+    $data = ''
+    $display = '0'
+    $values = $null
+
+    if ($null -ne $RegistryItem.ValueName) {
+        $family = 5
+    }
+
+    if ($null -ne $RegistryItem.ValueType) {
+        $type = $RegistryItem.ValueType
+        $family = $script:PreferenceRegistryItemValueType[$type]
+
+        if ($type -cin 'REG_DWORD', 'REG_QWORD') {
+            $data = & $script:PreferenceRegistryItemNumberText -Type $type -Data $RegistryItem.ValueData
+            $display = if ($RegistryItem.ValueData -is [string]) { '0' } else { '1' }
+        } elseif ($type -ceq 'REG_MULTI_SZ') {
+            $data = @($RegistryItem.ValueData) -join ' '
+            $values = [pscustomobject]@{
+                PSTypeName = 'GpoHammer.PreferenceNode'
+                Name       = 'Values'
+                Attribute  = @()
+                Text       = $null
+                Child      = @(foreach ($line in @($RegistryItem.ValueData)) {
+                        [pscustomobject]@{
+                            PSTypeName = 'GpoHammer.PreferenceNode'
+                            Name       = 'Value'
+                            Attribute  = @()
+                            Text       = $line
+                            Child      = @()
+                        }
+                    })
+            }
+        } else {
+            $data = $RegistryItem.ValueData
+        }
+    }
+
+    $itemAttributes = [System.Collections.Generic.List[object]]::new()
+    $itemAttributes.Add((& $attribute -Name 'clsid' -Value $kind.clsid))
+    $itemAttributes.Add((& $attribute -Name 'name' -Value $name))
+    $itemAttributes.Add((& $attribute -Name 'status' -Value $status))
+    $itemAttributes.Add((& $attribute -Name 'image' -Value ([string]($family + $action.Image))))
+
+    foreach ($common in @(& $script:PreferenceFileEngineCommonAttribute -Item $RegistryItem)) {
+        $itemAttributes.Add($common)
+    }
+
+    $itemAttributes.Add((& $attribute -Name 'changed' -Value $Changed))
+    $itemAttributes.Add((& $attribute -Name 'uid' -Value $Uid))
+
+    $properties = @(
+        & $attribute -Name 'action' -Value $action.Code
+        & $attribute -Name 'displayDecimal' -Value $display
+        & $attribute -Name 'default' -Value $(if ($isDefault) { '1' } else { '0' })
+        & $attribute -Name 'hive' -Value $RegistryItem.Hive
+        & $attribute -Name 'key' -Value $RegistryItem.KeyPath
+        & $attribute -Name 'name' -Value $valueName
+        & $attribute -Name 'type' -Value $type
+        & $attribute -Name 'value' -Value $data
+    )
+
+    $children = [System.Collections.Generic.List[object]]::new()
+    $children.Add([pscustomobject]@{
+            PSTypeName = 'GpoHammer.PreferenceNode'
+            Name       = 'Properties'
+            Attribute  = $properties
+            Text       = $null
+            Child      = @(if ($null -ne $values) { $values })
+        })
+
+    # Apply once gets a new id with the new item (decision 141), as GPMC gives one when it is ticked.
+    $runOnceId = '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}'
+    $filters = & $script:PreferenceTargetFilters -ItemTarget $RegistryItem.Target -RunOnceId $runOnceId
+
+    if ($null -ne $filters) {
+        $children.Add($filters)
+    }
+
+    $node = [pscustomobject]@{
+        PSTypeName = 'GpoHammer.PreferenceNode'
+        Name       = $kind.element
+        Attribute  = $itemAttributes.ToArray()
+        Text       = $null
+        Child      = $children.ToArray()
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.PreferenceItem'
+        Position   = $RegistryItem.Position
+        Kind       = $kind.element
+        Clsid      = $kind.clsid
+        Name       = $name
+        Uid        = $Uid
+        Changed    = $Changed
+        Comment    = @()
+        Node       = $node
+    }
+}
+
+# A held value's data in its declared form, or a refusal: a number in decimal, or in lower-case hex
+# with no leading zeros when GPMC shows it in hex; binary as written; REG_MULTI_SZ as its Values.
+$script:PreferenceRegistryItemHeldData = {
+    param ([string]$Type, [string]$Value, [string]$Display, [object]$Values, [scriptblock]$Refuse)
+
+    if ($Type -cne 'REG_MULTI_SZ' -and $null -ne $Values) {
+        & $Refuse -Text "holds Values with type $Type; GPMC writes them for REG_MULTI_SZ alone"
+    }
+
+    if ($Type -cin 'REG_DWORD', 'REG_QWORD') {
+        $digits = $script:PreferenceRegistryItemNumber[$Type].Digits
+
+        if ($Value -cnotmatch "^[0-9A-F]{$digits}$") {
+            & $Refuse -Text "has $Type value '$Value'; GPMC writes $digits upper-case hex digits"
+        }
+
+        $number = [uint64]::Parse($Value, [System.Globalization.NumberStyles]::AllowHexSpecifier)
+
+        if ($Display -ceq '1') {
+            $number
+        } else {
+            '0x' + $number.ToString('x', [cultureinfo]::InvariantCulture)
+        }
+    } elseif ($Type -ceq 'REG_BINARY') {
+        if ($Value -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
+            & $Refuse -Text "has REG_BINARY value '$Value', which is not hex bytes"
+        }
+
+        $Value
+    } elseif ($Type -ceq 'REG_MULTI_SZ') {
+        $lines = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($child in @(if ($null -ne $Values) { $Values.Child })) {
+            if ($child.Name -cne 'Value' -or @($child.Attribute).Count -gt 0 -or @($child.Child).Count -gt 0) {
+                & $Refuse -Text "holds a Values element GPMC does not write (a '$($child.Name)')"
+            }
+
+            $lines.Add([string]$child.Text)
+        }
+
+        if (($lines -join ' ') -cne $Value) {
+            & $Refuse -Text "has REG_MULTI_SZ value '$Value', which is not its Values joined by spaces"
+        }
+
+        Write-Output -InputObject ([string[]]$lines.ToArray()) -NoEnumerate
+    } else {
+        $Value
+    }
+}
+
+# A declared value's data, checked against its type (decision 148), or a refusal.
+$script:PreferenceRegistryItemDeclaredData = {
+    param ([string]$Type, [object]$Data, [scriptblock]$Refuse)
+
+    if ($Type -cin 'REG_DWORD', 'REG_QWORD') {
+        $max = $script:PreferenceRegistryItemNumber[$Type].Max
+
+        if ($Data -is [string]) {
+            if ($Data -cnotmatch $script:PreferenceRegistryItemHexPattern) {
+                & $Refuse -Text ("has valueData '$Data', which is not a number: write it unquoted in decimal," +
+                    ' or in hex with 0x')
+            }
+
+            $number = & $script:PreferenceRegistryItemHex -Text $Data
+
+            if ($null -eq $number -or $number -gt $max) {
+                & $Refuse -Text "has valueData '$Data', which is too large for $Type"
+            }
+
+            $Data
+        } elseif ($null -ne $Data -and $Data.GetType() -in $script:PreferenceRegistryItemInteger) {
+            $big = [System.Numerics.BigInteger]$Data
+
+            if ($big -lt 0) {
+                & $Refuse -Text "has valueData '$Data', which is negative; $Type is unsigned"
+            }
+
+            if ($big -gt $max) {
+                & $Refuse -Text "has valueData '$Data', which is too large for $Type"
+            }
+
+            [uint64]$big
+        } else {
+            & $Refuse -Text ("has valueData '$Data', which is not a number: write it unquoted in decimal," +
+                ' or in hex with 0x')
+        }
+    } elseif ($Type -ceq 'REG_BINARY') {
+        if ($Data -isnot [string] -or $Data -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
+            & $Refuse -Text "has valueData '$Data', which is not hex bytes in quotes, two digits each"
+        }
+
+        $Data
+    } elseif ($Type -ceq 'REG_MULTI_SZ') {
+        $isList = $Data -is [System.Collections.IList] -and @($Data | Where-Object -FilterScript {
+                $_ -isnot [string]
+            }).Count -eq 0
+
+        if (-not $isList) {
+            & $Refuse -Text 'has valueData that is not a list of text, which REG_MULTI_SZ is'
+        }
+
+        Write-Output -InputObject ([string[]]@($Data)) -NoEnumerate
+    } else {
+        if ($Data -isnot [string]) {
+            & $Refuse -Text "has valueData '$Data', which is not text: quote it"
+        }
+
+        $Data
+    }
+}
+
+
+function Get-PreferenceRegistryItem {
+    <#
+        .SYNOPSIS
+            Reads the preference registry items a Registry preference file holds.
+
+        .DESCRIPTION
+            Emits one GpoHammer.PreferenceRegistryItem per Registry item, in file order: Position,
+            Action (create, replace, update, delete), Image (the one GPMC writes for the action and
+            the held type, whatever the item holds; decision 167), Hive, KeyPath, ValueName ((Default) for the
+            key's default value, null for a key on its own), ValueType and ValueData (null for a key
+            on its own and for a Delete), Description (decision 151), StopOnError, RunAsUser,
+            RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget) and Item, the
+            GpoHammer.PreferenceItem it was read from. A number is its value when GPMC shows it in
+            decimal, or text in lower-case hex with 0x and no leading zeros when in hex; binary is
+            its hex as written; REG_MULTI_SZ a list (decision 148).
+
+            Only what the Registry probes and a test domain's files captured is read. Refused, Category Codec,
+            naming the file and item: an attribute or child not captured (a disabled item); what
+            Get-PreferenceTarget refuses; a hidden target (decision 143); a Properties attribute
+            missing or not captured; no image; an action, hive, type, default or displayDecimal
+            value not captured; a key path that is empty or starts or ends with a backslash; a name or
+            status other than GPMC's; a value named (Default) (decision 149); a key on its own with
+            a type or data GPMC does not write; data not in GPMC's form for its type; Values on a
+            type but REG_MULTI_SZ, or not matching the value; Remove this item when it is no longer
+            applied without Replace or with apply once; and userContext, removePolicy or
+            bypassErrors written other than as captured.
+
+        .PARAMETER PreferenceFile
+            A Registry preference file, from Get-PreferenceFile.
+
+        .PARAMETER Side
+            The side the file is on, Machine or User: it decides the hives GPMC offers.
+
+        .PARAMETER NtAccountName
+            SID to name, from Get-NtAccountName, for import: given, each target's group is named as
+            the directory names it, and a group whose SID resolves to no account is refused,
+            Category Precondition, never stripped (project decision 145). Left out, groups keep the
+            names the file holds.
+
+        .EXAMPLE
+            $items = @(Get-PreferenceRegistryItem -PreferenceFile $gpt.MachineRegistryXml -Side Machine)
+
+            Reads the registry items a GPO's Computer side holds, in the order a client applies them.
+
+        .LINK
+            docs/adr/0011-group-policy-preferences.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.PreferenceRegistryItem')]
+    param (
+        # The Registry preference file.
+        [Parameter(Mandatory)]
+        [PSTypeName('GpoHammer.PreferenceFile')]
+        [pscustomobject]$PreferenceFile,
+
+        # The side the file is on.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # SID to name, from the adapter, for import.
+        [Parameter()]
+        [System.Collections.IDictionary]$NtAccountName
+    )
+
+    process {
+        $file = if ([string]::IsNullOrEmpty($PreferenceFile.Path)) {
+            'Preference file'
+        } else {
+            "Preference file '$($PreferenceFile.Path)'"
+        }
+
+        if ($PreferenceFile.Type -cne $script:PreferenceRegistryItemType) {
+            $text = "$file is a $($PreferenceFile.Type) file, not a Registry file"
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceRegistryItemAdr)
+        }
+
+        foreach ($item in $PreferenceFile.Item) {
+            $where = "$file registry item $($item.Position)"
+            $node = $item.Node
+            $refuse = {
+                param ([string]$Text)
+
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceRegistryItemAdr)
+            }
+            $value = {
+                param ([object]$Of, [string]$Name)
+
+                & $script:PreferenceRegistryItemValue -Node $Of -Name $Name
+            }
+
+            foreach ($attribute in $node.Attribute) {
+                if ($attribute.Name -cnotin $script:PreferenceRegistryItemAttribute) {
+                    & $refuse -Text "has attribute '$($attribute.Name)', which no registry item captured has"
+                }
+            }
+
+            foreach ($child in $node.Child) {
+                if ($child.Name -cnotin 'Properties', 'Filters') {
+                    & $refuse -Text "holds a '$($child.Name)', which no registry item captured has"
+                }
+            }
+
+            $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
+
+            if ($properties.Count -ne 1) {
+                & $refuse -Text (
+                    "has $($properties.Count) Properties elements; every registry item captured has one")
+            }
+
+            $held = $properties[0]
+
+            foreach ($attribute in $held.Attribute) {
+                if ($attribute.Name -cnotin $script:PreferenceRegistryItemProperty) {
+                    & $refuse -Text (
+                        "has Properties attribute '$($attribute.Name)', which no registry item captured has")
+                }
+            }
+
+            foreach ($name in $script:PreferenceRegistryItemProperty) {
+                if ($null -eq (& $value -Of $held -Name $name)) {
+                    & $refuse -Text "has no Properties attribute '$name'; every registry item captured has it"
+                }
+            }
+
+            $values = $null
+
+            foreach ($child in $held.Child) {
+                if ($child.Name -cne 'Values' -or $null -ne $values) {
+                    & $refuse -Text "holds a Properties child '$($child.Name)' GPMC does not write"
+                }
+
+                $values = $child
+            }
+
+            $code = & $value -Of $held -Name 'action'
+            $action = @($script:PreferenceRegistryItemAction | Where-Object -FilterScript { $_.Code -ceq $code })
+
+            if ($action.Count -eq 0) {
+                & $refuse -Text "has action '$code', which is not C, R, U or D"
+            }
+
+            $action = $action[0]
+            $isDelete = $action.Name -ceq 'delete'
+            $hive = & $value -Of $held -Name 'hive'
+
+            if ($hive -cnotin $script:PreferenceRegistryItemHive) {
+                $offered = $script:PreferenceRegistryItemHive -join ', '
+                & $refuse -Text "has hive '$hive', which GPMC does not offer on the $Side side ($offered)"
+            }
+
+            $keyPath = & $value -Of $held -Name 'key'
+
+            if ($keyPath.Length -eq 0 -or $keyPath.StartsWith('\') -or $keyPath.EndsWith('\')) {
+                & $refuse -Text "has key '$keyPath', which is not a key path"
+            }
+
+            $type = & $value -Of $held -Name 'type'
+
+            if ($type -cnotin @($script:PreferenceRegistryItemValueType.Keys)) {
+                $types = @($script:PreferenceRegistryItemValueType.Keys) -join ', '
+                & $refuse -Text "has type '$type', which is not one GPMC offers ($types)"
+            }
+
+            $display = & $value -Of $held -Name 'displayDecimal'
+            $default = & $value -Of $held -Name 'default'
+
+            foreach ($pair in @(@('displayDecimal', $display), @('default', $default))) {
+                if ($pair[1] -cnotin '0', '1') {
+                    & $refuse -Text "has $($pair[0]) '$($pair[1])', which is not 0 or 1"
+                }
+            }
+
+            $heldName = & $value -Of $held -Name 'name'
+            $data = & $value -Of $held -Name 'value'
+            $leaf = & $script:PreferenceRegistryItemLeaf -KeyPath $keyPath
+            $isKey = $default -ceq '0' -and $heldName.Length -eq 0
+
+            if ($default -ceq '1' -and $heldName.Length -gt 0) {
+                & $refuse -Text "is the default value with name '$heldName'; GPMC writes it with no name"
+            }
+
+            if ($heldName -ceq $script:PreferenceRegistryItemDefault) {
+                & $refuse -Text (
+                    "is a value named '$heldName', which is not supported: it reads as the default value")
+            }
+
+            $valueName = $null
+            $name = $leaf
+            $status = $leaf
+
+            if ($default -ceq '1') {
+                $valueName = $script:PreferenceRegistryItemDefault
+                $status = $script:PreferenceRegistryItemDefault
+            } elseif (-not $isKey) {
+                $valueName = $heldName
+                $name = $heldName
+                $status = $heldName
+            }
+
+            foreach ($pair in @(@('name', $name), @('status', $status))) {
+                $written = & $value -Of $node -Name $pair[0]
+
+                if ($written -cne $pair[1]) {
+                    & $refuse -Text "has $($pair[0]) '$written'; GPMC writes '$($pair[1])'"
+                }
+            }
+
+            $keyHeld = $type -cne 'REG_SZ' -or $data.Length -gt 0 -or $null -ne $values
+
+            if ($isKey -and -not $isDelete -and $keyHeld) {
+                & $refuse -Text "is a key on its own with type $type and value '$data'; GPMC writes REG_SZ, empty"
+            }
+
+            $dataArgs = @{ Type = $type; Value = $data; Display = $display; Values = $values; Refuse = $refuse }
+            $read = & $script:PreferenceRegistryItemHeldData @dataArgs
+            $family = if ($isKey) { 0 } else { $script:PreferenceRegistryItemValueType[$type] }
+
+            if ($null -eq (& $value -Of $node -Name 'image')) {
+                & $refuse -Text 'has no image; every registry item captured has one'
+            }
+
+            $commonArgs = @{
+                Node   = $node
+                Action = $action.Name
+                Where  = $where
+                Type   = 'Registry'
+                Refuse = $refuse
+            }
+
+            if ($PSBoundParameters.ContainsKey('NtAccountName')) {
+                $commonArgs['NtAccountName'] = $NtAccountName
+            }
+
+            $field = & $script:PreferenceFileEngineHeldCommon @commonArgs
+            $field['Action'] = $action.Name
+            $field['Image'] = [string]($family + $action.Image)
+            $field['Hive'] = $hive
+            $field['KeyPath'] = $keyPath
+            $field['ValueName'] = $valueName
+
+            # Decision 149: a key on its own has no value, and a Delete's type and data are ignored.
+            if (-not $isKey -and -not $isDelete) {
+                $field['ValueType'] = $type
+                $field['ValueData'] = $read
+            }
+
+            & $script:PreferenceRegistryItemNew -Position $item.Position -Field $field -Item $item
+        }
+    }
+}
+
+
+function New-PreferenceRegistryItem {
+    <#
+        .SYNOPSIS
+            Builds one preference registry item from its declaration in <side>.preferences.registry.
+
+        .DESCRIPTION
+            Emits one GpoHammer.PreferenceRegistryItem, in the shape Get-PreferenceRegistryItem
+            reads, Item null. The declaration is in GPMC's words (project decision 150): action,
+            hive, keyPath, options and targets; valueName, except for a key on its own; valueType and
+            valueData, for a value that is not deleted (decision 149); and description if it has
+            one (decision 151). valueData is in its type's natural form (decision 148): text, a list
+            of text for REG_MULTI_SZ, a number unquoted in decimal or in hex with 0x, binary as hex
+            in quotes.
+
+            Refused, Category Schema, naming its place: a field not listed; a field missing, or one
+            a key on its own or a Delete does not have; an action, hive or value type not listed; a
+            key path that is empty or starts or ends with a backslash; a value name that is empty;
+            data not in its type's form, negative, or too large for its type; and what the Common
+            tab refuses (options, removeWhenNotApplied without replace or with applyOnce, targets
+            ConvertFrom-PreferenceTarget refuses).
+
+        .PARAMETER Content
+            One registry item's declaration, a map from the definition's content.
+
+        .PARAMETER Position
+            Its place in the list, from 1.
+
+        .PARAMETER Side
+            The side it is declared on, Machine or User.
+
+        .EXAMPLE
+            $item = New-PreferenceRegistryItem -Content $items[0] -Position 1 -Side Machine
+
+            Builds the first registry item declared on the Computer side, to compare with the GPO's.
+
+        .LINK
+            docs/adr/0011-group-policy-preferences.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.PreferenceRegistryItem')]
+    param (
+        # One registry item's declaration.
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Content,
+
+        # Its place in the list, from 1.
+        [Parameter(Mandatory)]
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$Position,
+
+        # The side it is declared on.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side
+    )
+
+    process {
+        $part = $script:PreferenceRegistryItemPart[$Side]
+        $refuse = {
+            param ([string]$Text)
+
+            $at = "$part[$Position]"
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceRegistryItemAdr)
+        }
+
+        foreach ($key in $Content.Keys) {
+            if ([string]$key -cnotin $script:PreferenceRegistryItemField) {
+                & $refuse -Text "has field '$key', which a registry item does not have"
+            }
+        }
+
+        foreach ($name in 'action', 'hive', 'keyPath', 'options', 'targets') {
+            if (-not $Content.Contains($name)) {
+                & $refuse -Text "has no $name; every registry item states it"
+            }
+        }
+
+        $action = $Content['action']
+
+        if ($action -isnot [string] -or $action -cnotin @($script:PreferenceRegistryItemAction.Name)) {
+            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+        }
+
+        $hive = $Content['hive']
+
+        if ($hive -isnot [string] -or $hive -cnotin $script:PreferenceRegistryItemHive) {
+            $offered = $script:PreferenceRegistryItemHive -join ', '
+            & $refuse -Text "has hive '$hive', which GPMC does not offer on the $Side side ($offered)"
+        }
+
+        $keyPath = $Content['keyPath']
+
+        if ($keyPath -isnot [string] -or $keyPath.Length -eq 0 -or $keyPath.StartsWith('\') -or
+            $keyPath.EndsWith('\')) {
+            & $refuse -Text "has keyPath '$keyPath', which is not a key path"
+        }
+
+        $field = [ordered]@{ Action = $action; Hive = $hive; KeyPath = $keyPath; ValueName = $null }
+        $isDelete = $action -ceq 'delete'
+
+        if ($Content.Contains('valueName')) {
+            $valueName = $Content['valueName']
+
+            if ($valueName -isnot [string] -or $valueName.Length -eq 0) {
+                & $refuse -Text (
+                    "has valueName '$valueName', which is not a name; leave it out for a key on its own")
+            }
+
+            $field['ValueName'] = $valueName
+        }
+
+        $greyed = if ($null -eq $field['ValueName']) {
+            'is a key on its own with {0}, which a key has not'
+        } elseif ($isDelete) {
+            'is a delete with {0}, which GPMC greys out for Delete'
+        }
+
+        if ($null -ne $greyed) {
+            foreach ($name in 'valueType', 'valueData') {
+                if ($Content.Contains($name)) {
+                    & $refuse -Text ($greyed -f $name)
+                }
+            }
+        } else {
+            foreach ($name in 'valueType', 'valueData') {
+                if (-not $Content.Contains($name)) {
+                    & $refuse -Text "has no $name; a value that is not deleted states it"
+                }
+            }
+
+            $type = $Content['valueType']
+
+            if ($type -isnot [string] -or $type -cnotin @($script:PreferenceRegistryItemValueType.Keys)) {
+                $types = @($script:PreferenceRegistryItemValueType.Keys) -join ', '
+                & $refuse -Text "has valueType '$type', which is not one GPMC offers ($types)"
+            }
+
+            $field['ValueType'] = $type
+            $dataArgs = @{ Type = $type; Data = $Content['valueData']; Refuse = $refuse }
+            $field['ValueData'] = & $script:PreferenceRegistryItemDeclaredData @dataArgs
+        }
+
+        $commonArgs = @{
+            Content = $Content
+            Action  = $action
+            Where   = "$part[$Position]"
+            Refuse  = $refuse
+        }
+        $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
+
+        foreach ($key in $common.Keys) {
+            $field[$key] = $common[$key]
+        }
+
+        & $script:PreferenceRegistryItemNew -Position $Position -Field $field -Item $null
+    }
+}
+
+
+function Compare-PreferenceRegistryItem {
+    <#
+        .SYNOPSIS
+            Compares one side of a GPO's preference registry items with its definition's, as drift
+            items.
+
+        .DESCRIPTION
+            Pairs the two lists by meaning, in order (project decision 127), and emits a
+            GpoHammer.DriftItem, Part computer.preferences.registry or user.preferences.registry,
+            for each registry item not paired, in the order of the merged list: Remove for a held
+            one, Current the item, and Add for a declared one, Desired the item. Subject is its hive
+            and key path, its value name after ' : ', and its position in its own list. No item
+            carries a note (decision 133). An item changed in one field is one Remove and one Add.
+
+        .PARAMETER Gpo
+            The GPO definition's definition name.
+
+        .PARAMETER Side
+            The side compared, Machine or User.
+
+        .PARAMETER Current
+            The GPO's registry items on that side, from Get-PreferenceRegistryItem.
+
+        .PARAMETER Desired
+            The definition's registry items on that side, from New-PreferenceRegistryItem.
+
+        .EXAMPLE
+            Compare-PreferenceRegistryItem -Gpo 'tier0-dc' -Side Machine -Current $held -Desired $declared
+
+            Emits the registry items apply adds and removes on the Computer side.
+
+        .LINK
+            docs/adr/0011-group-policy-preferences.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.DriftItem')]
+    param (
+        # The GPO definition's definition name.
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Gpo,
+
+        # The side compared.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # The GPO's registry items on that side.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.PreferenceRegistryItem')]
+        [object[]]$Current,
+
+        # The definition's registry items on that side.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.PreferenceRegistryItem')]
+        [object[]]$Desired
+    )
+
+    process {
+        $meaning = {
+            param ([object[]]$Of)
+
+            foreach ($one in $Of) {
+                & $script:PreferenceRegistryItemMeaning -RegistryItem $one
+            }
+        }
+        $subject = {
+            param ([object[]]$Of)
+
+            foreach ($one in $Of) {
+                & $script:PreferenceRegistryItemSubject -RegistryItem $one
+            }
+        }
+        $driftArgs = @{
+            Where          = @{ Kind = 'gpo'; Definition = $Gpo; Part = $script:PreferenceRegistryItemPart[$Side] }
+            Current        = $Current
+            Desired        = $Desired
+            CurrentMeaning = [string[]]@(& $meaning -Of $Current)
+            DesiredMeaning = [string[]]@(& $meaning -Of $Desired)
+            CurrentSubject = [string[]]@(& $subject -Of $Current)
+            DesiredSubject = [string[]]@(& $subject -Of $Desired)
+        }
+        & $script:PreferenceFileEngineDrift @driftArgs
+    }
+}

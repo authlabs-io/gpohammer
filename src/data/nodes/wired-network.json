@@ -1,0 +1,36 @@
+[
+  {
+    "id": "computer.policies.windows.security.wired-network",
+    "parent": "computer.policies.windows.security",
+    "label": "Wired Network (IEEE 802.3) Policies",
+    "page": true,
+    "note": "A GPO holds at most one wired network policy, for Windows Vista and later. It is stored as a directory object under the GPO, not as a file in SYSVOL, and is declared whole: every field is written, and a switched-off group or value is the word off or none, so turning one off shows as a changed value (PRD-0024). Under useWindowsWiredAutoConfig false only name, description and that switch are declared. Under ieee8021x, declare peap or smartCardOrOtherCertificate, never both. The EAP-SIM, EAP-TTLS, EAP-AKA, EAP-AKA' and Tunnel EAP methods, and the Windows XP wireless policy, are refused.",
+    "example": {
+      "at": "$.computer.wiredPolicy",
+      "value": {
+        "name": "Corporate wired 802.1X",
+        "description": "Authenticates office wired ports with PEAP",
+        "useWindowsWiredAutoConfig": true,
+        "dontAllowSharedUserCredentials": false,
+        "blockPeriodMinutes": "none",
+        "ieee8021x": {
+          "authenticationMode": "userOrComputer",
+          "maxAuthenticationFailures": 3,
+          "cacheUserInformation": true,
+          "advanced8021x": "off",
+          "singleSignOn": "off",
+          "peap": {
+            "verifyServerCertificate": true,
+            "connectToTheseServers": "radius1.example.com;radius2.example.com",
+            "trustedRootCertificationAuthorities": ["A1B2C3D4E5F60718293A4B5C6D7E8F9012345678"],
+            "notifications": "tellUserIfServerNameOrRootNotSpecified",
+            "authenticationMethod": { "securedPassword": { "useWindowsLogonCredentials": true } },
+            "enableFastReconnect": true,
+            "disconnectIfNoCryptobinding": false,
+            "identityPrivacy": "none"
+          }
+        }
+      }
+    }
+  }
+]

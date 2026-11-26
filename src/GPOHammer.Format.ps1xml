@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The default views of the two commands' results (ADR-0001 rule 17, project decisions 84 and 87).
+    At a prompt a result is one line; a refused result leads with its refusal. $r.Drift and
+    $r.Cleanup keep PowerShell's own table, one row per item, for sorting and filtering. The shipped
+    script's table is src/render/, not this. These script blocks run outside the module, so they
+    call nothing of it.
+-->
+<Configuration>
+  <ViewDefinitions>
+    <View>
+      <Name>GpoHammer.RunResult</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.RunResult</TypeName>
+      </ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  if ($null -ne $_.Refusal) {
+                      "$($_.Mode): $($_.Outcome), exit $($_.ExitCode) - $($_.Refusal.Category): $($_.Refusal.Message)"
+                  } else {
+                      $count = @($_.Drift).Count
+                      $noun = if ($count -eq 1) { 'drift item' } else { 'drift items' }
+                      "$($_.Mode): $($_.Outcome), exit $($_.ExitCode), $count $noun in $($_.Path)"
+                  }
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GpoHammer.ImportResult</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.ImportResult</TypeName>
+      </ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  if ($null -ne $_.Refusal) {
+                      "Import: $($_.Outcome), exit $($_.ExitCode) - $($_.Refusal.Category): $($_.Refusal.Message)"
+                  } else {
+                      $files = @($_.File).Count
+                      $cleanups = @($_.Cleanup).Count
+                      $fileNoun = if ($files -eq 1) { 'file' } else { 'files' }
+                      $cleanupNoun = if ($cleanups -eq 1) { 'cleanup' } else { 'cleanups' }
+                      "Import: $($_.Outcome), exit $($_.ExitCode), $files $fileNoun and $cleanups $cleanupNoun in $($_.Path)"
+                  }
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GpoHammer.BlueprintExportResult</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.BlueprintExportResult</TypeName>
+      </ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  if ($null -ne $_.Refusal) {
+                      "Export: $($_.Outcome), exit $($_.ExitCode) - $($_.Refusal.Category): $($_.Refusal.Message)"
+                  } else {
+                      $files = @($_.Files).Count
+                      $count = @($_.Placeholders).Count
+                      $fileNoun = if ($files -eq 1) { 'file' } else { 'files' }
+                      $placeholderNoun = if ($count -eq 1) { 'placeholder' } else { 'placeholders' }
+                      $lines = @("Export: $($_.Outcome), exit $($_.ExitCode), $files $fileNoun and $count $placeholderNoun in $($_.Path)")
+
+                      foreach ($placeholder in @($_.Placeholders)) {
+                          $value = $placeholder.Value
+
+                          if ($value -is [System.Collections.IDictionary]) {
+                              $value = $value['file']
+                          }
+
+                          $where = $placeholder.Location[0]
+
+                          if ($placeholder.Location.Count -gt 1) {
+                              $where += " (+$($placeholder.Location.Count - 1) more)"
+                          }
+
+                          $lines += "  $($placeholder.Name)  $value  $where"
+                      }
+
+                      $lines -join [System.Environment]::NewLine
+                  }
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GpoHammer.BlueprintImportResult</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.BlueprintImportResult</TypeName>
+      </ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  if ($null -ne $_.Refusal) {
+                      "Import: $($_.Outcome), exit $($_.ExitCode) - $($_.Refusal.Category): $($_.Refusal.Message)"
+                  } else {
+                      $files = @($_.Files).Count
+                      $count = @($_.Placeholders).Count
+                      $fileNoun = if ($files -eq 1) { 'file' } else { 'files' }
+                      $placeholderNoun = if ($count -eq 1) { 'placeholder' } else { 'placeholders' }
+                      $lines = @("Import: $($_.Outcome), exit $($_.ExitCode), $files $fileNoun and $count $placeholderNoun in $($_.Path)")
+
+                      foreach ($file in @($_.Files)) {
+                          $lines += "  $($file.Action)  $($file.Kind)  $($file.Path)"
+                      }
+
+                      foreach ($placeholder in @($_.Placeholders)) {
+                          $lines += "  $($placeholder.Name)  $($placeholder.Value)  $($placeholder.Resolved)"
+                      }
+
+                      $lines -join [System.Environment]::NewLine
+                  }
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GpoHammer.AdmxCatalogFile</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.AdmxCatalogFile</TypeName>
+      </ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  "ADMX catalog: $($_.Policies) policies, $($_.Unsupported) that import refuses, from $($_.Store) in $($_.Path)"
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GpoHammer.SettingsCatalogEntry</Name>
+      <ViewSelectedBy>
+        <TypeName>GpoHammer.SettingsCatalogEntry</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader>
+            <Label>Label</Label>
+            <Width>40</Width>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Type</Label>
+            <Width>8</Width>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Id</Label>
+          </TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem>
+                <PropertyName>Label</PropertyName>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>Type</PropertyName>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>Id</PropertyName>
+              </TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>

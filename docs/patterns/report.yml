@@ -1,0 +1,99 @@
+# The settings report workflow for a policy repo in workingMode git-pr (decision 518). Copy it to
+# .github/workflows/report.yml. On a pull request that changes a GPO definition or a blueprint, it runs
+# Export-SettingsReport, which writes reports/gpos/<definition>.json for each definition whose report is
+# missing or stale, and commits them to the pull request's own branch. First it builds the repo's ADMX
+# catalog (Export-AdmxCatalog), which git does not keep, from the central store plan reads, so the reports
+# label admin template options as setup's did. It writes nothing to the domain. The
+# merge carries them, so nothing else pushes to main (decision 482). The Studio shows these reports.
+#
+# After a GPOHammer upgrade, "Run workflow" on main writes each report the new catalog changed and opens
+# one PR with them, on the branch gpohammer/reports.
+#
+# It pushes with SYNC_TOKEN, the repository secret sync-scopes.yml's header describes (decision 414), so
+# plan runs again on the new head. A report already current is not written again, so the run its own
+# push starts finds nothing and pushes nothing.
+name: report
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['policy/gpos/**', 'blueprints/**']
+  workflow_dispatch:
+
+# github.token only reads; SYNC_TOKEN pushes and opens the PR.
+permissions:
+  contents: read
+
+env:
+  REPORT_BRANCH: gpohammer/reports
+
+jobs:
+  report:
+    # A pull request from a fork gets no secrets, and its branch is not this repo's to push to.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # It reads only the central store, so it stays out of the domain group. A newer push to the same
+    # branch replaces this run: only the newest commit's reports are worth committing.
+    concurrency:
+      group: report-${{ github.head_ref || github.ref }}
+      cancel-in-progress: true
+    runs-on: [self-hosted, windows, gpohammer]
+    steps:
+      - name: Runner
+        # Every runner server must run the same GPOHammer version; the summary says which ran this.
+        shell: pwsh
+        run: |
+          $hammer = Get-Module -ListAvailable -Name GPOHammer | Sort-Object -Property Version -Descending |
+              Select-Object -First 1
+          "GPOHammer $($hammer.Version) on $env:COMPUTERNAME" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Token
+        shell: pwsh
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if (-not $env:SYNC_TOKEN) { throw 'SYNC_TOKEN is not set: add the repository secret (see the header)' }
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || 'main' }}  # the PR's branch, not GitHub's merge commit
+          token: ${{ secrets.SYNC_TOKEN }}  # the push below uses it, so plan runs on the new head
+
+      - name: Report
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
+          PDC_OVERRIDE: ${{ vars.PDC_OVERRIDE }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true  # a failed git or gh push fails the step
+          Import-Module -Name powershell-yaml -RequiredVersion 0.4.12
+          Import-Module -Name GPOHammer
+          $policy = Join-Path -Path $PWD -ChildPath 'policy'
+          $admxArgs = @{ Path = $policy; Confirm = $false }
+          if ($env:PDC_OVERRIDE) { $admxArgs.OverridePdcEmulator = $env:PDC_OVERRIDE }
+          $null = Export-AdmxCatalog @admxArgs
+          $written = @(Export-SettingsReport -Path $policy -Confirm:$false)
+          $lines = @('### GPOHammer settings reports', '')
+          if ($written.Count -eq 0) {
+              $lines += 'Every report is current; nothing to commit.'
+              $lines -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+              exit 0
+          }
+          $lines += @($written | ForEach-Object -Process { "- $($_.Kind) ``$($_.Name)``: $($_.Reason)" })
+          $lines -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- reports
+          git commit --quiet -m "Write $($written.Count) settings reports (run $env:GITHUB_RUN_ID)"
+          if ($env:HEAD_REF) {
+              git push origin "HEAD:refs/heads/$env:HEAD_REF"
+              exit 0
+          }
+          # Run by hand on main: one branch, rebuilt from main each run, and one PR.
+          git push --force origin "HEAD:refs/heads/$env:REPORT_BRANCH"
+          $open = gh pr list --head $env:REPORT_BRANCH --state open --json number --jq '.[0].number'
+          if (-not $open) {
+              gh pr create --base main --head $env:REPORT_BRANCH --title 'Refresh the settings reports' `
+                  --body ($lines -join "`n")
+          }
+          exit 0

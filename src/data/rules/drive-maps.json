@@ -1,0 +1,33 @@
+{
+  "about": "Drive Maps' declaration rules (ADR-0021 rule 7; decision 426): letter or firstAvailableFrom, and what a delete refuses, as each key's description states and the drive map engine enforces.",
+  "rules": [
+    {
+      "id": "drive-maps.one-letter",
+      "kind": "excludes",
+      "definition": "driveMap",
+      "keys": ["letter", "firstAvailableFrom"],
+      "text": "letter and firstAvailableFrom are not given together."
+    },
+    {
+      "id": "drive-maps.letter-needed",
+      "kind": "requiresOneOf",
+      "definition": "driveMap",
+      "keys": ["letter", "firstAvailableFrom"],
+      "text": "One of letter and firstAvailableFrom is given."
+    },
+    {
+      "id": "drive-maps.delete-takes-letter-only",
+      "kind": "variant",
+      "definition": "driveMap",
+      "key": "action",
+      "cases": [
+        {
+          "values": ["create", "replace", "update"],
+          "required": ["location"],
+          "allowed": ["firstAvailableFrom", "reconnect", "thisDrive", "allDrives"]
+        }
+      ],
+      "text": "location is required unless the action is delete, which refuses it, firstAvailableFrom, reconnect, thisDrive and allDrives."
+    }
+  ]
+}

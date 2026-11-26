@@ -1,0 +1,50 @@
+{
+  "about": "The firewall's declaration rules (ADR-0021 rule 7; decision 426): which keys a rule's protocol, action and requirements allow, as each key's description states and the firewall engine enforces (PRD-0017).",
+  "rules": [
+    {
+      "id": "firewall.ports-need-tcp-udp",
+      "kind": "variant",
+      "definition": "firewallRule",
+      "key": "protocol",
+      "cases": [
+        { "values": ["tcp", "udp"], "allowed": ["localPorts", "remotePorts"] },
+        { "values": ["icmpv4", "icmpv6"], "allowed": ["icmpTypes"] }
+      ],
+      "text": "localPorts and remotePorts are declared only with protocol tcp or udp, and icmpTypes only with icmpv4 or icmpv6."
+    },
+    {
+      "id": "firewall.secure-needs-secure-action",
+      "kind": "variant",
+      "definition": "firewallRule",
+      "key": "action",
+      "cases": [
+        { "values": ["allowTheConnectionIfItIsSecure"], "required": ["secure"] }
+      ],
+      "text": "secure is required with the action allowTheConnectionIfItIsSecure, and refused with any other."
+    },
+    {
+      "id": "firewall.endpoint-ports-need-tcp-udp",
+      "kind": "variant",
+      "definition": "connectionSecurityRule",
+      "key": "protocol",
+      "cases": [
+        { "values": ["tcp", "udp"], "allowed": ["endpoint1Port", "endpoint2Port"] }
+      ],
+      "text": "endpoint1Port and endpoint2Port are declared only with protocol tcp or udp."
+    },
+    {
+      "id": "firewall.authentication-by-requirements",
+      "kind": "variant",
+      "definition": "connectionSecurityRule",
+      "key": "requirements",
+      "cases": [
+        {
+          "values": ["requestInboundAndOutbound", "requireInboundRequestOutbound", "requireInboundAndOutbound"],
+          "required": ["authentication"],
+          "allowed": ["tunnel"]
+        }
+      ],
+      "text": "authentication is required unless requirements is doNotAuthenticate, which refuses it and a tunnel."
+    }
+  ]
+}

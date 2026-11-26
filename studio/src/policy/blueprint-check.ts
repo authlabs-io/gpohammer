@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Matthew Shortland
+
+// A GPO blueprint's reader rules beyond its schema (R9, GPOHammer decision 420), checked as
+// Get-GpoBlueprint checks them, with its words and positions, so the Studio says what validate and
+// import would refuse before the admin runs them. Held to GPOHammer's own test vectors
+// (tests/fixtures/blueprint-vectors/ in this repo). The rules, from GPOHammer's src/adapters/GpoBlueprint.ps1:
+//   - a header name is a placeholder name: group, user, computer, value or cert, then two or more
+//     digits (a reserved name such as domainDns is filled from the domain, never the header);
+//   - every '${' in the body begins ${valueNN} or a reserved name;
+//   - every placeholder the body (or a script file it names) uses has a header entry;
+//   - every header entry is used;
+//   - every script file the body names exists beside the blueprint.
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node } from 'yaml'
+import { checkBlueprint } from '@/lib/schemas'
+
+export type BlueprintError = {
+  /** The script file the error is in or about; undefined for the blueprint itself. */
+  file?: string
+  /** 1-based; null where the reader gives no position. */
+  line: number | null
+  column: number | null
+  /** The JSON Pointer of a schema error; null for the reader's own rules. */
+  path: string | null
+  message: string
+}
+
+/** A script file beside the blueprint, by the name the blueprint gives it: its text, or undefined when missing. */
+export type ScriptText = (name: string) => string | undefined
+
+const NAME = /^(group|user|computer|value|cert)[0-9]{2,}$/
+const RESERVED = ['domainNetBios', 'domainDns', 'domainDn']
+const REFERENCE = new RegExp(`^\\$\\{(value[0-9]{2,}|${RESERVED.join('|')})\\}`)
+const PRINCIPAL_KEYS = ['placeholder', 'domainRid', 'sid']
+/** Where a malformed reference's text is cut, so a long value is not quoted whole. */
+const SNIPPET = 30
+
+type Segment = string[]
+type Use = { name: string | null; segment: Segment; key: boolean; text?: string }
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** A path as the admin reads it: computer.policies[2], counting list items from 1. */
+function location(content: unknown, segment: Segment): string {
+  if (segment.length === 0) return 'the top level'
+  let text = ''
+  let value = content
+  for (const name of segment) {
+    if (Array.isArray(value)) {
+      text += `[${Number(name) + 1}]`
+      value = value[Number(name)]
+    } else {
+      text += (text ? '.' : '') + name
+      value = isObject(value) ? value[name] : undefined
+    }
+  }
+  return text
+}
+
+/** Every map holding one principal key alone: a principal slot, wherever the body holds one. */
+function principalSlots(value: unknown, segment: Segment, out: Segment[]) {
+  if (Array.isArray(value)) value.forEach((v, i) => principalSlots(v, [...segment, String(i)], out))
+  else if (isObject(value)) {
+    const keys = Object.keys(value)
+    if (keys.length === 1 && PRINCIPAL_KEYS.includes(keys[0])) out.push(segment)
+    else for (const k of keys) principalSlots(value[k], [...segment, k], out)
+  }
+}
+
+/** Every string holding '${', map keys included. */
+function strings(value: unknown, segment: Segment, out: { segment: Segment; key: boolean; text: string }[]) {
+  if (Array.isArray(value)) value.forEach((v, i) => strings(v, [...segment, String(i)], out))
+  else if (isObject(value))
+    for (const [k, v] of Object.entries(value)) {
+      if (k.includes('${')) out.push({ segment: [...segment, k], key: true, text: k })
+      strings(v, [...segment, k], out)
+    }
+  else if (typeof value === 'string' && value.includes('${')) out.push({ segment, key: false, text: value })
+}
+
+/** Every placeholder the body names, or, for a '${' that begins no placeholder, the text that does not. */
+function usesOf(content: Record<string, unknown>): Use[] {
+  const uses: Use[] = []
+  const slots: Segment[] = []
+  principalSlots(content, [], slots)
+  for (const slot of slots) {
+    const principal = slot.reduce<unknown>((v, s) => (v as Record<string, unknown>)[s], content) as Record<
+      string,
+      unknown
+    >
+    if ('placeholder' in principal)
+      uses.push({ name: String(principal.placeholder), segment: [...slot, 'placeholder'], key: false })
+  }
+  for (const side of ['computer', 'user']) {
+    const certificates = isObject(content[side]) ? (content[side] as Record<string, unknown>).certificates : undefined
+    if (Array.isArray(certificates))
+      certificates.forEach((c, i) =>
+        uses.push({
+          name: String((c as Record<string, unknown>).placeholder),
+          segment: [side, 'certificates', String(i), 'placeholder'],
+          key: false,
+        }),
+      )
+  }
+  for (const [k, v] of Object.entries(content)) {
+    if (k === 'placeholders') continue
+    const found: { segment: Segment; key: boolean; text: string }[] = []
+    strings(v, [k], found)
+    for (const f of found) {
+      let at = f.text.indexOf('${')
+      while (at >= 0) {
+        let rest = f.text.slice(at)
+        const match = REFERENCE.exec(rest)
+        if (match) {
+          uses.push({ name: match[1], segment: f.segment, key: f.key })
+          at += match[0].length
+        } else {
+          const close = rest.indexOf('}')
+          if (close >= 0) rest = rest.slice(0, close + 1)
+          if (rest.length > SNIPPET) rest = `${rest.slice(0, SNIPPET)}...`
+          uses.push({ name: null, segment: f.segment, key: f.key, text: rest })
+          at += 2
+        }
+        at = f.text.indexOf('${', at)
+      }
+    }
+  }
+  return uses
+}
+
+/** Each script file the body names, once each ignoring case, in the order written. */
+export function scriptNames(content: Record<string, unknown>): string[] {
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const side of ['computer', 'user']) {
+    const scripts = isObject(content[side]) ? (content[side] as Record<string, unknown>).scripts : undefined
+    if (!isObject(scripts)) continue
+    for (const event of Object.values(scripts)) {
+      if (!isObject(event)) continue
+      for (const list of Object.values(event)) {
+        if (!Array.isArray(list)) continue
+        for (const entry of list)
+          if (isObject(entry) && 'file' in entry && !seen.has(String(entry.file).toLowerCase())) {
+            seen.add(String(entry.file).toLowerCase())
+            names.push(String(entry.file))
+          }
+      }
+    }
+  }
+  return names
+}
+
+/** A script file's text as GPOHammer reads it: UTF-16 after a UTF-16 BOM, else byte for byte. */
+export function scriptText(bytes: Uint8Array): string {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  return Array.from(bytes, (b) => String.fromCharCode(b)).join('')
+}
+
+/**
+ * What Get-GpoBlueprint refuses in a blueprint, every error, by line and column. Script files are
+ * read through `script`; without it they are not checked. An empty list: the blueprint reads.
+ */
+export function checkBlueprintRules(text: string, script?: ScriptText): BlueprintError[] {
+  const lines = new LineCounter()
+  const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true })
+  const at = (offset: number) => {
+    const p = lines.linePos(offset)
+    return { line: p.line, column: p.col }
+  }
+  if (doc.errors.length > 0) {
+    const e = doc.errors[0]
+    return [{ ...at(e.pos[0]), path: null, message: e.message }]
+  }
+  const content: unknown = doc.toJS()
+  const schema = checkBlueprint(content)
+  if (!schema.ok)
+    return schema.errors.map((e) => {
+      const segment = e.instancePath.split('/').slice(1)
+      const extra = (e.params as { additionalProperty?: string }).additionalProperty
+      const path = extra === undefined ? e.instancePath : `${e.instancePath}/${extra}`
+      return { ...position(extra === undefined ? segment : [...segment, extra], true), path, message: e.message ?? '' }
+    })
+  const body = content as Record<string, unknown>
+  const header = isObject(body.placeholders) ? body.placeholders : {}
+
+  /** Where a path's node starts: its key's, when `key` and the last segment is a map key. */
+  function position(segment: Segment, key: boolean) {
+    let node: unknown = doc.contents
+    let keyNode: Node | null = null
+    for (const name of segment) {
+      let next: unknown = null
+      keyNode = null
+      if (isMap(node)) {
+        const pair = node.items.find((p) => isScalar(p.key) && String(p.key.value) === name)
+        if (pair) {
+          keyNode = pair.key as Node
+          next = pair.value
+        }
+      } else if (isSeq(node)) next = node.items[Number(name)] ?? null
+      if (!next) break
+      node = next
+    }
+    const mark = key && keyNode ? keyNode : (node as Node | null)
+    return mark?.range ? at(mark.range[0]) : { line: null, column: null }
+  }
+
+  const errors: BlueprintError[] = []
+  const used = new Set<string>()
+  if (script)
+    for (const name of scriptNames(body)) {
+      const file = script(name)
+      if (file === undefined) {
+        errors.push({
+          file: name,
+          line: null,
+          column: null,
+          path: null,
+          message: `script file '${name}', which the blueprint names, does not exist`,
+        })
+        continue
+      }
+      const pattern = new RegExp(REFERENCE.source.slice(1), 'g')
+      for (const m of file.matchAll(pattern)) {
+        if (RESERVED.includes(m[1])) continue
+        used.add(m[1])
+        if (!(m[1] in header)) {
+          const start = file.lastIndexOf('\n', m.index - 1) + 1
+          errors.push({
+            file: name,
+            line: file.slice(0, m.index).split('\n').length,
+            column: m.index - start + 1,
+            path: null,
+            message: `placeholder '${m[1]}' has no entry in placeholders`,
+          })
+        }
+      }
+    }
+
+  const found: { segment: Segment; key: boolean; message: string }[] = []
+  for (const use of usesOf(body)) {
+    const where = location(body, use.segment)
+    if (use.name === null)
+      found.push({
+        ...use,
+        message: `${where}: '${use.text}' is not a placeholder; one inside a value is written \${valueNN}, such as \${value01}, or is \${domainNetBios}, \${domainDns} or \${domainDn}`,
+      })
+    else if (!RESERVED.includes(use.name)) {
+      used.add(use.name)
+      if (!(use.name in header))
+        found.push({ ...use, message: `${where}: placeholder '${use.name}' has no entry in placeholders` })
+    }
+  }
+  for (const name of Object.keys(header)) {
+    const segment = ['placeholders', name]
+    const where = location(body, segment)
+    if (!NAME.test(name))
+      found.push({
+        segment,
+        key: true,
+        message: `${where}: '${name}' is not a placeholder name: group, user, computer, value or cert, then two or more digits, such as group01`,
+      })
+    else if (!used.has(name))
+      found.push({ segment, key: true, message: `${where}: placeholder '${name}' is used nowhere in the body` })
+  }
+  for (const f of found) errors.push({ ...position(f.segment, f.key), path: null, message: f.message })
+
+  // As the refusal lists them: by line and column, an error with no position first.
+  return errors
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => (a.e.line ?? 0) - (b.e.line ?? 0) || (a.e.column ?? 0) - (b.e.column ?? 0) || a.i - b.i)
+    .map(({ e }) => e)
+}

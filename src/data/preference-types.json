@@ -1,0 +1,156 @@
+{
+  "comment": "Preference types the preference file codec accepts (ADR-0011, project decision 125): only those captured, each with its preference file's folder, its root element and clsid, and the item kinds captured in it with their clsids. Every value is spelled as GPMC writes it in the files under tests/fixtures/gpp/ (a test domain's nine preference files, the Drives probe, 2026-10-23/24, the Files, Folders and Shortcuts probes, 2026-10-25, the Local Users and Groups probe, 2026-10-28, probe-random, 2026-10-28, for the nine preference setting types, decision 205, and probe-random-02, 2026-10-29, for Folder Options, Regional Options and shared printers, decision 206); a clsid is matched ignoring case. A preference type or item kind not listed here is refused by name, never guessed. Code never carries these GUIDs as literals (lint rule NoExtensionGuids).",
+  "types": [
+    {
+      "type": "Drives",
+      "root": "Drives",
+      "clsid": "{8FDDCC1A-0C3C-43cd-A6B4-71A6DF20DA8C}",
+      "items": [
+        { "element": "Drive", "clsid": "{935D1B74-9CB8-4e3c-9914-7DD559B7A417}" }
+      ]
+    },
+    {
+      "type": "Registry",
+      "root": "RegistrySettings",
+      "clsid": "{A3CCFC41-DFDB-43a5-8D26-0FE8B954DA51}",
+      "items": [
+        { "element": "Registry", "clsid": "{9CD4B2F4-923D-47f5-A062-E897DD1DAD50}" }
+      ]
+    },
+    {
+      "type": "ScheduledTasks",
+      "root": "ScheduledTasks",
+      "clsid": "{CC63F200-7309-4ba0-B154-A71CD118DBCC}",
+      "items": [
+        { "element": "TaskV2", "clsid": "{D8896631-B747-47a7-84A6-C155337F3BC8}" },
+        { "element": "ImmediateTaskV2", "clsid": "{9756B581-76EC-4169-9AFC-0CA8D43ADB5F}" }
+      ]
+    },
+    {
+      "type": "Services",
+      "root": "NTServices",
+      "clsid": "{2CFB484A-4E96-4b5d-A0B6-093D2F91E6AE}",
+      "items": [
+        { "element": "NTService", "clsid": "{AB6F0B67-341F-4e51-92F9-005FBFBA1A43}" }
+      ]
+    },
+    {
+      "type": "Files",
+      "root": "Files",
+      "clsid": "{215B2E53-57CE-475c-80FE-9EEC14635851}",
+      "items": [
+        { "element": "File", "clsid": "{50BE44C8-567A-4ed1-B1D0-9234FE1F38AF}" }
+      ]
+    },
+    {
+      "type": "Folders",
+      "root": "Folders",
+      "clsid": "{77CC39E7-3D16-4f8f-AF86-EC0BBEE2C861}",
+      "items": [
+        { "element": "Folder", "clsid": "{07DA02F5-F9CD-4397-A550-4AE21B6B4BD3}" }
+      ]
+    },
+    {
+      "type": "Shortcuts",
+      "root": "Shortcuts",
+      "clsid": "{872ECB34-B2EC-401b-A585-D32574AA90EE}",
+      "items": [
+        { "element": "Shortcut", "clsid": "{4F2F7C55-2790-433e-8127-0739D1CFA327}" }
+      ]
+    },
+    {
+      "type": "Groups",
+      "root": "Groups",
+      "clsid": "{3125E937-EB16-4b4c-9934-544FC6D24D26}",
+      "items": [
+        { "element": "Group", "clsid": "{6D4A79E4-529C-4481-ABD0-F5BD7EA93BA7}" },
+        { "element": "User", "clsid": "{DF5F1855-51E5-4d24-8B1A-D9BDE98BA1D1}" }
+      ]
+    },
+    {
+      "type": "DataSources",
+      "root": "DataSources",
+      "clsid": "{380F820F-F21B-41ac-A3CC-24D4F80F067B}",
+      "items": [
+        { "element": "DataSource", "clsid": "{5C209626-D820-4d69-8D50-1FACD6214488}" }
+      ]
+    },
+    {
+      "type": "Devices",
+      "root": "Devices",
+      "clsid": "{4DD26924-3F32-47aa-BF33-36D51BD1E54E}",
+      "items": [
+        { "element": "Device", "clsid": "{2E1C95D0-85FB-403a-A57C-A508854FB7C8}" }
+      ]
+    },
+    {
+      "type": "EnvironmentVariables",
+      "root": "EnvironmentVariables",
+      "clsid": "{BF141A63-327B-438a-B9BF-2C188F13B7AD}",
+      "items": [
+        { "element": "EnvironmentVariable", "clsid": "{78570023-8373-4a19-BA80-2F150738EA19}" }
+      ]
+    },
+    {
+      "type": "IniFiles",
+      "root": "IniFiles",
+      "clsid": "{694C651A-08F2-47fa-A427-34C4F62BA207}",
+      "items": [
+        { "element": "Ini", "clsid": "{EEFACE84-D3D8-4680-8D4B-BF103E759448}" }
+      ]
+    },
+    {
+      "type": "NetworkOptions",
+      "root": "NetworkOptions",
+      "clsid": "{09686AD1-5D80-48ee-A940-690A6DF02A90}",
+      "items": [
+        { "element": "DUN", "clsid": "{9B0D030D-9396-49c1-8DEF-08B35B5BB79E}" },
+        { "element": "VPN", "clsid": "{0532F359-3205-4d32-ADB7-9AEC6402BECF}" }
+      ]
+    },
+    {
+      "type": "NetworkShares",
+      "root": "NetworkShareSettings",
+      "clsid": "{520870D8-A6E7-47e8-A8D8-E6A4E76EAEC2}",
+      "items": [
+        { "element": "NetShare", "clsid": "{2888C5E7-94FC-4739-90AA-2C1536D68BC0}" }
+      ]
+    },
+    {
+      "type": "PowerOptions",
+      "root": "PowerOptions",
+      "clsid": "{7B0F9381-C3B8-4525-8167-87349B671D94}",
+      "items": [
+        { "element": "GlobalPowerOptionsV2", "clsid": "{2B130A62-fc14-4572-91C3-5435C6A0C3FC}" }
+      ]
+    },
+    {
+      "type": "Printers",
+      "root": "Printers",
+      "clsid": "{1F577D12-3D1B-471e-A1B7-060317597B9C}",
+      "items": [
+        { "element": "SharedPrinter", "clsid": "{9A5E9697-9095-436d-A0EE-4D128FDFBCE5}" },
+        { "element": "PortPrinter", "clsid": "{C3A739D2-4A44-401e-9F9D-88E5E77DFB3E}" },
+        { "element": "LocalPrinter", "clsid": "{F08996D5-568B-45f5-BB7A-D3FB1E370B0A}" }
+      ]
+    },
+    {
+      "type": "FolderOptions",
+      "root": "FolderOptions",
+      "clsid": "{8AB5F5D7-F676-48ab-A94E-1186E120EFDC}",
+      "items": [
+        { "element": "FileType", "clsid": "{580C4D3B-7A89-44d0-92D2-C105702C7BD0}" },
+        { "element": "GlobalFolderOptionsVista", "clsid": "{DBF1E3CD-4CA2-407c-BE84-5F67D3BE754D}" },
+        { "element": "OpenWith", "clsid": "{100B9C09-906A-4f5a-9C41-1BD98B6CA022}" }
+      ]
+    },
+    {
+      "type": "RegionalOptions",
+      "root": "Regional",
+      "clsid": "{BDBA23C2-DE02-434e-8D89-13E53CB6710B}",
+      "items": [
+        { "element": "RegionalOptions", "clsid": "{C126A328-BECF-4acc-BA8D-C9C7F6B84E49}" }
+      ]
+    }
+  ]
+}

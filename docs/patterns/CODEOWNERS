@@ -1,0 +1,9 @@
+# Who approves a change to this policy repo (GPOHammer decisions 479, 482). setup.ps1 copies this file to
+# .github/CODEOWNERS in workingMode git-pr. Replace the team below with yours before you push.
+#
+# A team of two people at least: the scopes sync and apply open their PRs as SYNC_TOKEN's owner, and
+# GitHub does not let anyone approve their own PR. A team needs a GitHub organisation; a repo owned by a
+# person lists people instead, as `* @first-approver @second-approver`.
+#
+# One line for the whole repo: every change to policy/ reaches the domain, so every change needs them.
+* @your-org/gpo-approvers

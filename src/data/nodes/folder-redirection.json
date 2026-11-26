@@ -1,0 +1,107 @@
+[
+  { "id": "user.policies.windows.folder-redirection", "parent": "user.policies.windows", "label": "Folder Redirection" },
+  {
+    "id": "user.policies.windows.folder-redirection.appdata-roaming",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "AppData(Roaming)",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is AppData\\Roaming under the user's own folder in the root path. A GPO written by GPMC may hold a folder it set back to Not configured; import lists that as a cleanup and apply removes it.",
+    "example": { "at": "$.user.folderRedirection.appDataRoaming", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "redirectTheFolderBackToTheLocalUserprofileLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.desktop",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Desktop",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Desktop under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.desktop", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.start-menu",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Start Menu",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Start Menu under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.startMenu", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.documents",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Documents",
+    "page": true,
+    "note": "Documents is the only folder that can go to the user's home directory, and the folder that Pictures, Music and Videos can follow. A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Documents under the user's own folder in the root path. An advanced folder lists its groups in GPMC's order, one target per group.",
+    "example": { "at": "$.user.folderRedirection.documents", "value": { "setting": "advanced", "securityGroupMembership": [ { "group": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-1601", "name": "EXAMPLE\\Sales" }, "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\sales$" }, { "group": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-1602", "name": "EXAMPLE\\Staff" }, "targetFolderLocation": "redirectToTheUsersHomeDirectory" } ], "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.pictures",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Pictures",
+    "page": true,
+    "note": "Pictures can follow the Documents folder, which redirects it with Documents, as a subfolder named My Pictures. A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Pictures under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.pictures", "value": { "setting": "followTheDocumentsFolder" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.music",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Music",
+    "page": true,
+    "note": "Music can follow the Documents folder, which redirects it with Documents, as a subfolder named My Music. A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Music under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.music", "value": { "setting": "basic", "targetFolderLocation": "redirectToTheFollowingLocation", "rootPath": "\\\\fs.example.com\\media$\\Music", "grantTheUserExclusiveRights": false, "moveTheContentsToTheNewLocation": false, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.videos",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Videos",
+    "page": true,
+    "note": "Videos can follow the Documents folder, which redirects it with Documents, as a subfolder named My Videos. A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Videos under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.videos", "value": { "setting": "followTheDocumentsFolder" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.favorites",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Favorites",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Favorites under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.favorites", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.contacts",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Contacts",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Contacts under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.contacts", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.downloads",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Downloads",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Downloads under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.downloads", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.links",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Links",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Links under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.links", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.searches",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Searches",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Searches under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.searches", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  },
+  {
+    "id": "user.policies.windows.folder-redirection.saved-games",
+    "parent": "user.policies.windows.folder-redirection",
+    "label": "Saved Games",
+    "page": true,
+    "note": "A folder left out is not configured, and apply removes any redirection the GPO holds for it. With Create a folder for each user under the root path, the folder is Saved Games under the user's own folder in the root path.",
+    "example": { "at": "$.user.folderRedirection.savedGames", "value": { "setting": "basic", "targetFolderLocation": "createAFolderForEachUserUnderTheRootPath", "rootPath": "\\\\fs.example.com\\home$", "grantTheUserExclusiveRights": true, "moveTheContentsToTheNewLocation": true, "policyRemoval": "leaveTheFolderInTheNewLocation" } }
+  }
+]

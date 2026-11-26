@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:scopes:1",
+  "title": "GPOHammer scopes file",
+  "description": "policy/scopes.yaml: every scope in the domain (the domain head, every OU, and every site in a one-domain forest) by distinguished name and objectGUID, in tree order. Tool state, not a declaration, so it has no kind field; written by Import-ScopesFile. A recorded scope is managed only when a link order file names it (ADR-0003 rules 6 and 10, PRD-0033, project decisions 346, 404 and 405). Read by Get-ScopesFile, which refuses a repeated distinguished name (compared canonically) or GUID itself.",
+  "type": "object",
+  "required": ["scopes"],
+  "additionalProperties": false,
+  "properties": {
+    "scopes": {
+      "description": "Every scope: the domain, then OUs parent before child with siblings by name ignoring case, then sites by name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/scope" }
+    }
+  },
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "required": ["dn", "guid"],
+      "additionalProperties": false,
+      "properties": {
+        "dn": {
+          "description": "the scope's distinguished name, as AD spells it",
+          "type": "string",
+          "minLength": 1
+        },
+        "guid": {
+          "$comment": "The scope's objectGUID, which a rename or move keeps (decision 405 item 5).",
+          "description": "a quoted, braced upper-case GUID such as '{31B2F340-016D-11D2-945F-00C04FB984F9}'",
+          "type": "string",
+          "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$"
+        }
+      }
+    }
+  }
+}

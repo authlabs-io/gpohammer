@@ -1,0 +1,51 @@
+[
+  {
+    "id": "creator-owners",
+    "text": "Make {group} a member of Group Policy Creator Owners, so it can create GPOs.",
+    "object": "Group Policy Creator Owners, its member list",
+    "apply": "Creates each new GPO with New-GPO, then writes the apply group's entry on it before removing the gMSA's own creator entry.",
+    "when": "always"
+  },
+  {
+    "id": "wmi-filters",
+    "text": "Give {group} full control of the WMI filters under CN=SOM,CN=WMIPolicy,CN=System,{domainDn}.",
+    "object": "CN=SOM,CN=WMIPolicy,CN=System,{domainDn}: create and delete msWMI-Som, full control inherited by each msWMI-Som",
+    "apply": "Creates, changes and deletes WMI filters.",
+    "when": "always"
+  },
+  {
+    "id": "links",
+    "text": "Let {group} write gPLink and gPOptions on {domainDn} and every OU below it.",
+    "object": "{domainDn} and every OU below it: gPLink and gPOptions",
+    "apply": "Writes each link, its enforced and disabled state, and whether an OU blocks inheritance.",
+    "when": "always"
+  },
+  {
+    "id": "gpo-edit",
+    "text": "Give {group} Edit settings, delete, modify security on each of the {gpoCount} existing GPOs.",
+    "object": "Every existing GPO, AD object and SYSVOL folder",
+    "apply": "Writes each GPO's settings, name, status, permissions and WMI filter, and deletes it when its definition is gone.",
+    "when": "always"
+  },
+  {
+    "id": "site-links",
+    "text": "Let {group} write gPLink and gPOptions on CN=Sites,{configDn}, where the import found site link orders.",
+    "object": "CN=Sites,{configDn}: gPLink and gPOptions",
+    "apply": "Writes each site's links.",
+    "when": "siteLinks"
+  },
+  {
+    "id": "working-folder",
+    "text": "Give {group} Modify on {folder}, the working folder, inherited by its files and folders.",
+    "object": "The working folder, in folder mode: Modify, inherited by its files and folders",
+    "apply": "Takes the apply lock and writes what a run keeps there: bindings.yaml after a create, and the files under .gpohammer.",
+    "when": "folderMode"
+  },
+  {
+    "id": "leave-domain-admins",
+    "text": "Remove {gmsa} from Domain Admins, last, once the rights above are granted and read back.",
+    "object": "Domain Admins, its member list",
+    "apply": "Nothing; setup removes the membership an earlier setup gave.",
+    "when": "inDomainAdmins"
+  }
+]

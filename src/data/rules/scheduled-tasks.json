@@ -1,0 +1,34 @@
+{
+  "about": "Scheduled Tasks' declaration rules (ADR-0021 rule 7; decision 426): which account key a task's logon type takes, and which fields each trigger type declares, as each key's description states and the scheduled task engine enforces.",
+  "rules": [
+    {
+      "id": "scheduled-tasks.account-by-logon-type",
+      "kind": "variant",
+      "definition": "scheduledTaskTask",
+      "key": "principal.logonType",
+      "cases": [
+        { "values": ["interactive", "s4u"], "required": ["principal.userId"] },
+        { "values": ["group"], "required": ["principal.groupId"] }
+      ],
+      "text": "principal.userId is required with logonType interactive or s4u, and principal.groupId with group; each refuses the other."
+    },
+    {
+      "id": "scheduled-tasks.trigger-fields-by-type",
+      "kind": "variant",
+      "definition": "scheduledTaskTrigger",
+      "key": "type",
+      "cases": [
+        { "values": ["time"], "required": ["randomDelay"] },
+        { "values": ["daily"], "required": ["daysInterval", "randomDelay"] },
+        { "values": ["weekly"], "required": ["weeksInterval", "daysOfWeek", "randomDelay"] },
+        { "values": ["monthly"], "required": ["daysOfMonth", "monthOfYear", "runOnLastDayOfMonth", "randomDelay"] },
+        { "values": ["monthlyDOW"], "required": ["daysOfWeek", "monthOfYear", "weeksOfMonth", "runOnLastWeekOfMonth", "randomDelay"] },
+        { "values": ["logon"], "required": ["delay", "userId"] },
+        { "values": ["boot", "registration"], "required": ["delay"] },
+        { "values": ["event"], "required": ["delay", "subscription"] },
+        { "values": ["sessionStateChange"], "required": ["delay", "userId", "stateChange"] }
+      ],
+      "text": "Each trigger type declares its own fields and refuses the others'; idle declares none."
+    }
+  ]
+}

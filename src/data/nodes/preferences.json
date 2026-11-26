@@ -1,0 +1,632 @@
+[
+  {
+    "id": "user.preferences.windows.drive-maps",
+    "parent": "user.preferences.windows",
+    "label": "Drive Maps",
+    "page": true,
+    "note": "Each item maps, changes or removes one drive letter. An item states its letter or the first available letter to start from, never both. A delete states its letter, label and Common tab only. Remove this item when it is no longer applied makes the action Replace, as GPMC does. Drive maps in the GPO that the file leaves out are drift, and apply removes them. Connect as is not supported.",
+    "example": {
+      "at": "$.user.preferences.driveMaps",
+      "value": [
+        { "letter": "H", "action": "update", "location": "\\\\fs01.example.com\\home$\\%username%", "label": "Home", "reconnect": true, "thisDrive": "show" },
+        { "firstAvailableFrom": "P", "action": "create", "location": "\\\\fs01.example.com\\projects", "preferenceTargets": { "hrStaff": { "securityGroup": { "group": { "name": "EXAMPLE\\HR Staff" }, "groupMemberObjectType": "user", "mustBeObjectsPrimaryGroup": false } } }, "targets": "hrStaff" },
+        { "letter": "T", "action": "delete", "label": "" }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.files",
+    "parent": "user.preferences.windows",
+    "label": "Files",
+    "page": true,
+    "note": "Each item copies files to the client, changes their attributes, or deletes them. A delete states deleteFiles alone. Any other action states sourceFiles and exactly one of destinationFile and destinationFolder: destinationFolder when sourceFiles holds * or ?, destinationFile otherwise. Paths are kept exactly, with no whitespace at either end. Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.files",
+      "value": [
+        { "action": "replace", "sourceFiles": "\\\\fs01.example.com\\netlogon\\app.ini", "destinationFile": "%AppDataDir%\\Example\\app.ini", "suppressErrors": true },
+        { "action": "create", "sourceFiles": "\\\\fs01.example.com\\netlogon\\icons\\*.ico", "destinationFolder": "%AppDataDir%\\Example\\icons" },
+        { "action": "delete", "deleteFiles": "%TempDir%\\example-old.txt" }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.folders",
+    "parent": "user.preferences.windows",
+    "label": "Folders",
+    "page": true,
+    "note": "Each item creates, changes or deletes one folder. The five delete options are stated on a replace or a delete and refused on the other actions; the attributes are refused on a delete. The path is kept exactly, with no whitespace at either end. Folders items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.folders",
+      "value": [
+        { "action": "create", "path": "%AppDataDir%\\Example", "hidden": true },
+        { "action": "delete", "path": "%TempDir%\\example-old", "deleteThisFolderIfEmptied": true, "recursivelyDeleteAllSubfoldersIfEmptied": true, "deleteAllFilesInTheFolders": true, "allowDeletionOfReadOnlyFilesFolders": false, "ignoreErrorsForFilesFoldersThatCannotBeDeleted": true }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.registry",
+    "parent": "user.preferences.windows",
+    "label": "Registry",
+    "page": true,
+    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.registry",
+      "value": [
+        { "action": "update", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\App", "valueName": "Theme", "valueType": "REG_SZ", "valueData": "dark" },
+        { "action": "create", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\App", "valueName": "Level", "valueType": "REG_DWORD", "valueData": 5 },
+        { "action": "delete", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\Old" }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.shortcuts",
+    "parent": "user.preferences.windows",
+    "label": "Shortcuts",
+    "page": true,
+    "note": "Each item creates, changes or deletes one shortcut. shortcutPath is stored as GPMC stores it: the Location's variable and the Name. A delete states shortcutPath and targetType only. A URL shortcut takes no arguments, startIn, run or comment. Shell Object shortcuts are refused. Shortcuts in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.shortcuts",
+      "value": [
+        { "action": "update", "shortcutPath": "%DesktopDir%\\Example Portal", "targetType": "url", "targetPath": "https://portal.example.com" },
+        { "action": "create", "shortcutPath": "%StartMenuDir%\\Notepad", "targetType": "fileSystem", "targetPath": "%WindowsDir%\\notepad.exe", "shortcutKey": "Ctrl+Alt+N", "run": "minimized" },
+        { "action": "delete", "shortcutPath": "%DesktopDir%\\Old Tool", "targetType": "fileSystem" }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.scheduled-tasks",
+    "parent": "user.preferences.control-panel",
+    "label": "Scheduled Tasks",
+    "page": true,
+    "note": "Each item is a Task Scheduler task: a Scheduled Task (At least Windows 7) with triggers, or an Immediate Task (At least Windows 7) that runs once on every targeted computer each time apply writes it. A scheduled task takes create, replace, update or delete; an immediate task, create. A delete declares its name and the Common tab, no task. Below task is the Task Scheduler object in PowerShell's names, and every field is stated, with empty text for an unset time, duration or account. Names of accounts must resolve in the directory. Items in the GPO that the file leaves out are drift, and apply removes them. Send an e-mail, Display a message and COM handler actions are refused.",
+    "example": {
+      "at": "$.user.preferences.scheduledTasks",
+      "value": [
+        {
+          "type": "scheduled",
+          "name": "Example startup cleanup",
+          "action": "update",
+          "description": "",
+          "task": {
+            "description": "Removes old example logs.",
+            "principal": { "logonType": "s4u", "userId": "NT AUTHORITY\\System", "runLevel": "highest" },
+            "triggers": [
+              { "type": "boot", "startBoundary": "", "endBoundary": "", "delay": "PT5M", "executionTimeLimit": "", "repetition": { "interval": "PT1H", "duration": "P1D", "stopAtDurationEnd": true }, "enabled": true }
+            ],
+            "actions": [
+              { "type": "exec", "execute": "C:\\Windows\\System32\\cmd.exe", "arguments": "/c del /q C:\\Example\\Logs\\*.old", "workingDirectory": "" }
+            ],
+            "settings": { "compatibility": "win7", "allowDemandStart": true, "allowHardTerminate": true, "deleteExpiredTaskAfter": "", "disallowStartIfOnBatteries": false, "enabled": true, "executionTimeLimit": "PT1H", "hidden": false, "idleSettings": { "idleDuration": "PT10M", "waitTimeout": "PT1H", "stopOnIdleEnd": true, "restartOnIdle": false }, "multipleInstances": "ignoreNew", "restartCount": "", "restartInterval": "", "runOnlyIfIdle": false, "runOnlyIfNetworkAvailable": false, "startWhenAvailable": true, "stopIfGoingOnBatteries": false, "wakeToRun": false }
+          }
+        },
+        {
+          "type": "immediate",
+          "name": "Example one-off",
+          "action": "create",
+          "task": {
+            "description": "",
+            "principal": { "logonType": "s4u", "userId": "NT AUTHORITY\\System", "runLevel": "limited" },
+            "actions": [
+              { "type": "exec", "execute": "C:\\Windows\\System32\\gpupdate.exe", "arguments": "/force", "workingDirectory": "" }
+            ],
+            "settings": { "compatibility": "win7", "allowDemandStart": true, "allowHardTerminate": true, "disallowStartIfOnBatteries": false, "enabled": true, "executionTimeLimit": "PT1H", "hidden": false, "idleSettings": { "idleDuration": "PT5M", "waitTimeout": "PT1H", "stopOnIdleEnd": false, "restartOnIdle": false }, "multipleInstances": "ignoreNew", "restartCount": "", "restartInterval": "", "runOnlyIfIdle": false, "runOnlyIfNetworkAvailable": false, "stopIfGoingOnBatteries": false, "wakeToRun": false }
+          }
+        },
+        { "type": "scheduled", "name": "Example old task", "action": "delete" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.scheduled-tasks",
+    "parent": "computer.preferences.control-panel",
+    "label": "Scheduled Tasks",
+    "page": true,
+    "note": "Each item is a Task Scheduler task: a Scheduled Task (At least Windows 7) with triggers, or an Immediate Task (At least Windows 7) that runs once on every targeted computer each time apply writes it. A scheduled task takes create, replace, update or delete; an immediate task, create. A delete declares its name and the Common tab, no task. Below task is the Task Scheduler object in PowerShell's names, and every field is stated, with empty text for an unset time, duration or account. Names of accounts must resolve in the directory. Items in the GPO that the file leaves out are drift, and apply removes them. Send an e-mail, Display a message and COM handler actions are refused.",
+    "example": {
+      "at": "$.computer.preferences.scheduledTasks",
+      "value": [
+        {
+          "type": "scheduled",
+          "name": "Example startup cleanup",
+          "action": "update",
+          "description": "",
+          "task": {
+            "description": "Removes old example logs.",
+            "principal": { "logonType": "s4u", "userId": "NT AUTHORITY\\System", "runLevel": "highest" },
+            "triggers": [
+              { "type": "boot", "startBoundary": "", "endBoundary": "", "delay": "PT5M", "executionTimeLimit": "", "repetition": { "interval": "PT1H", "duration": "P1D", "stopAtDurationEnd": true }, "enabled": true }
+            ],
+            "actions": [
+              { "type": "exec", "execute": "C:\\Windows\\System32\\cmd.exe", "arguments": "/c del /q C:\\Example\\Logs\\*.old", "workingDirectory": "" }
+            ],
+            "settings": { "compatibility": "win7", "allowDemandStart": true, "allowHardTerminate": true, "deleteExpiredTaskAfter": "", "disallowStartIfOnBatteries": false, "enabled": true, "executionTimeLimit": "PT1H", "hidden": false, "idleSettings": { "idleDuration": "PT10M", "waitTimeout": "PT1H", "stopOnIdleEnd": true, "restartOnIdle": false }, "multipleInstances": "ignoreNew", "restartCount": "", "restartInterval": "", "runOnlyIfIdle": false, "runOnlyIfNetworkAvailable": false, "startWhenAvailable": true, "stopIfGoingOnBatteries": false, "wakeToRun": false }
+          }
+        },
+        {
+          "type": "immediate",
+          "name": "Example one-off",
+          "action": "create",
+          "task": {
+            "description": "",
+            "principal": { "logonType": "s4u", "userId": "NT AUTHORITY\\System", "runLevel": "limited" },
+            "actions": [
+              { "type": "exec", "execute": "C:\\Windows\\System32\\gpupdate.exe", "arguments": "/force", "workingDirectory": "" }
+            ],
+            "settings": { "compatibility": "win7", "allowDemandStart": true, "allowHardTerminate": true, "disallowStartIfOnBatteries": false, "enabled": true, "executionTimeLimit": "PT1H", "hidden": false, "idleSettings": { "idleDuration": "PT5M", "waitTimeout": "PT1H", "stopOnIdleEnd": false, "restartOnIdle": false }, "multipleInstances": "ignoreNew", "restartCount": "", "restartInterval": "", "runOnlyIfIdle": false, "runOnlyIfNetworkAvailable": false, "stopIfGoingOnBatteries": false, "wakeToRun": false }
+          }
+        },
+        { "type": "scheduled", "name": "Example old task", "action": "delete" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.files",
+    "parent": "computer.preferences.windows",
+    "label": "Files",
+    "page": true,
+    "note": "Each item copies files to the computer, changes their attributes, or deletes them. A delete states deleteFiles alone. Any other action states sourceFiles and exactly one of destinationFile and destinationFolder: destinationFolder when sourceFiles holds * or ?, destinationFile otherwise. Paths are kept exactly, with no whitespace at either end. Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.files",
+      "value": [
+        { "action": "replace", "sourceFiles": "\\\\fs01.example.com\\netlogon\\app.ini", "destinationFile": "C:\\ProgramData\\Example\\app.ini", "suppressErrors": true },
+        { "action": "create", "sourceFiles": "\\\\fs01.example.com\\netlogon\\tools\\*.exe", "destinationFolder": "C:\\Tools" },
+        { "action": "delete", "deleteFiles": "%WindowsDir%\\Temp\\example-old.txt" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.folders",
+    "parent": "computer.preferences.windows",
+    "label": "Folders",
+    "page": true,
+    "note": "Each item creates, changes or deletes one folder. The five delete options are stated on a replace or a delete and refused on the other actions; the attributes are refused on a delete. The path is kept exactly, with no whitespace at either end. Folders items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.folders",
+      "value": [
+        { "action": "create", "path": "C:\\Example\\Data" },
+        { "action": "delete", "path": "%WindowsDir%\\Temp\\example-old", "deleteThisFolderIfEmptied": true, "recursivelyDeleteAllSubfoldersIfEmptied": true, "deleteAllFilesInTheFolders": true, "allowDeletionOfReadOnlyFilesFolders": false, "ignoreErrorsForFilesFoldersThatCannotBeDeleted": true }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.registry",
+    "parent": "computer.preferences.windows",
+    "label": "Registry",
+    "page": true,
+    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.registry",
+      "value": [
+        { "action": "update", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\App", "valueName": "Mode", "valueType": "REG_SZ", "valueData": "managed" },
+        { "action": "create", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\App", "valueName": "Level", "valueType": "REG_DWORD", "valueData": 5 },
+        { "action": "delete", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\Old" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.shortcuts",
+    "parent": "computer.preferences.windows",
+    "label": "Shortcuts",
+    "page": true,
+    "note": "Each item creates, changes or deletes one shortcut. shortcutPath is stored as GPMC stores it: the Location's variable and the Name. A delete states shortcutPath and targetType only. A URL shortcut takes no arguments, startIn, run or comment. Shell Object shortcuts are refused. Shortcuts in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.shortcuts",
+      "value": [
+        { "action": "update", "shortcutPath": "%CommonDesktopDir%\\Example Portal", "targetType": "url", "targetPath": "https://portal.example.com" },
+        { "action": "create", "shortcutPath": "%CommonStartMenuDir%\\Notepad", "targetType": "fileSystem", "targetPath": "%WindowsDir%\\notepad.exe", "run": "minimized" },
+        { "action": "delete", "shortcutPath": "%CommonDesktopDir%\\Old Tool", "targetType": "fileSystem" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.local-users-and-groups",
+    "parent": "computer.preferences.control-panel",
+    "label": "Local Users and Groups",
+    "page": true,
+    "note": "Two lists, as GPMC's New menu offers: localGroups (New > Local Group) and localUsers (New > Local User). A group takes create, replace, update or delete; a user takes update or delete only, because GPMC blocks creating or replacing one (it would carry a password), and a built-in user is never deleted. A delete states its name, the identity fields and the Common tab only. A group member is added or removed by { sid, name } when picked with the picker, or { name } when typed by hand. A password is never declared. Items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences",
+      "value": {
+        "localGroups": [
+          {
+            "action": "update",
+            "groupName": "Administrators (built-in)",
+            "groupSid": "S-1-5-32-544",
+            "group": {
+              "renameTo": "",
+              "description": "",
+              "deleteAllMemberUsers": false,
+              "deleteAllMemberGroups": false,
+              "members": [
+                { "action": "add", "principal": { "sid": "S-1-5-21-1111111111-2222222222-3333333333-1602", "name": "EXAMPLE\\Tier 1 Admins" } },
+                { "action": "remove", "principal": { "name": "EXAMPLE\\Helpdesk" } }
+              ]
+            }
+          },
+          { "action": "delete", "groupName": "Event Log Readers (built-in)", "groupSid": "S-1-5-32-573" }
+        ],
+        "localUsers": [
+          {
+            "action": "update",
+            "userName": "Administrator (built-in)",
+            "builtInAccount": "RID_ADMIN",
+            "user": {
+              "renameTo": "",
+              "fullName": "",
+              "description": "",
+              "userMustChangePasswordAtNextLogon": false,
+              "userCannotChangePassword": false,
+              "passwordNeverExpires": true,
+              "accountIsDisabled": true,
+              "accountExpires": "never"
+            }
+          },
+          { "action": "delete", "userName": "old-contractor", "builtInAccount": "" }
+        ]
+      }
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.local-users-and-groups",
+    "parent": "user.preferences.control-panel",
+    "label": "Local Users and Groups",
+    "page": true,
+    "note": "Two lists, as GPMC's New menu offers: localGroups (New > Local Group) and localUsers (New > Local User). The dialogs match Computer Configuration's, except that a group on this side also states currentUser: add, remove or doNotConfigure for the user who is logged on. A group takes create, replace, update or delete; a user takes update or delete only, because GPMC blocks creating or replacing one (it would carry a password), and a built-in user is never deleted. A delete states its name, the identity fields and the Common tab only. A password is never declared. Items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences",
+      "value": {
+        "localGroups": [
+          {
+            "action": "update",
+            "groupName": "Remote Desktop Users (built-in)",
+            "groupSid": "S-1-5-32-555",
+            "group": {
+              "renameTo": "",
+              "description": "",
+              "deleteAllMemberUsers": false,
+              "deleteAllMemberGroups": false,
+              "currentUser": "add",
+              "members": []
+            }
+          }
+        ],
+        "localUsers": [
+          { "action": "delete", "userName": "old-contractor", "builtInAccount": "" }
+        ]
+      }
+    }
+  },
+  {
+    "id": "user.preferences.windows.environment",
+    "parent": "user.preferences.windows",
+    "label": "Environment",
+    "page": true,
+    "note": "Each item creates, replaces, updates or deletes one persistent environment variable, and states its action. A delete takes no defaults and states every property (the dialog will not save a blank value). Environment items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.environmentVariables",
+      "value": [
+        { "action": "update", "properties": { "variable": "EXAMPLE_HOME", "value": "C:\\Example" } },
+        { "action": "delete", "properties": { "variable": "EXAMPLE_OLD", "value": "C:\\Old", "context": "user", "addValueToVariable": false } }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.ini-files",
+    "parent": "user.preferences.windows",
+    "label": "Ini Files",
+    "page": true,
+    "note": "Each item sets one property of one section in one INI file, and states its action: replace or update, the two captured. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.iniFiles",
+      "value": [
+        { "action": "update", "properties": { "filePath": "C:\\Example\\app.ini", "sectionName": "Settings", "propertyName": "Mode", "propertyValue": "fast" } }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.data-sources",
+    "parent": "user.preferences.control-panel",
+    "label": "Data Sources",
+    "page": true,
+    "note": "Each item configures one ODBC data source and states its action; update is the one action captured. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.dataSources",
+      "value": [
+        {
+          "action": "update",
+          "properties": { "dataSourceName": "ExampleDsn", "driver": "SQL Server", "description": "Example data source", "userName": "svc_example" },
+          "attributes": [ { "name": "Server", "value": "sql01.example.com" }, { "name": "Database", "value": "Example" } ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.devices",
+    "parent": "user.preferences.control-panel",
+    "label": "Devices",
+    "page": true,
+    "note": "Each item turns one hardware device on or off. It has no action. Devices items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.devices",
+      "value": [
+        {
+          "properties": {
+            "deviceAction": "doNotUseThisDevice",
+            "deviceClass": "DVD/CD-ROM drives",
+            "deviceType": "Example DVD-ROM",
+            "deviceClassGuid": "{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}",
+            "deviceTypeId": "SCSI\\CDROM&VEN_EXAMPLE&PROD_DVD\\1&2&3"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.folder-options",
+    "parent": "user.preferences.control-panel",
+    "label": "Folder Options",
+    "page": true,
+    "note": "Each item is one of two kinds on this side, named by kind. openWith sets the program a file extension opens with, with action update. folderOptions sets the global folder options and has no action. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.folderOptions",
+      "value": [
+        { "kind": "openWith", "action": "update", "properties": { "fileExtension": "exa", "associatedProgram": "C:\\Example\\example.exe", "setAsDefault": true } },
+        { "kind": "folderOptions", "properties": { "alwaysShowMenus": true, "hideExtensionsForKnownFileTypes": false } }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.network-options",
+    "parent": "user.preferences.control-panel",
+    "label": "Network Options",
+    "page": true,
+    "note": "Each item creates or updates one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create or update). Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.networkOptions",
+      "value": [
+        { "kind": "vpnConnection", "action": "create", "properties": { "connectionName": "Example VPN", "ipAddress": "vpn.example.com", "useDnsName": true, "showIconWhenConnected": true } },
+        { "kind": "networkConnection", "action": "create", "properties": { "connectionName": "Example dial-up", "phoneNumber": "5550100" } }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.power-options",
+    "parent": "user.preferences.control-panel",
+    "label": "Power Options",
+    "page": true,
+    "note": "Each item configures one power plan and states its action: create or update. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.powerOptions",
+      "value": [
+        {
+          "action": "update",
+          "properties": {
+            "name": "balanced",
+            "makeActive": true,
+            "sleepAfterMinutes": { "pluggedIn": 30, "onBattery": 15 },
+            "lidCloseAction": { "pluggedIn": "doNothing", "onBattery": "sleep" }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.printers",
+    "parent": "user.preferences.control-panel",
+    "label": "Printers",
+    "page": true,
+    "note": "Each item is one of three kinds, named by kind. sharedPrinter maps a printer shared from a print server, with action update or delete. tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create or update. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.printers",
+      "value": [
+        { "kind": "sharedPrinter", "action": "update", "properties": { "sharePath": "\\\\ps01.example.com\\ExamplePrinter", "setAsDefault": true, "reconnect": true } },
+        { "kind": "tcpIpPrinter", "action": "create", "properties": { "ipAddress": "10.0.0.50", "localName": "Example Floor 1", "sharedPrinterPath": "\\\\ps01.example.com\\ExamplePrinter" } }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.control-panel.regional-options",
+    "parent": "user.preferences.control-panel",
+    "label": "Regional Options",
+    "page": true,
+    "note": "The item sets the user's locale. It has no kind and no action. Regional Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.user.preferences.regionalOptions",
+      "value": [
+        { "properties": { "userLocaleId": 1033, "userLocale": "English (United States)", "decimalSymbol": "." } }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.environment",
+    "parent": "computer.preferences.windows",
+    "label": "Environment",
+    "page": true,
+    "note": "Each item creates, replaces, updates or deletes one persistent environment variable, and states its action. A delete takes no defaults and states every property (the dialog will not save a blank value). Environment items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.environmentVariables",
+      "value": [
+        { "action": "update", "properties": { "variable": "EXAMPLE_HOME", "value": "C:\\Example" } },
+        { "action": "delete", "properties": { "variable": "EXAMPLE_OLD", "value": "C:\\Old", "context": "system", "addValueToVariable": false } }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.ini-files",
+    "parent": "computer.preferences.windows",
+    "label": "Ini Files",
+    "page": true,
+    "note": "Each item sets one property of one section in one INI file, and states its action: replace or update, the two captured. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.iniFiles",
+      "value": [
+        { "action": "update", "properties": { "filePath": "C:\\Example\\app.ini", "sectionName": "Settings", "propertyName": "Mode", "propertyValue": "fast" } }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.network-shares",
+    "parent": "computer.preferences.windows",
+    "label": "Network Shares",
+    "page": true,
+    "note": "Each item creates, replaces or updates one network share, or applies to a whole class of shares, and states its action. Network Shares items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.networkShares",
+      "value": [
+        {
+          "action": "create",
+          "properties": {
+            "shareName": "ExampleShare",
+            "folderPath": "C:\\Example\\Share",
+            "comment": "Example share",
+            "userLimit": "specifiedNumber",
+            "allowThisNumberOfUsers": 25,
+            "accessBasedEnumeration": "enable"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.data-sources",
+    "parent": "computer.preferences.control-panel",
+    "label": "Data Sources",
+    "page": true,
+    "note": "Each item configures one ODBC data source and states its action; update is the one action captured. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.dataSources",
+      "value": [
+        {
+          "action": "update",
+          "properties": { "dataSourceName": "ExampleDsn", "driver": "SQL Server", "description": "Example data source", "userName": "svc_example" },
+          "attributes": [ { "name": "Server", "value": "sql01.example.com" }, { "name": "Database", "value": "Example" } ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.devices",
+    "parent": "computer.preferences.control-panel",
+    "label": "Devices",
+    "page": true,
+    "note": "Each item turns one hardware device on or off. It has no action. Devices items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.devices",
+      "value": [
+        {
+          "properties": {
+            "deviceAction": "doNotUseThisDevice",
+            "deviceClass": "DVD/CD-ROM drives",
+            "deviceType": "Example DVD-ROM",
+            "deviceClassGuid": "{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}",
+            "deviceTypeId": "SCSI\\CDROM&VEN_EXAMPLE&PROD_DVD\\1&2&3"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.folder-options",
+    "parent": "computer.preferences.control-panel",
+    "label": "Folder Options",
+    "page": true,
+    "note": "Each item sets one file type's association, so its kind is fileType (the one kind on this side), and states its action: create or update. actions lists the file type's actions, each stating all eight fields: action, application, setAsDefault, useDde, ddeMessage, ddeApplication, ddeApplicationNotRunning and ddeTopic. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.folderOptions",
+      "value": [
+        {
+          "kind": "fileType",
+          "action": "update",
+          "properties": {
+            "fileExtension": "exa",
+            "associatedClass": "Example File",
+            "associatedClassProgId": "Example.File",
+            "configureClassSettings": true,
+            "iconFilePath": "C:\\Example\\example.ico",
+            "iconIndex": 0,
+            "confirmOpenAfterDownload": true,
+            "alwaysShowExtension": false,
+            "browseInSameWindow": false
+          },
+          "actions": [
+            { "action": "open", "application": "C:\\Example\\example.exe", "setAsDefault": true, "useDde": false, "ddeMessage": "", "ddeApplication": "", "ddeApplicationNotRunning": "", "ddeTopic": "" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.network-options",
+    "parent": "computer.preferences.control-panel",
+    "label": "Network Options",
+    "page": true,
+    "note": "Each item creates or updates one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create or update). Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.networkOptions",
+      "value": [
+        { "kind": "vpnConnection", "action": "create", "properties": { "connectionName": "Example VPN", "ipAddress": "vpn.example.com", "useDnsName": true, "showIconWhenConnected": true } },
+        { "kind": "networkConnection", "action": "create", "properties": { "connectionName": "Example dial-up", "phoneNumber": "5550100" } }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.power-options",
+    "parent": "computer.preferences.control-panel",
+    "label": "Power Options",
+    "page": true,
+    "note": "Each item configures one power plan and states its action: create or update. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.powerOptions",
+      "value": [
+        {
+          "action": "update",
+          "properties": {
+            "name": "balanced",
+            "makeActive": true,
+            "sleepAfterMinutes": { "pluggedIn": 30, "onBattery": 15 },
+            "lidCloseAction": { "pluggedIn": "doNothing", "onBattery": "sleep" }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.printers",
+    "parent": "computer.preferences.control-panel",
+    "label": "Printers",
+    "page": true,
+    "note": "Each item is one of two kinds on this side, named by kind (a shared printer is a User side kind). tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create or update. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.printers",
+      "value": [
+        { "kind": "tcpIpPrinter", "action": "create", "properties": { "ipAddress": "10.0.0.50", "localName": "Example Floor 1", "sharedPrinterPath": "\\\\ps01.example.com\\ExamplePrinter" } },
+        { "kind": "localPrinter", "action": "create", "properties": { "name": "Example Local", "port": "LPT1:", "sharedPrinterPath": "\\\\ps01.example.com\\ExamplePrinter" } }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.control-panel.services",
+    "parent": "computer.preferences.control-panel",
+    "label": "Services",
+    "page": true,
+    "note": "Each item configures one service, named by the property serviceName. It has no kind and no action. Services items in the GPO that the file leaves out are drift, and apply removes them.",
+    "example": {
+      "at": "$.computer.preferences.services",
+      "value": [
+        {
+          "properties": {
+            "startupType": "automatic",
+            "serviceName": "ExampleSvc",
+            "serviceAction": "startService",
+            "waitTimeoutSeconds": 30,
+            "firstFailure": "restartTheService",
+            "secondFailure": "takeNoAction",
+            "subsequentFailures": "takeNoAction",
+            "resetFailCountAfterDays": 1,
+            "restartServiceAfterMinutes": 1
+          }
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,20 @@
+# Generated from policy/teams.yaml by Export-CodeOwnersFile. Do not edit it: change policy/teams.yaml,
+# then run Export-CodeOwnersFile -Path <repo root> again.
+#
+# GitHub uses the last line that matches a path, so the order of the lines below matters.
+* @your-org/ad-team
+/policy/gpos/ep-*.yaml @your-org/endpoint-team @your-org/ad-team
+/policy/wmi-filters/ep-*.yaml @your-org/endpoint-team @your-org/ad-team
+/policy/links/workstations.yaml @your-org/endpoint-team @your-org/ad-team
+/policy/links/workstations.*.yaml @your-org/endpoint-team @your-org/ad-team
+/policy/gpos/srv-*.yaml @your-org/server-team @your-org/ad-team
+/policy/wmi-filters/srv-*.yaml @your-org/server-team @your-org/ad-team
+/policy/links/servers.yaml @your-org/server-team @your-org/ad-team
+/policy/links/servers.*.yaml @your-org/server-team @your-org/ad-team
+/policy/links/servers.domain-controllers.yaml @your-org/ad-team
+/policy/links/servers.domain-controllers.*.yaml @your-org/ad-team
+/.github/ @your-org/ad-team
+/policy/bindings.yaml @your-org/ad-team
+/policy/scopes.yaml @your-org/ad-team
+/policy/teams.yaml @your-org/ad-team
+/policy/gpohammer.yaml @your-org/ad-team

@@ -1,0 +1,190 @@
+{
+  "comment": "Extension manifest (ADR-0005 rule 3). Every GUID here was verified against the user's domain on 2026-10-16: CSE GUIDs against the GPExtensions registry key and real gPC*ExtensionNames values read over LDAP, tool GUIDs by correlation with Registry.pol content and by controlled GPMC captures. The PublicKeyPolicies editor's EFS CSE was corrected on 2026-10-17 from a controlled capture (Trust Root CA, tests/fixtures/pol/43868ABD-...-Machine.pol): GPMC lists the EFS CSE beside the public key tool for a root certificate alone. On 2026-10-20 the apply probes found GPMC drops that EFS CSE when the editor holds only key-only records, and keeps it for a certificate in any store tested (Trusted Root, Intermediate) or the Auto-Enrollment values: extraCseNeedsValue (project decision 95 item 6). On 2026-10-22 the certificate probes found GPMC lists only this editor for EFS recovery agents and for Windows Information Protection's Cryptography\\NProtect RecoveryAgent, so the EfsRecovery entry, MS-GPEF's tool for the automatic agent alone, was removed (project decision 118 item 11). Evidence: docs/reference/gpo-data-sources.md, 'Which editor owns which registry keys'. Code never carries these GUIDs as literals (lint rule NoExtensionGuids).",
+  "registryCse": "{35378EAC-683F-11D2-A89A-00C04FBBCFA2}",
+  "security": {
+    "cse": "{827D319E-6EAC-11D2-A4EA-00C04F79F83A}",
+    "tool": "{803E14A0-B4FB-11D0-A0D0-00A0C90F574B}"
+  },
+  "audit": {
+    "comment": "Advanced Audit Policy Configuration (PRD-0020): GPMC listed this pair alone on probe-audit-01 and probe-audit-02, 2026-10-29, though two real GPOs also list the security tool in the bracket (docs/reference/live-probes.md). Owned: derived from audit.csv, dropped when it holds no setting.",
+    "cse": "{F3CCC681-B74C-4060-9F26-CD84525DCA2A}",
+    "tool": "{0F3F3735-573D-9804-99E4-AB2A69BA5FD4}"
+  },
+  "administrativeTemplates": {
+    "Machine": "{D02B1F72-3407-48AE-BA88-E8213C6761F1}",
+    "User": "{D02B1F73-3407-48AE-BA88-E8213C6761F1}"
+  },
+  "scripts": {
+    "comment": "Scripts (PRD-0014). One CSE for both tabs, with a tool that differs per side: captured by the scripts probe, 2026-10-28 (probe-scripts stages 1 and 7, docs/reference/live-probes.md), the CSE named by this PC's GPExtensions key. GPMC lists the pair while the side holds any script entry and clears it when the last goes (stage 9). No other GPO in the domain held the CSE when it was added here.",
+    "cse": "{42B5FAAE-6536-11D2-AE5A-0000F87571E3}",
+    "tool": {
+      "Machine": "{40B6664F-4972-11D1-A7CA-0000F87571E3}",
+      "User": "{40B66650-4972-11D1-A7CA-0000F87571E3}"
+    }
+  },
+  "folderRedirection": {
+    "comment": "Folder Redirection (PRD-0016), user side only: GPMC listed this pair alone in gPCUserExtensionNames on probe-fdeploy-01 to -03, 2026-10-29 (docs/reference/live-probes.md). Owned: derived from fdeploy1.ini, listed while it holds any folder.",
+    "cse": "{25537BA6-77A8-11D2-9B6C-0000F8080861}",
+    "tool": "{88E729D6-BDC1-11D1-BD2A-00C04FB9603F}"
+  },
+  "wiredPolicy": {
+    "comment": "Wired network policy (PRD-0024, ADR-0022), computer side only: GPMC listed this pair, the CSE then its tool, alone in gPCMachineExtensionNames on probe-wired-01, 2026-11-02, dropped it when the policy was deleted and listed it again on the next create (docs/reference/live-probes.md, wired probes 1, 4 and 12). Owned: derived from the GPO's wired policy object, listed while it holds one.",
+    "cse": "{B587E2B1-4D59-4E7E-AED9-22B9DF11D053}",
+    "tool": "{06993B16-A5C7-47EB-B61C-B1CB7EE600AC}"
+  },
+  "wirelessPolicy": {
+    "comment": "Wireless network policy (PRD-0026, ADR-0022), computer side only: GPMC listed this pair, the CSE then its tool, alone in gPCMachineExtensionNames on probe-wireless-01, 2026-11-03, and dropped it when the policy was deleted (docs/reference/live-probes.md, wireless probes 1 and 14). Owned: derived from the GPO's wireless policy object, listed while it holds one.",
+    "cse": "{0ACDD40C-75AC-47AB-BAA0-BF6DE7E7FE63}",
+    "tool": "{2DA6AA7F-8C88-4194-A558-0D36E7FD3E64}"
+  },
+  "deployedPrinters": {
+    "comment": "Deployed printers (PRD-0025, ADR-0022), either side: GPMC listed this pair, the CSE then its tool, alone in each side's extension names on probe-printers-01, 2026-11-02, with that side's first connection, and kept it when the side's last connection was removed (docs/reference/live-probes.md, Deployed printers probe 1). Owned: derived from the side's deployed printers, listed while it holds one; the kept pair is a cleanup (decision 313).",
+    "cse": "{8A28E2C5-8D06-49A4-A08C-632DAA493E17}",
+    "tool": "{180F39F3-CF17-4C68-8410-94B71452A22D}"
+  },
+  "softwareInstallation": {
+    "comment": "Software Installation, refused for good (project decision 341): a GPO whose extension names list this CSE on either side is refused on import and plan. The CSE as this PC's GPExtensions key names it ('Software Installation'), read 2026-11-04; no GPO in the domain held it then, so its tools are not recorded.",
+    "cse": "{C6DC5466-785A-11D2-84D0-00C04FB169F7}"
+  },
+  "preferences": {
+    "comment": "Preference types (ADR-0011, PRD-0009, PRD-0010, PRD-0011, PRD-0012). GPMC lists each type's tool twice: with its own CSE and with the null CSE, the bracket every preference tool shares (Drive Maps, Registry, Files, Folders, Shortcuts and Scheduled Tasks probes, the Files probe GPO's extension names read live 2026-10-26, probe-random's, 2026-10-28, for the nine preference setting types of decision 205, and probe-random-02's, 2026-10-29, for their User sides, Folder Options and Regional Options, decision 206, each CSE named by the GPExtensions key; docs/reference/live-probes.md). When a side's last item goes, GPMC drops both.",
+    "nullCse": "{00000000-0000-0000-0000-000000000000}",
+    "types": [
+      {
+        "type": "Drives",
+        "sides": [ "User" ],
+        "cse": "{5794DAFD-BE60-433F-88A2-1A31939AC01F}",
+        "tool": "{2EA1A81B-48E5-45E9-8BB7-A6E3AC170006}"
+      },
+      {
+        "type": "Registry",
+        "sides": [ "Machine", "User" ],
+        "cse": "{B087BE9D-ED37-454F-AF9C-04291E351182}",
+        "tool": "{BEE07A6A-EC9F-4659-B8C9-0B1937907C83}"
+      },
+      {
+        "type": "Files",
+        "sides": [ "Machine", "User" ],
+        "cse": "{7150F9BF-48AD-4DA4-A49C-29EF4A8369BA}",
+        "tool": "{3BAE7E51-E3F4-41D0-853D-9BB9FD47605F}"
+      },
+      {
+        "type": "Folders",
+        "sides": [ "Machine", "User" ],
+        "cse": "{6232C319-91AC-4931-9385-E70C2B099F0E}",
+        "tool": "{3EC4E9D3-714D-471F-88DC-4DD4471AAB47}"
+      },
+      {
+        "type": "Shortcuts",
+        "sides": [ "Machine", "User" ],
+        "cse": "{C418DD9D-0D14-4EFB-8FBF-CFE535C8FAC7}",
+        "tool": "{CEFFA6E2-E3BD-421B-852C-6F6A79A59BC1}"
+      },
+      {
+        "type": "ScheduledTasks",
+        "sides": [ "Machine", "User" ],
+        "cse": "{AADCED64-746C-4633-A97C-D61349046527}",
+        "tool": "{CAB54552-DEEA-4691-817E-ED4A4D1AFC72}"
+      },
+      {
+        "type": "Groups",
+        "sides": [ "Machine", "User" ],
+        "cse": "{17D89FEC-5C44-4972-B12D-241CAEF74509}",
+        "tool": "{79F92669-4224-476C-9C5C-6EFB4D87DF4A}"
+      },
+      {
+        "type": "DataSources",
+        "sides": [ "Machine", "User" ],
+        "cse": "{728EE579-943C-4519-9EF7-AB56765798ED}",
+        "tool": "{1612B55C-243C-48DD-A449-FFC097B19776}"
+      },
+      {
+        "type": "Devices",
+        "sides": [ "Machine", "User" ],
+        "cse": "{1A6364EB-776B-4120-ADE1-B63A406A76B5}",
+        "tool": "{1B767E9A-7BE4-4D35-85C1-2E174A7BA951}"
+      },
+      {
+        "type": "EnvironmentVariables",
+        "sides": [ "Machine", "User" ],
+        "cse": "{0E28E245-9368-4853-AD84-6DA3BA35BB75}",
+        "tool": "{35141B6B-498A-4CC7-AD59-CEF93D89B2CE}"
+      },
+      {
+        "type": "IniFiles",
+        "sides": [ "Machine", "User" ],
+        "cse": "{74EE6C03-5363-4554-B161-627540339CAB}",
+        "tool": "{516FC620-5D34-4B08-8165-6A06B623EDEB}"
+      },
+      {
+        "type": "FolderOptions",
+        "sides": [ "Machine", "User" ],
+        "cse": "{A3F3E39B-5D83-4940-B954-28315B82F0A8}",
+        "tool": "{3BFAE46A-7F3A-467B-8CEA-6AA34DC71F53}"
+      },
+      {
+        "type": "RegionalOptions",
+        "sides": [ "User" ],
+        "cse": "{E5094040-C46C-4115-B030-04FB2E545B00}",
+        "tool": "{B9CCA4DE-E2B9-4CBD-BF7D-11B6EBFBDDF7}"
+      },
+      {
+        "type": "NetworkOptions",
+        "sides": [ "Machine", "User" ],
+        "cse": "{3A0DBA37-F8B2-4356-83DE-3E90BD5C261F}",
+        "tool": "{949FB894-E883-42C6-88C1-29169720E8CA}"
+      },
+      {
+        "type": "NetworkShares",
+        "sides": [ "Machine" ],
+        "cse": "{6A4C88C6-C502-4F74-8F60-2CB23EDC24E2}",
+        "tool": "{BFCBBEB0-9DF4-4C0C-A728-434EA66A0373}"
+      },
+      {
+        "type": "PowerOptions",
+        "sides": [ "Machine", "User" ],
+        "cse": "{E62688F0-25FD-4C90-BFF5-F508B9D2E31F}",
+        "tool": "{9AD2BAFE-63B4-4883-A08C-C3C6196BCAFD}"
+      },
+      {
+        "type": "Printers",
+        "sides": [ "Machine", "User" ],
+        "cse": "{BC75B1ED-5833-4858-9BB8-CBF0B166DF9D}",
+        "tool": "{A8C42CEA-CDB8-4388-97F4-5831F933DA84}"
+      },
+      {
+        "type": "Services",
+        "sides": [ "Machine" ],
+        "cse": "{91FBB303-0CD5-4055-BF42-E512A681B325}",
+        "tool": "{CC5746A9-9B74-4BE5-AE2E-64379C86E0E4}"
+      }
+    ]
+  },
+  "editors": [
+    {
+      "name": "Firewall",
+      "tool": "{B05566AC-FE9C-4368-BE01-7A4CBB6CBA11}",
+      "keyPrefixes": [ "Software\\Policies\\Microsoft\\WindowsFirewall" ],
+      "extraCse": [],
+      "extraCseNeedsValue": false
+    },
+    {
+      "name": "AppLocker",
+      "tool": "{62C1845D-C4A6-4ACB-BBB0-C895FD090385}",
+      "keyPrefixes": [ "Software\\Policies\\Microsoft\\Windows\\SrpV2" ],
+      "extraCse": [],
+      "extraCseNeedsValue": false
+    },
+    {
+      "name": "PublicKeyPolicies",
+      "tool": "{53D6AB1D-2488-11D1-A28C-00C04FB94F17}",
+      "keyPrefixes": [
+        "Software\\Policies\\Microsoft\\SystemCertificates",
+        "Software\\Policies\\Microsoft\\Cryptography\\AutoEnrollment",
+        "Software\\Policies\\Microsoft\\Cryptography\\NProtect"
+      ],
+      "extraCse": [ "{B1BE8D72-6EAC-11D2-A4EA-00C04F79F83A}" ],
+      "extraCseNeedsValue": true
+    }
+  ]
+}

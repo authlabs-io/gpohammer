@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:settings:1",
+  "title": "GPOHammer settings file",
+  "description": "policy/gpohammer.yaml: how a policy folder is run, set once for every run on it. Required: plan, apply and validate refuse a policy folder without it. Written by Import-DeclarationSet (when policy/ has none) and Set-SettingsFile; read by Get-SettingsFile (PRD-0028, project decisions 372, 373 and 408). Later settings are added under this $id.",
+  "type": "object",
+  "required": ["kind", "workingMode", "reapplyInterval"],
+  "additionalProperties": false,
+  "if": { "required": ["role"], "properties": { "role": { "const": "mirror" } } },
+  "then": { "properties": { "workingMode": { "enum": ["folder", "git-push"] } } },
+  "properties": {
+    "kind": {
+      "description": "always settings",
+      "enum": ["settings"]
+    },
+    "workingMode": {
+      "$comment": "folder lifts apply's clean-tree gate on a plain folder; in a git repo only gpohammer.yaml must be committed (decision 372 item 3). git-push and git-pr keep the gate (decision 408 item 8).",
+      "description": "how a change reaches the domain: folder (a plain folder, applied as it is saved), git-push (a commit pushed to main) or git-pr (a pull request, reviewed and merged)",
+      "enum": ["folder", "git-push", "git-pr"]
+    },
+    "reapplyInterval": {
+      "$comment": "Decisions 409 to 411: in folder mode the watcher applies again once the last successful apply is older than this; in git-push and git-pr the apply workflow, on an hourly schedule, does. Whole days and hours, at least one hour, so the minimum is in the pattern.",
+      "description": "an ISO 8601 duration in whole days and hours, at least an hour: PT1H, PT24H, P7D",
+      "type": "string",
+      "pattern": "^P(?:[1-9][0-9]*D(?:T[0-9]+H)?|T[1-9][0-9]*H)$"
+    },
+    "centralStore": {
+      "$comment": "Decisions 375, 387 and 465: validate and Export-AdmxCatalog read the ADMX files here, for a lab with no central store in SYSVOL. -CentralStore wins for one run. A relative path is taken from the folder that holds policy/.",
+      "x-label": "centralStore",
+      "x-means": "Where the ADMX files are read from. Left out, validate uses PolicyDefinitions/ beside policy/ when it exists, and Export-AdmxCatalog reads the domain's central store in SYSVOL.",
+      "x-keywords": ["central store", "ADMX folder", "PolicyDefinitions", "ADMX files", "no central store"],
+      "description": "a folder holding ADMX files and their en-US language files, such as C:\\Windows\\PolicyDefinitions; a relative path is taken from the folder that holds policy/",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "applyGroup": {
+      "$comment": "Decision 489 item 6: the group the unattended apply's gMSA belongs to when setup grants delegated rights. Implicit on every managed GPO at EditDeleteModifySecurity, as CREATOR OWNER is (decision 39). Written by setup and Set-SettingsFile; no run parameter overrides it.",
+      "x-label": "applyGroup",
+      "x-means": "The group setup made for the unattended apply's gMSA, by SID and name. Plan expects it with Edit settings, delete, modify security on every managed GPO; apply writes it; no definition declares it.",
+      "x-keywords": ["apply group", "GPOHammer-Apply", "gMSA", "delegated rights"],
+      "description": "the apply group: its SID and its name",
+      "type": "object",
+      "required": ["sid", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "sid": {
+          "description": "a domain group's SID, S-1-5-21-a-b-c-rid",
+          "type": "string",
+          "pattern": "^S-1-5-21-\\d+-\\d+-\\d+-\\d+$"
+        },
+        "name": {
+          "description": "the group's name as GPMC shows it, such as CONTOSO\\GPOHammer-Apply",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "role": {
+      "$comment": "A mirror keeps a copy of the domain and never applies, so it has no pull request: git-pr is refused with it (PRD-0038, decision 505).",
+      "description": "what this folder does: manage (plan and apply, the default) or mirror (keep a copy of the domain, never apply)",
+      "enum": ["manage", "mirror"]
+    },
+    "mirrorInterval": {
+      "$comment": "Decision 505: how often a mirror takes a copy. Whole days and hours, at least one hour, as reapplyInterval is.",
+      "description": "an ISO 8601 duration in whole days and hours, at least an hour: PT1H, PT24H, P7D",
+      "type": "string",
+      "pattern": "^P(?:[1-9][0-9]*D(?:T[0-9]+H)?|T[1-9][0-9]*H)$"
+    },
+    "overridePdcEmulator": {
+      "$comment": "Decision 520: the domain controller every command on this folder reads from and writes to, in place of the PDC emulator, such as a lab's second DC. A name only: no local and no discover (ADR-0005 rule 1). -OverridePdcEmulator wins for one run.",
+      "x-label": "overridePdcEmulator",
+      "x-means": "The domain controller to use in place of the PDC emulator, by name. Left out, every command uses the PDC emulator.",
+      "x-keywords": ["domain controller", "PDC emulator", "override PDC emulator", "DC name", "lab"],
+      "description": "a domain controller's name, as a fully qualified or short DNS host name, such as dc02.corp.example or dc02",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\\.[A-Za-z0-9-]{1,63})*$"
+    }
+  }
+}

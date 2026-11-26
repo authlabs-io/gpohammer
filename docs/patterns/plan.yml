@@ -1,0 +1,150 @@
+# The plan workflow for a policy repo in workingMode git-pr (decision 345 item 2). Copy it to
+# .github/workflows/plan.yml. It plans a pull request's policy/ against the domain and posts the drift as a PR
+# comment. Read-only: plan never writes to AD or SYSVOL.
+# Exit 2 (drift) passes, since a PR's change is drift; exit 4 (refusal) fails.
+# The commit status `plan is current` (decision 492) says the plan was made against today's main. A push to
+# main sets it to failure on every open PR and marks the PR's latest plan comment stale; pressing Update
+# branch plans again. (GitHub's own "require branches to be up to date" is not available on this plan.)
+name: plan
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['policy/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write  # the stale job edits a plan comment
+  statuses: write  # the plan is current status (decision 492)
+
+jobs:
+  plan:
+    if: github.event_name != 'push'
+    # One run against the domain at a time, shared with apply; a queued run is never cancelled. Per job,
+    # so the stale job below does not wait for the domain.
+    concurrency:
+      group: domain
+      cancel-in-progress: false
+    runs-on: [self-hosted, windows, gpohammer]
+    steps:
+      - name: Runner
+        # Every runner server must run the same GPOHammer version; the summary says which ran this.
+        shell: pwsh
+        run: |
+          $hammer = Get-Module -ListAvailable -Name GPOHammer | Sort-Object -Property Version -Descending |
+              Select-Object -First 1
+          "GPOHammer $($hammer.Version) on $env:COMPUTERNAME" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/checkout@v7
+
+      - name: Plan
+        id: plan
+        shell: pwsh
+        env:
+          PDC_OVERRIDE: ${{ vars.PDC_OVERRIDE }}
+        # One plan, two views of its result (GPOHammer decision 398): the result JSON for the
+        # artifact and the result Markdown for the comment. The run's link is ours to add.
+        run: |
+          $json = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'plan.json'
+          $md = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'plan.md'
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          try {
+              Import-Module -Name powershell-yaml -RequiredVersion 0.4.12
+              Import-Module -Name GPOHammer
+              $planArgs = @{ Mode = 'Plan'; Path = (Join-Path -Path $PWD -ChildPath 'policy'); AllowUnboundGpo = $true }
+              if ($env:PDC_OVERRIDE) { $planArgs.OverridePdcEmulator = $env:PDC_OVERRIDE }
+              $result = Invoke-GpoHammer @planArgs
+              ConvertTo-ResultJson -RunResult $result | Set-Content -LiteralPath $json -Encoding utf8NoBOM
+              $comment = @(ConvertTo-ResultMarkdown -RunResult $result)
+              $code = $result.ExitCode
+          } catch {
+              # A bug, not a refusal: GPOHammer.ps1 would exit 1.
+              $comment = @('### GPOHammer plan', '', "Plan failed, exit 1: $($_.Exception.Message)")
+              $code = 1
+          }
+          git fetch --quiet origin main
+          $mainSha = (git rev-parse --short=7 origin/main)
+          "mainSha=$mainSha" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          # The first line under the heading says which main this plan was made against.
+          if ($comment.Count -gt 0 -and $comment[0] -like '### *') {
+              $comment = @($comment[0], '', "Planned against main $mainSha") + @($comment | Select-Object -Skip 1)
+          }
+          ($comment + @('', "[Run and result JSON]($run)")) -join "`n" | Set-Content -LiteralPath $md -Encoding utf8NoBOM
+          "exit=$code" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "md=$md" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          if (Test-Path -LiteralPath $json) { "json=$json" | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
+          exit 0  # the code is judged in "Pass on 0 or 2"; a non-zero step would fail before it
+
+      - name: Comment
+        if: always() && steps.plan.outputs.md != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          $md = '${{ steps.plan.outputs.md }}'
+          Get-Content -LiteralPath $md -Raw | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($env:PR) { gh pr comment $env:PR --body-file $md }
+
+      - name: Plan is current
+        if: always() && github.event_name == 'pull_request' && steps.plan.outputs.mainSha != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MAIN_SHA: ${{ steps.plan.outputs.mainSha }}
+        run: |
+          gh api "repos/$env:GITHUB_REPOSITORY/statuses/$env:HEAD_SHA" -f state=success `
+              -f context='plan is current' -f description="Planned against $env:MAIN_SHA"
+          exit 0  # a non-zero native exit here would fail the step before the plan is judged
+
+      - name: Keep the result JSON
+        if: always() && steps.plan.outputs.json != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan-json
+          path: ${{ steps.plan.outputs.json }}
+
+      - name: Pass on 0 or 2
+        shell: pwsh
+        run: |
+          if ('${{ steps.plan.outputs.exit }}' -eq '') { throw 'the plan step wrote no exit code; see its log' }
+          $code = [int]'${{ steps.plan.outputs.exit }}'
+          if ($code -notin 0, 2) { throw "plan exited $code (4 refusal, 1 bug); see the comment" }
+
+  # A push to main: every open PR's plan was made against an older main (decision 492). Reads and writes
+  # GitHub only, so it stays out of the domain run lock and queues behind nothing.
+  stale:
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, windows, gpohammer]
+    steps:
+      - name: Mark open PR plans stale
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_SHA: ${{ github.sha }}
+        run: |
+          $short = $env:MAIN_SHA.Substring(0, 7)
+          $note = "> **Stale:** main moved to $short after this plan. Press **Update branch** to plan again before merging."
+          # No checkout in this job: gh is told the repo.
+          $prs = gh pr list --repo $env:GITHUB_REPOSITORY --base main --state open --json number,headRefOid |
+              ConvertFrom-Json
+          foreach ($pr in @($prs)) {
+              gh api "repos/$env:GITHUB_REPOSITORY/statuses/$($pr.headRefOid)" -f state=failure `
+                  -f context='plan is current' `
+                  -f description="main moved to $short after this plan; press Update branch"
+              # --paginate prints one JSON array per page; --jq flattens them to one comment per line.
+              $comments = @(gh api "repos/$env:GITHUB_REPOSITORY/issues/$($pr.number)/comments" --paginate `
+                  --jq '.[] | {id, body}' | ForEach-Object -Process { $_ | ConvertFrom-Json })
+              $latest = @($comments | Where-Object -FilterScript { $_.body -like '### GPOHammer plan*' }) |
+                  Select-Object -Last 1
+              if ($latest -and -not $latest.body.StartsWith('> **Stale:**')) {
+                  $body = "$note`n`n$($latest.body)"
+                  gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/issues/comments/$($latest.id)" -f body=$body
+              }
+          }
+          exit 0  # the last native command's code must not fail the step by accident

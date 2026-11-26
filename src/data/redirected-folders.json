@@ -1,0 +1,19 @@
+{
+  "comment": "Folder Redirection's thirteen folders (PRD-0016, decision 234), in the order GPMC's tree lists them: each folder's key (its GPMC name in camelCase), the name GPMC shows, its KNOWNFOLDERID as fdeploy1.ini writes it, the leaf GPMC adds under a per-user root path, and, for a folder that can follow the Documents folder, the RelativePath it then writes. Captured by the Folder Redirection probe, 2026-10-29 (probe-fdeploy-01 to -04, docs/reference/live-probes.md, tests/fixtures/fdeploy/); Music's followLeaf by probe-fdeploy-04-music (decision 241).",
+  "documents": "documents",
+  "folders": [
+    { "key": "appDataRoaming", "name": "AppData(Roaming)", "id": "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", "leaf": "AppData\\Roaming" },
+    { "key": "desktop", "name": "Desktop", "id": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "leaf": "Desktop" },
+    { "key": "startMenu", "name": "Start Menu", "id": "{625B53C3-AB48-4EC1-BA1F-A1EF4146FC19}", "leaf": "Start Menu" },
+    { "key": "documents", "name": "Documents", "id": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "leaf": "Documents" },
+    { "key": "pictures", "name": "Pictures", "id": "{33E28130-4E1E-4676-835A-98395C3BC3BB}", "leaf": "Pictures", "followLeaf": "My Pictures" },
+    { "key": "music", "name": "Music", "id": "{4BD8D571-6D19-48D3-BE97-422220080E43}", "leaf": "Music", "followLeaf": "My Music" },
+    { "key": "videos", "name": "Videos", "id": "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}", "leaf": "Videos", "followLeaf": "My Videos" },
+    { "key": "favorites", "name": "Favorites", "id": "{1777F761-68AD-4D8A-87BD-30B759FA33DD}", "leaf": "Favorites" },
+    { "key": "contacts", "name": "Contacts", "id": "{56784854-C6CB-462B-8169-88E350ACB882}", "leaf": "Contacts" },
+    { "key": "downloads", "name": "Downloads", "id": "{374DE290-123F-4565-9164-39C4925E467B}", "leaf": "Downloads" },
+    { "key": "links", "name": "Links", "id": "{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}", "leaf": "Links" },
+    { "key": "searches", "name": "Searches", "id": "{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}", "leaf": "Searches" },
+    { "key": "savedGames", "name": "Saved Games", "id": "{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}", "leaf": "Saved Games" }
+  ]
+}

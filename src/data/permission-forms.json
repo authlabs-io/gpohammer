@@ -1,0 +1,70 @@
+{
+  "about": "The raw access entries GPMC writes for each GPO permission level, and the one known cleanup form (project decisions 36 to 39). The SDDL aliases are in security-descriptor.json (decision 120). Captured from five GPMC probes and the domain's GPOs on DC01, 2026-10-18 (tests/fixtures/permissions/domain-access-lists.json). An entry form is an ACE's first five SDDL fields, type;flags;rights;object type;inherited object type, without the principal. A principal's forms must equal a row's exactly, as a multiset, on both sides.",
+  "applyGroupPolicy": "edacfd8f-ffb3-11d1-b41d-00a0c968f939",
+  "denyApply": "OD;;CR;edacfd8f-ffb3-11d1-b41d-00a0c968f939;",
+  "implicit": [
+    {
+      "sid": "S-1-3-0",
+      "writtenBy": "a new GPO's defaults (CREATOR OWNER, never shown by GPMC; decision 39)",
+      "directory": ["A;CIIO;CCDCLCSWRPWPDTLOSDRCWDWO;;"],
+      "sysvol": ["A;OICIIO;FA;;"]
+    }
+  ],
+  "levels": [
+    {
+      "level": "Read",
+      "writtenBy": "a new GPO's defaults",
+      "directory": ["A;CI;LCRPLORC;;"],
+      "sysvol": ["A;OICI;0x1200a9;;"]
+    },
+    {
+      "level": "Read",
+      "writtenBy": "GPMC Delegation tab",
+      "directory": ["A;CI;LCRPRC;;"],
+      "sysvol": ["A;OICI;0x1200a9;;"]
+    },
+    {
+      "level": "Read",
+      "writtenBy": "GPMC Advanced security dialog (decision 38)",
+      "directory": ["A;;LCRPRC;;"],
+      "sysvol": ["A;OICI;0x1200a9;;"]
+    },
+    {
+      "level": "Apply",
+      "writtenBy": "a new GPO's defaults",
+      "directory": ["A;CI;LCRPLORC;;", "OA;CI;CR;edacfd8f-ffb3-11d1-b41d-00a0c968f939;"],
+      "sysvol": ["A;OICI;0x1200a9;;"]
+    },
+    {
+      "level": "Apply",
+      "writtenBy": "GPMC Security Filtering, Add",
+      "directory": ["A;CI;LCRPRC;;", "OA;CI;CR;edacfd8f-ffb3-11d1-b41d-00a0c968f939;"],
+      "sysvol": ["A;OICI;0x1200a9;;"]
+    },
+    {
+      "level": "Apply",
+      "writtenBy": "the user's earlier tooling, not GPMC (decision 37)",
+      "directory": ["A;;LCRPRC;;", "OA;;CR;edacfd8f-ffb3-11d1-b41d-00a0c968f939;"],
+      "sysvol": ["A;OICI;0x1200a9;;"],
+      "cleanup": "its allow-apply entry has no CI, a form GPMC does not write; apply rewrites it through Set-GPPermission (project decision 37)"
+    },
+    {
+      "level": "Edit",
+      "writtenBy": "GPMC Delegation tab",
+      "directory": ["A;CI;CCDCLCRPWPRC;;"],
+      "sysvol": ["A;OICI;0x1201ff;;"]
+    },
+    {
+      "level": "EditDeleteModifySecurity",
+      "writtenBy": "a new GPO's defaults",
+      "directory": ["A;CI;CCDCLCSWRPWPDTLOSDRCWDWO;;"],
+      "sysvol": ["A;OICI;FA;;"]
+    },
+    {
+      "level": "EditDeleteModifySecurity",
+      "writtenBy": "GPMC Delegation tab",
+      "directory": ["A;CI;CCDCLCRPWPSDRCWDWO;;"],
+      "sysvol": ["A;OICI;FA;;"]
+    }
+  ]
+}

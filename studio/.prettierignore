@@ -1,0 +1,6 @@
+vendor/
+examples/
+docs/
+*.md
+src/components/ui/
+src/generated/
