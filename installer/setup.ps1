@@ -2457,8 +2457,23 @@ process {
         & $addCheckRow -CheckText 'PowerShell is elevated' -CheckNote $elevationNote -CheckProblem (
             & $elevationRefusal -ElevationMode $checkMode -ElevationMirror $checkMirror)
 
+        # A bare check (the wizard's first page) comes before the working mode is chosen: what only the git modes
+        # need is a note then, not a failure, as folder mode needs none of it (2026-11-26).
+        $checkModeKnown = $PSBoundParameters.ContainsKey('WorkingMode') -or $checkHeldMode -ne '' -or
+        $checkMirror -or $NonInteractive.IsPresent
+        $gitModeNote = {
+            param ([string]$GitText, [object]$GitProblem)
+
+            if ($null -ne $GitProblem -and -not $checkModeKnown) {
+                $gitNote = "$GitProblem Folder mode does not need it."
+                & $addCheckRow -CheckText $GitText -CheckProblem $null -CheckNote $gitNote
+            } else {
+                & $addCheckRow -CheckText $GitText -CheckProblem $GitProblem
+            }
+        }
+
         if ($checkMode -ne 'folder') {
-            & $addCheckRow -CheckText 'Git is installed, with a name and email to commit as' -CheckProblem (
+            & $gitModeNote -GitText 'Git is installed, with a name and email to commit as' -GitProblem (
                 & $ops['GitReady'])
         }
 
@@ -2561,8 +2576,15 @@ process {
         $grantRow = @()
 
         if ($domainRead -and -not $checkMirror) {
-            $kdsHeld = $null -ne (& $ops['KdsRootKey'])
-            $kdsNote = if ($kdsHeld) { '' } else { 'The forest has no KDS root key, which a gMSA needs.' }
+            # Get-KdsRootKey emits nothing for an account outside Domain Admins, also when the forest has a key
+            # (2026-11-26): read it only as a Domain Admin, else leave it not known (null), not absent.
+            if ($checked.DomainAdmin) {
+                $kdsHeld = $null -ne (& $ops['KdsRootKey'])
+                $kdsNote = if ($kdsHeld) { '' } else { 'The forest has no KDS root key, which a gMSA needs.' }
+            } else {
+                $kdsNote = 'Not read: only a Domain Admin can see the forest''s KDS root keys.'
+            }
+
             & $addCheckRow -CheckText 'The forest has a KDS root key' -CheckNote $kdsNote -CheckProblem $null
             $gmsaFound = & $ops['GetGmsa'] -Name $GmsaName -Server $readServer
         }
@@ -2571,7 +2593,7 @@ process {
 
         if ($checkMode -ne 'folder' -and -not $checkMirror) {
             $checkPatterns = & $patternSet -PatternMode $checkMode
-            & $addCheckRow -CheckText 'The workflow patterns are installed' -CheckProblem (
+            & $gitModeNote -GitText 'The workflow patterns are installed' -GitProblem (
                 & $patternRefusal -PatternFound $checkPatterns)
         }
 
@@ -2626,7 +2648,7 @@ process {
             $stepLine.Add('Write the settings reports that are missing or out of date.')
 
             if (-not $checkMirror) {
-                if (-not $kdsHeld) {
+                if ($false -eq $kdsHeld) {
                     if (-not $PSBoundParameters.ContainsKey('KdsRootKey')) {
                         $stepLine.Add('Create a KDS root key for the forest, which a gMSA needs (asked first).')
                     } elseif ($KdsRootKey -eq 'Backdate') {

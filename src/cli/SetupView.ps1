@@ -846,7 +846,8 @@ $script:SetupViewPage = @(
         When     = {
             param ([object]$Report)
 
-            -not $Report.Gmsa.KdsRootKey
+            # Only a key known to be missing: null is a check by an account that cannot read the keys.
+            $false -eq $Report.Gmsa.KdsRootKey
         }
         NextText = {
             param ([hashtable]$View)
