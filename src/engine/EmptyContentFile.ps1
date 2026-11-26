@@ -14,6 +14,8 @@ $ErrorActionPreference = 'Stop'
 # lines. Settings alone cannot tell such a file from no file, so the decoded GPT is read here, once,
 # for import and plan alike. Import lists each as a cleanup; plan removes it unless the definition
 # declares settings for it; apply deletes it. A missing file is never created to hold nothing.
+# The codecs read every file that holds no setting, in any layout (no bytes, a BOM alone, blank
+# space or ini section headers alone), as their empty form, so each lands here (decision 525).
 #
 # Measured in a test domain, 2026-10-18 (decision 53): 10 across 80 GPOs, one machine Registry.pol of
 # 8 bytes and nine header-only GptTmpl.inf. A template whose only setting section has no lines is
@@ -202,7 +204,9 @@ function Get-EmptyContentFile {
             Empty means a Registry.pol with no records (the 8-byte header alone), a security
             template whose sections other than [Unicode] and [Version] hold only blank lines, a
             preference file with no preference items, a scripts ini with no script entry and no
-            PowerShell order (PRD-0014), or an audit.csv with its header line alone. An absent file
+            PowerShell order (PRD-0014), or an audit.csv with its header line alone. The codecs
+            read a file of no bytes, or of a byte order mark, blank space or ini section headers
+            alone, as such a file (project decision 525), so it is reported too. An absent file
             is not empty: it is null in the GPT and never reported. gpt.ini is not a content file.
 
         .PARAMETER GroupPolicyTemplate

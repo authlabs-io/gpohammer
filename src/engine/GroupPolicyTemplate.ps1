@@ -478,11 +478,12 @@ function New-GroupPolicyTemplate {
                     $rendered = ConvertTo-FdeployIni -RedirectedFolder $redirected
                     $bytes = [byte[]](Set-FdeployIni -Folder @($rendered.Folder))
 
-                    if ($null -eq $Template.FdeployStub) {
+                    if ($null -eq $Template.FdeployStub -or -not $Template.FdeployStub.Gpmc) {
+                        # Written over a stub GPMC did not write, too (decision 524).
                         $stubFile = [pscustomobject]@{
                             Path    = $redirection.Value
                             Content = [byte[]]$script:FdeployIniStub
-                            Existed = $false
+                            Existed = $null -ne $Template.FdeployStub
                         }
                         $files.Add($stubFile)
                         $null = $touched.Add($content.Half)

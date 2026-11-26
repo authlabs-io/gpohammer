@@ -21,10 +21,26 @@ $ErrorActionPreference = 'Stop'
 #
 # Layout, verified against the 28 captures in the user's domain (tests/fixtures/inf/ holds six):
 # FF FE, then UTF-16LE text, every line ending CRLF, including the last. A section header is a
-# whole line '[Name]'. Anything else is refused: loosening the layout needs a capture that shows it.
+# whole line '[Name]'. A file that holds no setting, in any layout, reads as no section (decision
+# 525): no bytes, FF FE alone, or only blank lines and section headers, in UTF-16LE or ASCII.
+# Anything else is refused: loosening the layout needs a capture that shows it.
 
 $script:SecurityTemplateAdr = 'docs/adr/0005-sysvol-write-model.md'
 $script:SecurityTemplateBom = [byte[]]@(0xFF, 0xFE)
+
+# Whether an inf's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
+# and section headers, as UTF-16LE after FF FE or as single-byte text without it.
+$script:SecurityTemplateNoSetting = {
+    param ([byte[]]$Byte)
+
+    $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {
+        [System.Text.Encoding]::Unicode.GetString($Byte, 2, $Byte.Length - 2)
+    } else {
+        [System.Text.Encoding]::Latin1.GetString($Byte)
+    }
+
+    $text -cmatch '^(?:[ \t\r\n]*\[[\x20-\x5C\x5E-\x7E]*\])*[ \t\r\n]*$'
+}
 $script:SecurityTemplateLineEnd = "`r`n"
 $script:SecurityTemplateHeaderPattern = '^\[(?<name>[^\[\]\r\n]+)\]$'
 
@@ -36,7 +52,9 @@ function Get-SecurityTemplate {
 
         .DESCRIPTION
             Returns one GpoHammer.SecurityTemplate: its sections in file order, each with its lines
-            in file order. Nothing is sorted, merged or normalised.
+            in file order. Nothing is sorted, merged or normalised. A file that holds no setting
+            reads as no section, whatever its layout: no bytes, the byte order mark alone, or only
+            blank lines and section headers.
 
             Malformed input throws a GpoHammerException with Category Codec: no FF FE byte order
             mark, an odd number of text bytes, a bare CR or LF, a last line with no CRLF, or a line
@@ -86,6 +104,10 @@ function Get-SecurityTemplate {
             # which is not $PWD (ADR-0001 rule 14).
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
             $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+        }
+
+        if (& $script:SecurityTemplateNoSetting -Byte $bytes) {
+            $bytes = $script:SecurityTemplateBom
         }
 
         $bomLength = $script:SecurityTemplateBom.Length

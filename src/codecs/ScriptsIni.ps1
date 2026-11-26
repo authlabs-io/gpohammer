@@ -22,7 +22,9 @@ $ErrorActionPreference = 'Stop'
 # <n>Parameters from 0, Parameters written even when empty. A value is everything after the key's
 # first '=', verbatim: nothing is quoted, escaped or a comment. GPMC empties a file to FF FE CRLF
 # and leaves [ScriptsConfig] as a bare header when the last order goes; both read as none, and the
-# encoder writes neither. Anything else is refused: loosening the layout needs a capture.
+# encoder writes neither. A file that holds no setting, in any layout, reads as none too (decision
+# 525): no bytes, the byte order mark alone, or only blank lines and section headers, in UTF-16LE or
+# ASCII. Anything else is refused: loosening the layout needs a capture.
 
 $script:ScriptsIniAdr = 'docs/adr/0005-sysvol-write-model.md'
 $script:ScriptsIniBom = [byte[]]@(0xFF, 0xFE)
@@ -35,6 +37,22 @@ $script:ScriptsIniOrderKey = [ordered]@{
     StartPowerShellOrder = 'StartExecutePSFirst'
     EndPowerShellOrder   = 'EndExecutePSFirst'
 }
+# GPMC's empty file, FF FE CRLF, read in place of a file that holds no setting (decision 525).
+$script:ScriptsIniEmpty = [byte[]]@(0xFF, 0xFE, 0x0D, 0x00, 0x0A, 0x00)
+
+# Whether an ini's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
+# and section headers, as UTF-16LE after FF FE or as single-byte text without it.
+$script:ScriptsIniNoSetting = {
+    param ([byte[]]$Byte)
+
+    $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {
+        [System.Text.Encoding]::Unicode.GetString($Byte, 2, $Byte.Length - 2)
+    } else {
+        [System.Text.Encoding]::Latin1.GetString($Byte)
+    }
+
+    $text -cmatch '^(?:[ \t\r\n]*\[[\x20-\x5C\x5E-\x7E]*\])*[ \t\r\n]*$'
+}
 
 
 function Get-ScriptsIni {
@@ -45,7 +63,9 @@ function Get-ScriptsIni {
         .DESCRIPTION
             Returns one GpoHammer.ScriptsIni: StartPowerShellOrder and EndPowerShellOrder, each
             NotConfigured, First or Last, and ScriptEvent, the file's event sections in file order,
-            each with its script entries in run order.
+            each with its script entries in run order. A file that holds no setting reads as none,
+            whatever its layout: no bytes, the byte order mark alone, or only blank lines and
+            section headers.
 
             Malformed input throws a GpoHammerException with Category Codec: no FF FE byte order
             mark, an odd number of text bytes, a last line with no CRLF, a first line that is not
@@ -92,6 +112,10 @@ function Get-ScriptsIni {
             # which is not $PWD (ADR-0001 rule 14).
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
             $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+        }
+
+        if (& $script:ScriptsIniNoSetting -Byte $bytes) {
+            $bytes = $script:ScriptsIniEmpty
         }
 
         $bomLength = $script:ScriptsIniBom.Length

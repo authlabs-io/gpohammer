@@ -16,7 +16,9 @@ $ErrorActionPreference = 'Stop'
 #
 # Layout, from the five captures in tests/fixtures/audit/ (docs/reference/live-probes.md):
 # ASCII, no byte order mark, GPMC's header, then one row per line, every line ending CRLF, the last
-# included. A row is seven fields split on commas; GPMC never quotes one. Anything else is refused:
+# included. A row is seven fields split on commas; GPMC never quotes one. A file that holds no row
+# (no bytes, or the header alone in any line ending, BOM or not) reads as none (decision 525).
+# Anything else is refused:
 # loosening the layout needs a capture that shows it.
 
 $script:AdvancedAuditPolicyAdr = 'docs/adr/0005-sysvol-write-model.md'
@@ -28,6 +30,21 @@ $script:AdvancedAuditPolicyField = @(
     'MachineName', 'PolicyTarget', 'Subcategory', 'SubcategoryGuid', 'InclusionSetting', 'ExclusionSetting',
     'SettingValue'
 )
+
+# Whether a file's bytes hold no setting (decision 525): no bytes, or GPMC's header alone, either
+# one after an optional UTF-8 byte order mark and among any blank space and line endings.
+$script:AdvancedAuditPolicyNoSetting = {
+    param ([byte[]]$Byte)
+
+    $start = 0
+
+    if ($Byte.Length -ge 3 -and $Byte[0] -eq 0xEF -and $Byte[1] -eq 0xBB -and $Byte[2] -eq 0xBF) {
+        $start = 3
+    }
+
+    $text = [System.Text.Encoding]::Latin1.GetString($Byte, $start, $Byte.Length - $start).Trim()
+    $text -ceq '' -or $text -ceq $script:AdvancedAuditPolicyHeader
+}
 
 # One validated row from its seven field texts.
 $script:AdvancedAuditPolicyRow = {
@@ -77,8 +94,9 @@ function Get-AdvancedAuditPolicy {
             Returns one GpoHammer.AdvancedAuditPolicy: Path (the file read, or empty for bytes) and
             Row, a GpoHammer.AdvancedAuditPolicyRow per line after the header, in file order: its
             Position and the seven fields as written, MachineName, PolicyTarget, Subcategory,
-            SubcategoryGuid, InclusionSetting, ExclusionSetting and SettingValue. A header-only
-            file has no rows.
+            SubcategoryGuid, InclusionSetting, ExclusionSetting and SettingValue. A file that holds
+            no setting has no rows, whatever its layout: no bytes, or the header alone, with or
+            without a byte order mark and whatever its line ending.
 
             Refused with a GpoHammerException, Category Codec: a byte that is not ASCII text (a
             byte order mark among them), a first line that is not GPMC's header, a bare CR or LF, a
@@ -123,6 +141,11 @@ function Get-AdvancedAuditPolicy {
             # which is not $PWD (ADR-0001 rule 14).
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
             $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+        }
+
+        if (& $script:AdvancedAuditPolicyNoSetting -Byte $bytes) {
+            $empty = $script:AdvancedAuditPolicyHeader + $script:AdvancedAuditPolicyLineEnd
+            $bytes = [System.Text.Encoding]::ASCII.GetBytes($empty)
         }
 
         foreach ($one in $bytes) {

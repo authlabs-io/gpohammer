@@ -13,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 # comment probe (docs/reference/live-probes.md, tests/fixtures/gpocomment/): UTF-16LE with no BOM
 # and nothing after the text, every line break CRLF; a cleared comment is an empty file. The text
 # maps to a declaration with each CRLF a plain line break (decision 301), so anything that mapping
-# would lose is refused: a lone CR or LF, a BOM, an odd number of bytes.
+# would lose is refused: a lone CR or LF, a BOM before text, an odd number of bytes. A file of the
+# BOM alone holds no comment and reads as empty text (decision 525).
 
 $script:GpoCommentAdr = 'docs/adr/0005-sysvol-write-model.md'
 
@@ -25,9 +26,10 @@ function Get-GpoComment {
 
         .DESCRIPTION
             Returns one GpoHammer.GpoComment: Path, and Text, the comment with each CRLF read as a
-            plain line break (project decision 301); an empty file is empty text.
+            plain line break (project decision 301); an empty file, or one of the byte-order mark
+            alone, is empty text.
 
-            Refused (Category Codec): a byte-order mark, an odd number of bytes, and a CR or LF that
+            Refused (Category Codec): a byte-order mark before text, an odd number of bytes, and a CR or LF that
             is not part of a CRLF pair. GPMC writes none of them (project decisions 300, 301).
 
         .PARAMETER Path
@@ -53,6 +55,10 @@ function Get-GpoComment {
     process {
         $commentPath = (Resolve-Path -LiteralPath $Path).ProviderPath
         $bytes = [System.IO.File]::ReadAllBytes($commentPath)
+
+        if ($bytes.Length -eq 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+            $bytes = [byte[]]@()
+        }
 
         if ($bytes.Length % 2 -ne 0) {
             $text = "GPO.cmt holds $($bytes.Length) bytes, an odd number, so it is not UTF-16 text"

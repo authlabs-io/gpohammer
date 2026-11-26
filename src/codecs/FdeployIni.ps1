@@ -20,8 +20,12 @@ $ErrorActionPreference = 'Stop'
 # and each followed by ';'; then one [{KNOWNFOLDERID}_sid] section per folder and SID, in the order
 # of the lines and of each line's SIDs. A section holds Flags=<hex>, lower-case and with no leading
 # zero, alone, or then FullPath=, or then RelativePath= and ParentFolder=. fdeploy.ini is always the
-# 20-byte stub: FF FE, CRLF, five spaces, CRLF. Anything else is refused: loosening the layout
-# needs a capture (decision 236).
+# 20-byte stub: FF FE, CRLF, five spaces, CRLF; a GPO in another domain held the stub and then an
+# empty [FolderStatus] line (decision 524). Either file holding no setting, in any layout (no
+# bytes, FF FE alone, or only blank lines and section headers, in UTF-16LE or ASCII), reads as
+# GPMC's empty file; a stub in another layout is read as one GPMC did not write, and apply writes
+# GPMC's over it (decision 525). Anything else is refused: loosening the layout needs a capture
+# (decision 236).
 
 $script:FdeployIniAdr = 'docs/adr/0005-sysvol-write-model.md'
 $script:FdeployIniBom = [byte[]]@(0xFF, 0xFE)
@@ -31,26 +35,44 @@ $script:FdeployIniStub = [byte[]]@(
     0xFF, 0xFE, 0x0D, 0x00, 0x0A, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x0D, 0x00,
     0x0A, 0x00
 )
+
+# Whether an ini's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
+# and section headers, as UTF-16LE after FF FE or as single-byte text without it.
+$script:FdeployIniNoSetting = {
+    param ([byte[]]$Byte)
+
+    $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {
+        [System.Text.Encoding]::Unicode.GetString($Byte, 2, $Byte.Length - 2)
+    } else {
+        [System.Text.Encoding]::Latin1.GetString($Byte)
+    }
+
+    $text -cmatch '^(?:[ \t\r\n]*\[[\x20-\x5C\x5E-\x7E]*\])*[ \t\r\n]*$'
+}
+
 $script:FdeployIniVersion = @('[version]', 'version=100', '[Folder_Redirection]')
 $script:FdeployIniIdPattern = '\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}'
 $script:FdeployIniSidPattern = 's-1-\d+(-\d+)+'
 $script:FdeployIniFolderLine = "^(?<id>$script:FdeployIniIdPattern)=(?<sids>($script:FdeployIniSidPattern;)+)$"
 $script:FdeployIniFlagsPattern = '^(0|[1-9a-f][0-9a-f]{0,7})$'
 
-# The stub fdeploy.ini at a path, as a GpoHammer.FdeployStub; any other bytes are refused.
+# The stub fdeploy.ini at a path, as a GpoHammer.FdeployStub: Path, and Gpmc, true for the 20-byte
+# stub GPMC writes and false for any other file that holds no setting (decisions 524, 525). Any
+# other bytes are refused.
 $script:FdeployIniStubRead = {
     param ([string]$Path)
 
     $stubPath = (Resolve-Path -LiteralPath $Path).ProviderPath
     $bytes = [System.IO.File]::ReadAllBytes($stubPath)
+    $gpmc = [System.Linq.Enumerable]::SequenceEqual($bytes, $script:FdeployIniStub)
 
-    if (-not [System.Linq.Enumerable]::SequenceEqual($bytes, $script:FdeployIniStub)) {
+    if (-not $gpmc -and -not (& $script:FdeployIniNoSetting -Byte $bytes)) {
         $failure = "fdeploy.ini holds $($bytes.Length) bytes, not the 20-byte stub GPMC writes; the" +
         ' Windows 2000 redirection policy it would hold is refused for good'
         throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
     }
 
-    [pscustomobject]@{ PSTypeName = 'GpoHammer.FdeployStub'; Path = $stubPath }
+    [pscustomobject]@{ PSTypeName = 'GpoHammer.FdeployStub'; Path = $stubPath; Gpmc = $gpmc }
 }
 
 
@@ -65,7 +87,8 @@ function Get-FdeployIni {
             and Section, the folder's sections in its line's SID order. Each section is a
             GpoHammer.FdeployIniSection: Sid (lower-case, as written), Flags (an integer), and
             FullPath, RelativePath and ParentFolder, each null when the section has no such key.
-            A file of the BOM and the two preamble lines alone reads as no folder.
+            A file that holds no setting reads as no folder, whatever its layout: no bytes, the
+            byte order mark alone, or only blank lines and section headers.
 
             Malformed input throws a GpoHammerException with Category Codec: no FF FE byte order
             mark, an odd number of text bytes, a last line with no CRLF, a text that does not
@@ -114,6 +137,10 @@ function Get-FdeployIni {
             # which is not $PWD (ADR-0001 rule 14).
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
             $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+        }
+
+        if (& $script:FdeployIniNoSetting -Byte $bytes) {
+            $bytes = $script:FdeployIniStub
         }
 
         $bomLength = $script:FdeployIniBom.Length

@@ -915,7 +915,8 @@ function Compare-RedirectedFolder {
 
             Then the stub, Part user.folderRedirection and Subject fdeploy.ini: an Add when any
             folder is declared and the GPO has no stub; a Remove, with its Cleanup, when none is
-            declared and it has one.
+            declared and it has one; a Change when a folder is declared and the stub is not the
+            one GPMC writes (another file that holds no setting), which apply writes over.
 
         .PARAMETER Gpo
             The GPO, by definition name, for the drift items.
@@ -1028,6 +1029,12 @@ function Compare-RedirectedFolder {
                 Cleanup = $script:RedirectedFolderStubLeftover
             }
             New-DriftItem @stubArgs -Action Remove @removeArgs
+        } elseif (@($Desired).Count -gt 0 -and -not $FdeployStub.Gpmc) {
+            $changeArgs = @{
+                Current = 'fdeploy.ini stub GPMC did not write'
+                Desired = 'fdeploy.ini stub'
+            }
+            New-DriftItem @stubArgs -Action Change @changeArgs
         }
     }
 }

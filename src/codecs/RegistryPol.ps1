@@ -15,7 +15,8 @@ $ErrorActionPreference = 'Stop'
 #
 # Raw-preserving (ADR-0005 rule 4): Type is the raw 32-bit little-endian value, Data is the exact
 # octets, and record order is file order. The friendly type name is derived and never authoritative.
-# decode -> encode is byte-identical for every capture in tests/fixtures/pol/.
+# decode -> encode is byte-identical for every capture in tests/fixtures/pol/. A file of no bytes
+# holds no setting and reads as the 8-byte header alone (decision 525).
 #
 # Byte layout, verified against those captures (docs/reference/gpo-data-sources.md):
 #
@@ -70,6 +71,8 @@ function Get-RegistryPol {
             in file order. Record order is meaning (MS-GPREG 2.2.1), so the list is ordered by
             position and never keyed, sorted or grouped.
 
+            A file with no bytes holds no setting and reads as a header with no record.
+
             Malformed input throws a GpoHammerException with Category Codec: a file shorter than
             the header, a bad signature, a version other than 1, a missing bracket, a missing
             separator, a declared size running past the end of the file, an unterminated name, or a
@@ -118,6 +121,10 @@ function Get-RegistryPol {
         if ($PSCmdlet.ParameterSetName -eq 'Path') {
             $bytes = @(Get-Content -LiteralPath $Path -AsByteStream)
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
+        }
+
+        if ($bytes.Length -eq 0) {
+            $bytes = [byte[]]($script:RegistryPolSignature + [byte[]]@(1, 0, 0, 0))
         }
 
         $version = Get-RegistryPolHeader -Byte $bytes

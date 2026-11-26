@@ -63,7 +63,8 @@ $script:GroupPolicyTemplateUserGroupsXml = 'User\Preferences\Groups\Groups.xml'
 # The advanced audit policy file (PRD-0020); computer side only.
 $script:GroupPolicyTemplateAdvancedAuditPolicy = 'Machine\Microsoft\Windows NT\Audit\audit.csv'
 # The Folder Redirection files (PRD-0016); user side only. fdeploy1.ini holds the folders; fdeploy.ini
-# is the 20-byte stub GPMC writes beside it, ReadOnly and Hidden (decision 236).
+# is the 20-byte stub GPMC writes beside it, ReadOnly and Hidden (decision 236), or that and an empty
+# [FolderStatus], which apply writes over (decision 524).
 $script:GroupPolicyTemplateFdeployIni = 'User\Documents & Settings\fdeploy1.ini'
 $script:GroupPolicyTemplateFdeployStub = 'User\Documents & Settings\fdeploy.ini'
 # The GPO comment (decision 300), at the GPT root; a plain file, as GPMC writes it.
@@ -235,7 +236,8 @@ function Get-GroupPolicyTemplate {
             each a GpoHammer.StoredScript: ScriptEvent, Name, File and Content, the bytes; none is
             an empty list), FdeployIni (User\Documents & Settings\fdeploy1.ini, a
             GpoHammer.FdeployIni; PRD-0016), FdeployStub (fdeploy.ini beside it, a
-            GpoHammer.FdeployStub, refused unless it is the 20-byte stub GPMC writes), GpoComment
+            GpoHammer.FdeployStub, refused unless it is the 20-byte stub GPMC writes, or another
+            file that holds no setting, read with Gpmc false), GpoComment
             (GPO.cmt at the root, a GpoHammer.GpoComment; decision 300) and AccessList
             (the GPT folder's DACL, as SDDL). A content file that is absent is null.
 
@@ -618,6 +620,13 @@ function Set-GroupPolicyTemplate {
 
                     $temporary = $target + '.' + [guid]::NewGuid().ToString('N') + '.gpohammer'
                     [System.IO.File]::WriteAllBytes($temporary, $Content)
+
+                    # GPMC's fdeploy.ini is ReadOnly, and a move cannot replace a ReadOnly file.
+                    if (Test-Path -LiteralPath $target -PathType Leaf) {
+                        $held = Get-Item -LiteralPath $target -Force -ErrorAction Stop
+                        $held.Attributes = $held.Attributes -band -bnot [System.IO.FileAttributes]::ReadOnly
+                    }
+
                     Move-Item -LiteralPath $temporary -Destination $target -Force -ErrorAction Stop
                     $temporary = $null
 

@@ -158,6 +158,37 @@ $script:PreferenceFileNode = {
     }
 }
 
+# A file that holds no setting (decision 525): no bytes, or only blank space after an optional UTF-8
+# byte order mark. Emits GPMC's empty file for the type its name gives (Drives.xml: Drives), or
+# nothing when the bytes hold something or the name is no type's.
+$script:PreferenceFileNoSetting = {
+    param ([byte[]]$Byte, [string]$Path)
+
+    $start = 0
+
+    if ($Byte.Length -ge 3 -and $Byte[0] -eq 0xEF -and $Byte[1] -eq 0xBB -and $Byte[2] -eq 0xBF) {
+        $start = 3
+    }
+
+    $blank = $true
+
+    for ($index = $start; $index -lt $Byte.Length; $index++) {
+        if ($Byte[$index] -notin 0x20, 0x09, 0x0D, 0x0A) {
+            $blank = $false
+            break
+        }
+    }
+
+    $typeName = [System.IO.Path]::GetFileNameWithoutExtension($Path)
+    $match = @($script:PreferenceFileData.types | Where-Object -FilterScript { $_.type -ceq $typeName })
+
+    if ($blank -and $Path.Length -gt 0 -and $match.Count -eq 1) {
+        $rootText = '<?xml version="1.0" encoding="utf-8"?>' +
+        "<$($match[0].root) clsid=`"$($match[0].clsid)`"/>"
+        [System.Text.Encoding]::UTF8.GetBytes($rootText)
+    }
+}
+
 # The file's bytes to a GpoHammer.PreferenceFile, or a refusal naming what is wrong.
 $script:PreferenceFileParse = {
     param ([byte[]]$Byte, [string]$Path)
@@ -384,8 +415,11 @@ function Get-PreferenceFile {
             child nodes in order). A comment inside an item is a node named '#comment' whose Text
             is the comment. Whitespace between elements is layout, and is not kept.
 
-            Refused with a GpoHammerException, Category Codec, naming the file and item: an empty
-            file, a UTF-16 byte order mark, bytes that are not UTF-8, XML that is not well-formed
+            A file read by path that holds nothing but blank space (no bytes included) reads as
+            its type's file with no item, the type taken from the file name (Drives.xml: Drives).
+
+            Refused with a GpoHammerException, Category Codec, naming the file and item: empty
+            bytes, a UTF-16 byte order mark, bytes that are not UTF-8, XML that is not well-formed
             (a DTD included), an encoding other than UTF-8 declared, standalone declared, a
             processing instruction or CDATA section, a comment after the last item, a namespace, a
             preference type or item kind not captured, a registry collection, a clsid that is not
@@ -433,6 +467,12 @@ function Get-PreferenceFile {
         if ($PSCmdlet.ParameterSetName -eq 'Path') {
             $bytes = [byte[]]@(Get-Content -LiteralPath $Path -AsByteStream)
             $sourcePath = (Resolve-Path -LiteralPath $Path).ProviderPath
+        }
+
+        $replacement = [byte[]]@(& $script:PreferenceFileNoSetting -Byte $bytes -Path $sourcePath)
+
+        if ($replacement.Length -gt 0) {
+            $bytes = $replacement
         }
 
         & $script:PreferenceFileParse -Byte $bytes -Path $sourcePath
