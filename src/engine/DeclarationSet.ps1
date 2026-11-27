@@ -597,10 +597,18 @@ $script:ImportContentGpo = {
         Compare-RedirectedFolder @redirectArgs
     )
 
+    # Decision 235: a redirected folder's leftover is found by the definition and by the compare; it
+    # is listed once.
     foreach ($item in $preferenceCleanup) {
         if (-not [string]::IsNullOrEmpty($item.Cleanup)) {
-            $found = [pscustomobject]@{ Part = $item.Part; Subject = $item.Subject; Reason = $item.Cleanup }
-            $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+            $twice = @($listed | Where-Object -FilterScript {
+                    $_.Part -ceq $item.Part -and $_.Subject -ceq $item.Subject -and $_.Reason -ceq $item.Cleanup
+                }).Count -gt 0
+
+            if (-not $twice) {
+                $found = [pscustomobject]@{ Part = $item.Part; Subject = $item.Subject; Reason = $item.Cleanup }
+                $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+            }
         }
     }
 

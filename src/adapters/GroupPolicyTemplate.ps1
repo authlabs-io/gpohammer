@@ -236,8 +236,12 @@ function Get-GroupPolicyTemplate {
             each a GpoHammer.StoredScript: ScriptEvent, Name, File and Content, the bytes; none is
             an empty list), FdeployIni (User\Documents & Settings\fdeploy1.ini, a
             GpoHammer.FdeployIni; PRD-0016), FdeployStub (fdeploy.ini beside it, a
-            GpoHammer.FdeployStub, refused unless it is the 20-byte stub GPMC writes, or another
-            file that holds no setting, read with Gpmc false), GpoComment
+            GpoHammer.FdeployStub: Path, Gpmc and VersionZero). With fdeploy1.ini absent, a
+            fdeploy.ini that holds a setting is read as version zero (decision 526): FdeployIni is
+            converted, with VersionZero true, and the stub has Gpmc false and VersionZero true. With
+            fdeploy1.ini held, fdeploy.ini is read as a stub whatever it holds (Gpmc false unless it
+            is the 20-byte stub GPMC writes); with neither setting nor fdeploy1.ini, it is refused
+            unless it is that stub or holds no setting), GpoComment
             (GPO.cmt at the root, a GpoHammer.GpoComment; decision 300) and AccessList
             (the GPT folder's DACL, as SDDL). A content file that is absent is null.
 
@@ -356,7 +360,21 @@ function Get-GroupPolicyTemplate {
             }
             $stubDecode = {
                 param ($Path)
-                & $script:FdeployIniStubRead -Path $Path
+                & $script:FdeployIniStubRead -Path $Path -VersionOneHeld $false
+            }
+            $heldStubDecode = {
+                param ($Path)
+                & $script:FdeployIniStubRead -Path $Path -VersionOneHeld $true
+            }
+            # Null when fdeploy.ini holds no setting (the stub, or a file with only headers).
+            $zeroDecode = {
+                param ($Path)
+
+                $zeroBytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path).ProviderPath)
+
+                if (-not (& $script:FdeployIniNoSetting -Byte $zeroBytes)) {
+                    Get-FdeployIni -Path $Path -VersionZero
+                }
             }
             $commentDecode = {
                 param ($Path)
@@ -399,7 +417,27 @@ function Get-GroupPolicyTemplate {
             $userGroups = & $read @xmlArgs -File $script:GroupPolicyTemplateUserGroupsXml
             $audit = & $read @fileArgs -File $script:GroupPolicyTemplateAdvancedAuditPolicy -Decode $auditDecode
             $fdeploy = & $read @fileArgs -File $script:GroupPolicyTemplateFdeployIni -Decode $fdeployDecode
-            $fdeployStub = & $read @fileArgs -File $script:GroupPolicyTemplateFdeployStub -Decode $stubDecode
+            $fdeployStub = $null
+
+            if ($null -eq $fdeploy) {
+                # No fdeploy1.ini: a fdeploy.ini that holds a setting is read as version zero (decision 526).
+                $fdeploy = & $read @fileArgs -File $script:GroupPolicyTemplateFdeployStub -Decode $zeroDecode
+
+                if ($null -ne $fdeploy) {
+                    $fdeployStub = [pscustomobject]@{
+                        PSTypeName  = 'GpoHammer.FdeployStub'
+                        Path        = $folder + '\' + $script:GroupPolicyTemplateFdeployStub
+                        Gpmc        = $false
+                        VersionZero = $true
+                    }
+                }
+            }
+
+            if ($null -eq $fdeployStub) {
+                $stubRead = if ($null -ne $fdeploy) { $heldStubDecode } else { $stubDecode }
+                $fdeployStub = & $read @fileArgs -File $script:GroupPolicyTemplateFdeployStub -Decode $stubRead
+            }
+
             $comment = & $read @fileArgs -File $script:GroupPolicyTemplateGpoComment -Decode $commentDecode
 
             $template = [ordered]@{

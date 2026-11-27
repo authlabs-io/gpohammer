@@ -19,7 +19,9 @@ $ErrorActionPreference = 'Stop'
 # one line per folder, {KNOWNFOLDERID}=sid;sid;...; with the GUID upper-case, the SIDs lower-case
 # and each followed by ';'; then one [{KNOWNFOLDERID}_sid] section per folder and SID, in the order
 # of the lines and of each line's SIDs. A section holds Flags=<hex>, lower-case and with no leading
-# zero, alone, or then FullPath=, or then RelativePath= and ParentFolder=. fdeploy.ini is always the
+# zero, alone, or then FullPath= (and, with AppData's 0x8000, ExcludeFolders=, upper-case GUIDs each
+# followed by ';': a downlevel leftover, decision 526), or then RelativePath= and ParentFolder=, or
+# ParentFolder= alone (a Not configured follower). fdeploy.ini is usually the
 # 20-byte stub: FF FE, CRLF, five spaces, CRLF; a GPO in another domain held the stub and then an
 # empty [FolderStatus] line (decision 524). Either file holding no setting, in any layout (no
 # bytes, FF FE alone, or only blank lines and section headers, in UTF-16LE or ASCII), reads as
@@ -55,24 +57,275 @@ $script:FdeployIniIdPattern = '\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}
 $script:FdeployIniSidPattern = 's-1-\d+(-\d+)+'
 $script:FdeployIniFolderLine = "^(?<id>$script:FdeployIniIdPattern)=(?<sids>($script:FdeployIniSidPattern;)+)$"
 $script:FdeployIniFlagsPattern = '^(0|[1-9a-f][0-9a-f]{0,7})$'
+$script:FdeployIniExcludePattern = "^($script:FdeployIniIdPattern;)+$"
+$script:FdeployIniFolderData = Get-Content -Raw -LiteralPath (
+    Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'data\redirected-folders.json'
+) | ConvertFrom-Json
 
-# The stub fdeploy.ini at a path, as a GpoHammer.FdeployStub: Path, and Gpmc, true for the 20-byte
-# stub GPMC writes and false for any other file that holds no setting (decisions 524, 525). Any
-# other bytes are refused.
+# The names a version zero fdeploy.ini holds (decision 526): the five folders that data file names, and
+# Programs and Startup, which are part of Start Menu and are dropped on conversion.
+$script:FdeployIniZeroName = [System.Collections.Generic.HashSet[string]]::new(
+    [string[]](@($script:FdeployIniFolderData.folders | Where-Object -FilterScript {
+                $null -ne $_.PSObject.Properties['versionZero']
+            } | ForEach-Object -MemberName versionZero) + @('Programs', 'Startup')),
+    [StringComparer]::Ordinal
+)
+$script:FdeployIniZeroSidPath = '^(?<sid>s-1-\d+(-\d+)+)=(?<path>.+)$'
+$script:FdeployIniZeroHome = '\\%HOMESHARE%%HOMEPATH%'
+
+# The stub fdeploy.ini at a path, as a GpoHammer.FdeployStub: Path, Gpmc, true for the 20-byte
+# stub GPMC writes and false for any other file that holds no setting (decisions 524, 525), and
+# VersionZero, false here (the adapter sets it for a GPO that holds fdeploy.ini alone, decision 526).
+# With VersionOneHeld true (an fdeploy1.ini is held, so no client reads fdeploy.ini), any bytes
+# read as Gpmc false; with false, other bytes are refused.
 $script:FdeployIniStubRead = {
-    param ([string]$Path)
+    param ([string]$Path, [bool]$VersionOneHeld)
 
     $stubPath = (Resolve-Path -LiteralPath $Path).ProviderPath
     $bytes = [System.IO.File]::ReadAllBytes($stubPath)
     $gpmc = [System.Linq.Enumerable]::SequenceEqual($bytes, $script:FdeployIniStub)
 
-    if (-not $gpmc -and -not (& $script:FdeployIniNoSetting -Byte $bytes)) {
+    if (-not $gpmc -and -not $VersionOneHeld -and -not (& $script:FdeployIniNoSetting -Byte $bytes)) {
         $failure = "fdeploy.ini holds $($bytes.Length) bytes, not the 20-byte stub GPMC writes; the" +
         ' Windows 2000 redirection policy it would hold is refused for good'
         throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
     }
 
-    [pscustomobject]@{ PSTypeName = 'GpoHammer.FdeployStub'; Path = $stubPath; Gpmc = $gpmc }
+    [pscustomobject]@{ PSTypeName = 'GpoHammer.FdeployStub'; Path = $stubPath; Gpmc = $gpmc; VersionZero = $false }
+}
+
+# Reads a version zero fdeploy.ini's lines (the two preamble lines already checked) and adds the
+# GpoHammer.FdeployIniFolder objects GPMC writes when it converts that file (decision 526 items 2 and 6).
+# The lines are [FolderStatus], one name=flags line per folder, then one [name] section per line, each
+# line sid=path. Section order is free. Output folders follow redirected-folders.json's order.
+$script:FdeployIniVersionZero = {
+    param (
+        [string[]]$FileLine,
+        [int]$FirstLine,
+        [System.Collections.Generic.List[object]]$Folder
+    )
+
+    $zeroRefuse = {
+        param ([string]$Text)
+
+        throw [GpoHammerException]::new("fdeploy.ini $Text", 'Codec', $script:FdeployIniAdr)
+    }
+    $zeroNames = 'Desktop, My Documents, My Pictures, Start Menu, Programs, Startup and Application Data'
+
+    if ($FileLine[0] -cne '[FolderStatus]') {
+        & $zeroRefuse "line $FirstLine is '$($FileLine[0])', not [FolderStatus]; GPMC writes [FolderStatus]," +
+        ' then one name=flags line per folder'
+    }
+
+    # The folder lines: Kind is path (a folder with a path), follow (2) or none (4, Not configured).
+    $zeroStatus = [ordered]@{}
+    $zeroAt = 1
+
+    while ($zeroAt -lt $FileLine.Count -and -not $FileLine[$zeroAt].StartsWith('[')) {
+        $zeroLine = $FileLine[$zeroAt]
+        $zeroNumber = $FirstLine + $zeroAt
+        $zeroEquals = $zeroLine.IndexOf('=')
+
+        if ($zeroEquals -le 0) {
+            & $zeroRefuse "line $zeroNumber in [FolderStatus] is '$zeroLine', not name=flags"
+        }
+
+        $zeroName = $zeroLine.Substring(0, $zeroEquals)
+        $zeroHeld = $zeroLine.Substring($zeroEquals + 1)
+
+        if (-not $script:FdeployIniZeroName.Contains($zeroName)) {
+            & $zeroRefuse "line $zeroNumber names folder '$zeroName'; GPMC writes $zeroNames"
+        }
+
+        if ($zeroStatus.Contains($zeroName)) {
+            & $zeroRefuse "lists folder '$zeroName' twice in [FolderStatus]"
+        }
+
+        if ($zeroHeld -cnotmatch $script:FdeployIniFlagsPattern) {
+            & $zeroRefuse "folder '$zeroName' has flags '$zeroHeld' on line $zeroNumber, not lower-case hex"
+        }
+
+        $zeroFlags = [Convert]::ToInt32($zeroHeld, 16)
+        $zeroKind = 'path'
+
+        if ($zeroFlags -eq 2) {
+            $zeroKind = 'follow'
+        } elseif ($zeroFlags -eq 4) {
+            $zeroKind = 'none'
+        }
+
+        $zeroOther = $zeroFlags -band -bnot 0x39
+
+        if ($zeroKind -eq 'path' -and $zeroOther -ne 0) {
+            & $zeroRefuse ("folder '$zeroName' has flags $zeroHeld; the bits 0x$($zeroOther.ToString('x')) are" +
+                ' ones GPMC was not seen to write (it writes 0x1, 0x8, 0x10 and 0x20, or 2, or 4 alone)')
+        }
+
+        if ($zeroKind -eq 'follow' -and $zeroName -cnotin 'My Pictures', 'Programs', 'Startup') {
+            & $zeroRefuse ("folder '$zeroName' is 2, which follows another folder; only My Pictures, Programs" +
+                ' and Startup do')
+        }
+
+        if ($zeroName -cin 'Programs', 'Startup' -and $zeroKind -ne 'follow') {
+            & $zeroRefuse "folder '$zeroName' has flags $zeroHeld; GPMC writes it as 2, part of Start Menu"
+        }
+
+        if ($zeroName -ceq 'My Pictures' -and $zeroKind -eq 'path') {
+            & $zeroRefuse "folder 'My Pictures' has flags $zeroHeld, a path; GPMC writes it as 2 only"
+        }
+
+        $zeroStatus.Add($zeroName, [pscustomobject]@{ Flags = $zeroFlags; Kind = $zeroKind })
+        $zeroAt++
+    }
+
+    foreach ($zeroName in 'Programs', 'Startup') {
+        if ($zeroStatus.Contains($zeroName) -and -not $zeroStatus.Contains('Start Menu')) {
+            & $zeroRefuse "folder '$zeroName' is held without Start Menu; GPMC writes it as part of Start Menu"
+        }
+    }
+
+    # The sections: each name once, each line sid=path.
+    $zeroSection = @{}
+
+    while ($zeroAt -lt $FileLine.Count) {
+        $zeroHeader = $FileLine[$zeroAt]
+        $zeroNumber = $FirstLine + $zeroAt
+        $zeroFound = [regex]::Match($zeroHeader, '^\[(?<name>[^\]]+)\]$')
+
+        if (-not $zeroFound.Success) {
+            & $zeroRefuse "line $zeroNumber is '$zeroHeader' where a section [name] comes"
+        }
+
+        $zeroName = $zeroFound.Groups['name'].Value
+
+        if (-not $zeroStatus.Contains($zeroName)) {
+            & $zeroRefuse "line $zeroNumber has section [$zeroName], which no line of [FolderStatus] names"
+        }
+
+        if ($zeroSection.ContainsKey($zeroName)) {
+            & $zeroRefuse "holds section [$zeroName] twice"
+        }
+
+        $zeroEntry = [System.Collections.Generic.List[object]]::new()
+        $zeroSeen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $zeroAt++
+
+        while ($zeroAt -lt $FileLine.Count -and -not $FileLine[$zeroAt].StartsWith('[')) {
+            $zeroPair = [regex]::Match($FileLine[$zeroAt], $script:FdeployIniZeroSidPath)
+
+            if (-not $zeroPair.Success) {
+                & $zeroRefuse ("line $($FirstLine + $zeroAt) in [$zeroName] is not sid=path with a lower-case" +
+                    ' SID and a path')
+            }
+
+            if (-not $zeroSeen.Add($zeroPair.Groups['sid'].Value)) {
+                & $zeroRefuse "lists $($zeroPair.Groups['sid'].Value) twice in [$zeroName]"
+            }
+
+            $zeroEntry.Add([pscustomobject]@{
+                    Sid  = $zeroPair.Groups['sid'].Value
+                    Path = $zeroPair.Groups['path'].Value
+                })
+            $zeroAt++
+        }
+
+        $zeroSection[$zeroName] = $zeroEntry
+    }
+
+    foreach ($zeroName in $zeroStatus.Keys) {
+        $zeroKind = $zeroStatus[$zeroName].Kind
+
+        if (-not $zeroSection.ContainsKey($zeroName)) {
+            & $zeroRefuse "names folder '$zeroName' in [FolderStatus] but has no section [$zeroName]"
+        }
+
+        if ($zeroKind -ne 'path' -and $zeroSection[$zeroName].Count -gt 0) {
+            & $zeroRefuse ("section [$zeroName] holds lines, but the folder is $($zeroStatus[$zeroName].Flags);" +
+                ' GPMC writes the section of a 2 or 4 folder empty')
+        }
+
+        if ($zeroKind -eq 'path' -and $zeroSection[$zeroName].Count -eq 0) {
+            & $zeroRefuse "section [$zeroName] holds no sid=path line for a folder with a path"
+        }
+    }
+
+    # The conversion GPMC makes: a folder with a path becomes f + 0x1000 (and 0x200 when f holds 0x10); the
+    # home directory loses its leading \\; Pictures, Music and Videos follow a Documents with a path.
+    $zeroEveryone = 's-1-1-0'
+    $zeroParent = @($script:FdeployIniFolderData.folders | Where-Object -FilterScript {
+            $_.key -ceq $script:FdeployIniFolderData.documents
+        })[0].id
+    $zeroDocuments = $zeroStatus.Contains('My Documents') -and $zeroStatus['My Documents'].Kind -eq 'path'
+
+    foreach ($zeroRow in $script:FdeployIniFolderData.folders) {
+        $zeroState = $null
+        $zeroTitle = $null
+
+        if ($null -ne $zeroRow.PSObject.Properties['versionZero']) {
+            $zeroTitle = $zeroRow.versionZero
+        }
+
+        if ($null -ne $zeroTitle -and $zeroStatus.Contains($zeroTitle)) {
+            $zeroState = $zeroStatus[$zeroTitle]
+        }
+
+        $zeroOut = [System.Collections.Generic.List[object]]::new()
+        $zeroIsFollower = $null -ne $zeroRow.PSObject.Properties['followLeaf']
+
+        if ($null -ne $zeroState -and $zeroState.Kind -eq 'path') {
+            foreach ($zeroPair in $zeroSection[$zeroTitle]) {
+                $zeroFlags = $zeroState.Flags + 0x1000
+
+                if (($zeroState.Flags -band 0x10) -ne 0) {
+                    $zeroFlags += 0x200
+                }
+
+                $zeroPath = $zeroPair.Path
+
+                if ($zeroPath.StartsWith($script:FdeployIniZeroHome, [StringComparison]::Ordinal)) {
+                    $zeroPath = $zeroPath.Substring(2)
+                }
+
+                $zeroOut.Add([pscustomobject]@{
+                        PSTypeName     = 'GpoHammer.FdeployIniSection'
+                        Sid            = $zeroPair.Sid
+                        Flags          = $zeroFlags
+                        FullPath       = $zeroPath
+                        RelativePath   = $null
+                        ParentFolder   = $null
+                        ExcludeFolders = $null
+                    })
+            }
+        } elseif ($null -ne $zeroState -and $zeroState.Kind -eq 'none') {
+            $zeroOut.Add([pscustomobject]@{
+                    PSTypeName     = 'GpoHammer.FdeployIniSection'
+                    Sid            = $zeroEveryone
+                    Flags          = 4
+                    FullPath       = $null
+                    RelativePath   = $null
+                    ParentFolder   = $null
+                    ExcludeFolders = $null
+                })
+        } elseif ($zeroIsFollower -and ($null -ne $zeroState -or $zeroDocuments)) {
+            $zeroOut.Add([pscustomobject]@{
+                    PSTypeName     = 'GpoHammer.FdeployIniSection'
+                    Sid            = $zeroEveryone
+                    Flags          = 2
+                    FullPath       = $null
+                    RelativePath   = $zeroRow.followLeaf
+                    ParentFolder   = $zeroParent
+                    ExcludeFolders = $null
+                })
+        }
+
+        if ($zeroOut.Count -gt 0) {
+            $Folder.Add([pscustomobject]@{
+                    PSTypeName = 'GpoHammer.FdeployIniFolder'
+                    Id         = $zeroRow.id
+                    Section    = $zeroOut
+                })
+        }
+    }
 }
 
 
@@ -86,7 +339,10 @@ function Get-FdeployIni {
             file order, each a GpoHammer.FdeployIniFolder with Id (the KNOWNFOLDERID as written)
             and Section, the folder's sections in its line's SID order. Each section is a
             GpoHammer.FdeployIniSection: Sid (lower-case, as written), Flags (an integer), and
-            FullPath, RelativePath and ParentFolder, each null when the section has no such key.
+            FullPath, RelativePath and ParentFolder, each null when the section has no such key,
+            and ExcludeFolders, a string[] of the GUIDs as written (decision 526), null when
+            the section has none. GPMC writes ExcludeFolders after FullPath, with AppData's 0x8000;
+            a section may also hold Flags and ParentFolder alone, for a Not configured follower.
             A file that holds no setting reads as no folder, whatever its layout: no bytes, the
             byte order mark alone, or only blank lines and section headers.
 
@@ -95,14 +351,40 @@ function Get-FdeployIni {
             start with an empty line and five spaces, a [version] other than version=100, a
             [Folder_Redirection] line or a section header GPMC does not write, a folder listed
             twice, a SID listed twice for one folder, a section out of the lines' order or
-            missing, a Flags value that is not lower-case hex, the key ExcludeFolders (decision
-            236), and any other key or key order.
+            missing, a Flags value that is not lower-case hex, an ExcludeFolders that is not
+            upper-case GUIDs each followed by a semicolon, and any other key or key order.
+
+            With -VersionZero the bytes are a Windows 2000 fdeploy.ini (decision 526), and the
+            output is what GPMC writes into fdeploy1.ini when it converts that file, with
+            VersionZero true (false without the switch). The file is [FolderStatus], one
+            name=flags line per folder, then one [name] section per folder, each line sid=path;
+            the order of the sections is free. A folder with a path and flags f becomes f +
+            0x1000, plus 0x200 when f holds 0x10, one section per SID in the order held. The
+            path is kept as written, except the home directory \%HOMESHARE%%HOMEPATH%, which
+            loses its leading \. Names map to folders through src/data/redirected-folders.json:
+            My Documents is Documents, My Pictures is Pictures, Application Data is
+            AppData(Roaming). A 2 on My Pictures is Pictures following Documents; a Documents
+            with a path also makes Pictures (when not held), Music and Videos follow it. A 4 is
+            Not configured: one Everyone section with Flags 4. Programs and Startup, always 2,
+            are part of Start Menu and are dropped. The folders come out in the data file's order.
+            It refuses, with Category Codec: a folder name other than Desktop, My Documents,
+            My Pictures, Start Menu, Programs, Startup and Application Data; a flag bit other
+            than 0x1, 0x8, 0x10 and 0x20 on a folder with a path; a 2 on a folder other than My
+            Pictures, Programs and Startup; Programs or Startup with anything but 2, or without
+            Start Menu; My Pictures with a path; a section with lines for a 2 or 4 folder, or
+            none for a folder with a path; a folder line with no section or the reverse, a name
+            or a SID held twice; and a line that is not sid=path (a lower-case SID, then =, then
+            a path).
 
         .PARAMETER Byte
             The file's bytes. The engine reads a GPT file from SYSVOL and passes them here.
 
         .PARAMETER Path
-            Path to an fdeploy1.ini file. Read only; nothing is written.
+            Path to an fdeploy1.ini file (an fdeploy.ini with -VersionZero). Read only; nothing is
+            written.
+
+        .PARAMETER VersionZero
+            Reads the bytes as a Windows 2000 fdeploy.ini and converts them, as described above.
 
         .EXAMPLE
             $ini = Get-FdeployIni -Path $iniPath
@@ -125,12 +407,20 @@ function Get-FdeployIni {
         # Path of the fdeploy1.ini to read.
         [Parameter(Mandatory, ParameterSetName = 'Path')]
         [ValidateNotNullOrEmpty()]
-        [string]$Path
+        [string]$Path,
+
+        # The bytes are a Windows 2000 fdeploy.ini, converted as GPMC converts it.
+        [switch]$VersionZero
     )
 
     process {
         $bytes = $Byte
         $sourcePath = ''
+        $fileName = 'fdeploy1.ini'
+
+        if ($VersionZero) {
+            $fileName = 'fdeploy.ini'
+        }
 
         if ($PSCmdlet.ParameterSetName -eq 'Path') {
             # Resolved first: a .NET call resolves a relative path against the process directory,
@@ -148,24 +438,24 @@ function Get-FdeployIni {
         if ($bytes.Length -lt $bomLength -or
             $bytes[0] -ne $script:FdeployIniBom[0] -or
             $bytes[1] -ne $script:FdeployIniBom[1]) {
-            $failure = 'fdeploy1.ini does not start with the UTF-16LE byte order mark FF FE'
+            $failure = "$fileName does not start with the UTF-16LE byte order mark FF FE"
             throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
         }
 
         if ((($bytes.Length - $bomLength) % 2) -ne 0) {
-            $failure = 'fdeploy1.ini has an odd number of text bytes; it is cut off mid-character'
+            $failure = "$fileName has an odd number of text bytes; it is cut off mid-character"
             throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
         }
 
         $content = [System.Text.Encoding]::Unicode.GetString($bytes, $bomLength, $bytes.Length - $bomLength)
 
         if (-not $content.EndsWith($script:FdeployIniLineEnd, [StringComparison]::Ordinal)) {
-            $failure = 'fdeploy1.ini does not end with CRLF'
+            $failure = "$fileName does not end with CRLF"
             throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
         }
 
         if (-not $content.StartsWith($script:FdeployIniPreamble, [StringComparison]::Ordinal)) {
-            $failure = 'fdeploy1.ini does not start with an empty line and a line of five spaces, as GPMC' +
+            $failure = "$fileName does not start with an empty line and a line of five spaces, as GPMC" +
             ' writes it'
             throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
         }
@@ -181,6 +471,16 @@ function Get-FdeployIni {
 
         # Lines are numbered as in the file: the two preamble lines come first.
         $first = 3
+
+        if ($VersionZero) {
+            # The old format's lines are converted into $folders; $fileLines is then left empty, so the
+            # version one reading below finds nothing more to read.
+            if ($fileLines.Count -gt 0) {
+                & $script:FdeployIniVersionZero -FileLine $fileLines -FirstLine $first -Folder $folders
+            }
+
+            $fileLines = @()
+        }
 
         for ($index = 0; $index -lt [Math]::Min($fileLines.Count, $script:FdeployIniVersion.Count); $index++) {
             if ($fileLines[$index] -cne $script:FdeployIniVersion[$index]) {
@@ -264,11 +564,6 @@ function Get-FdeployIni {
                 $key = if ($equals -gt 0) { $fileLine.Substring(0, $equals) } else { $fileLine }
                 $value = if ($equals -gt 0) { $fileLine.Substring($equals + 1) } else { '' }
 
-                if ($key -ceq 'ExcludeFolders') {
-                    $failure = "fdeploy1.ini section $header holds ExcludeFolders, which no probe produced"
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
-                }
-
                 if ($equals -le 0 -or $value.Length -eq 0) {
                     $failure = "fdeploy1.ini line $($first + $index) in $header is not a key and a value"
                     throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
@@ -279,17 +574,32 @@ function Get-FdeployIni {
             }
 
             $shape = ($keys | ForEach-Object -MemberName Key) -join ','
-            $shapes = @('Flags', 'Flags,FullPath', 'Flags,RelativePath,ParentFolder')
+            $shapes = @('Flags', 'Flags,FullPath', 'Flags,RelativePath,ParentFolder', 'Flags,ParentFolder',
+                'Flags,FullPath,ExcludeFolders')
 
             if ($shapes -cnotcontains $shape) {
                 $failure = "fdeploy1.ini section $header holds the keys [$shape]; GPMC writes Flags alone, or" +
-                ' then FullPath, or then RelativePath and ParentFolder'
+                ' then FullPath (and ExcludeFolders), or then RelativePath and ParentFolder, or ParentFolder'
                 throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
             }
 
             if ($keys[0].Value -cnotmatch $script:FdeployIniFlagsPattern) {
                 $failure = "fdeploy1.ini section $header has Flags=$($keys[0].Value), not lower-case hex"
                 throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
+            }
+
+            $excluded = $null
+
+            if ($shape -ceq 'Flags,FullPath,ExcludeFolders') {
+                $list = $keys[2].Value
+
+                if ($list -cnotmatch $script:FdeployIniExcludePattern) {
+                    $failure = "fdeploy1.ini section $header has ExcludeFolders=$list, not upper-case" +
+                    ' {GUID}; items, each followed by a semicolon'
+                    throw [GpoHammerException]::new($failure, 'Codec', $script:FdeployIniAdr)
+                }
+
+                $excluded = [string[]]$list.TrimEnd(';').Split(';')
             }
 
             $values = @{}
@@ -299,12 +609,13 @@ function Get-FdeployIni {
             }
 
             $byId[$want.Id].Section.Add([pscustomobject]@{
-                    PSTypeName   = 'GpoHammer.FdeployIniSection'
-                    Sid          = $want.Sid
-                    Flags        = [Convert]::ToInt32($keys[0].Value, 16)
-                    FullPath     = $values['FullPath']
-                    RelativePath = $values['RelativePath']
-                    ParentFolder = $values['ParentFolder']
+                    PSTypeName     = 'GpoHammer.FdeployIniSection'
+                    Sid            = $want.Sid
+                    Flags          = [Convert]::ToInt32($keys[0].Value, 16)
+                    FullPath       = $values['FullPath']
+                    RelativePath   = $values['RelativePath']
+                    ParentFolder   = $values['ParentFolder']
+                    ExcludeFolders = $excluded
                 })
         }
 
@@ -315,9 +626,10 @@ function Get-FdeployIni {
         }
 
         [pscustomobject]@{
-            PSTypeName = 'GpoHammer.FdeployIni'
-            Path       = $sourcePath
-            Folder     = @(foreach ($folder in $folders) {
+            PSTypeName  = 'GpoHammer.FdeployIni'
+            Path        = $sourcePath
+            VersionZero = $VersionZero.IsPresent
+            Folder      = @(foreach ($folder in $folders) {
                     [pscustomobject]@{
                         PSTypeName = 'GpoHammer.FdeployIniFolder'
                         Id         = $folder.Id
@@ -402,6 +714,13 @@ function Set-FdeployIni {
                     if ($null -ne $section.$key) {
                         [void]$builder.Append("$key=$($section.$key)" + $script:FdeployIniLineEnd)
                     }
+                }
+
+                $excludeList = $section.PSObject.Properties['ExcludeFolders']
+
+                if ($null -ne $excludeList -and $null -ne $excludeList.Value) {
+                    $joined = -join @(foreach ($guid in $excludeList.Value) { "$guid;" })
+                    [void]$builder.Append("ExcludeFolders=$joined" + $script:FdeployIniLineEnd)
                 }
             }
         }

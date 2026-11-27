@@ -471,7 +471,10 @@ function New-GroupPolicyTemplate {
             if ($null -ne $redirection) {
                 # PRD-0016: fdeploy1.ini in definition order, and the stub written only when the GPO
                 # has none; the last folder gone deletes both (decision 241).
-                $existed = $null -ne $Template.FdeployIni
+                # A version zero fdeploy.ini is converted: fdeploy1.ini is new (decision 526).
+                $heldIni = $Template.FdeployIni
+                $zeroProperty = if ($null -ne $heldIni) { $heldIni.PSObject.Properties['VersionZero'] }
+                $existed = $null -ne $heldIni -and -not ($null -ne $zeroProperty -and $zeroProperty.Value)
                 $redirected = @(& $script:RedirectedFolderOf -Definition $Declared)
 
                 if ($redirected.Count -gt 0) {

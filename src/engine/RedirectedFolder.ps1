@@ -58,14 +58,14 @@ $script:RedirectedFolderBit = @{
 $script:RedirectedFolderRefusedBit = @(
     [pscustomobject]@{ Bit = 0x800; Name = 'Do Not Inherit Flags (0x800), which no probe produced' }
     [pscustomobject]@{ Bit = 0x4000; Name = 'Exclude Folders (0x4000), which no probe produced' }
-    [pscustomobject]@{
-        Bit  = 0x8000
-        Name = 'Also apply redirection policy to Windows 2000 (0x8000), refused for good'
-    }
 )
+# Also apply redirection policy to Windows 2000: a leftover the folder is read without (decision 526).
+$script:RedirectedFolderDownlevelBit = 0x8000
 $script:RedirectedFolderKnownBits = 0x323f
-$script:RedirectedFolderLeftover = 'GPMC leaves a folder set back to Not configured in fdeploy1.ini as Flags=4;' +
-' apply removes it'
+$script:RedirectedFolderDownlevelLeftover = 'GPMC ticked Also apply redirection policy to Windows 2000 (0x8000);' +
+' apply writes the folder without it'
+$script:RedirectedFolderLeftover = 'GPMC leaves a folder set back to Not configured as Flags=4 in fdeploy1.ini,' +
+' or =4 in a Windows 2000 fdeploy.ini; apply removes it'
 $script:RedirectedFolderStubLeftover = 'fdeploy.ini with no redirected folder; apply deletes it'
 
 # Why a held folder's dead groups are a cleanup (decision 241), or nothing when it has none: an
@@ -112,7 +112,10 @@ $script:RedirectedFolderTarget = {
 
 # One redirected folder.
 $script:RedirectedFolderObject = {
-    param ([object]$Row, [string]$Setting, [object[]]$Target, [object]$Grant, [object]$Move, [object]$Removal)
+    param (
+        [object]$Row, [string]$Setting, [object[]]$Target, [object]$Grant, [object]$Move, [object]$Removal,
+        [bool]$Downlevel = $false
+    )
 
     [pscustomobject]@{
         PSTypeName                      = 'GpoHammer.RedirectedFolder'
@@ -124,6 +127,7 @@ $script:RedirectedFolderObject = {
         GrantTheUserExclusiveRights     = $Grant
         MoveTheContentsToTheNewLocation = $Move
         PolicyRemoval                   = $Removal
+        Downlevel                       = $Downlevel
     }
 }
 
@@ -407,9 +411,16 @@ function Get-RedirectedFolder {
             the user's home directory; one ending \%USERNAME%\ and the folder's leaf is a folder for
             each user under the path before it; any other is the following location, as typed.
 
+            Also apply redirection policy to Windows 2000 (0x8000) on any section is a leftover
+            the folder is read without: Downlevel is true (false for every other folder), and so
+            is it for AppData(Roaming)'s ExcludeFolders when it lists the seven folders GPMC adds
+            with 0x8000 (decision 526). A Not configured follower of Documents (Flags=4 and a
+            ParentFolder) reads as notConfigured. Errors name fdeploy.ini when the FdeployIni's
+            VersionZero is true.
+
             Refused with a GpoHammerException:
               - Codec: a KNOWNFOLDERID that is not one of the thirteen folders; a flag bit no probe
-                produced (0x800, 0x4000, 0x8000, by name) or an unknown one; Follow or Not
+                produced (0x800, 0x4000, by name) or an unknown one; any other ExcludeFolders; Follow or Not
                 configured with any other bit, another section or a path; exclusive rights' two
                 bits apart; neither or both of a path and the local userprofile; a FullPath with
                 0x2000 or none with 0x1000; a basic folder that is not one Everyone section; an
@@ -455,17 +466,59 @@ function Get-RedirectedFolder {
         $documentsKey = $script:RedirectedFolderData.documents
         $read = @{}
 
+        # ConvertTo-FdeployIni's output has no VersionZero; Get-FdeployIni's has.
+        $versionZeroProperty = $FdeployIni.PSObject.Properties['VersionZero']
+        $iniName = 'fdeploy1.ini'
+
+        if ($null -ne $versionZeroProperty -and $versionZeroProperty.Value -eq $true) {
+            $iniName = 'fdeploy.ini'
+        }
+
         foreach ($held in $FdeployIni.Folder) {
             $row = & $script:RedirectedFolderRow -Id $held.Id
 
             if ($null -eq $row) {
-                $text = "fdeploy1.ini holds folder $($held.Id), which is not one of the thirteen folders GPMC" +
+                $text = "$iniName holds folder $($held.Id), which is not one of the thirteen folders GPMC" +
                 ' redirects'
                 throw [GpoHammerException]::new($text, 'Codec', $adr)
             }
 
-            $readWhere = "fdeploy1.ini folder $($row.name)"
-            $sections = @($held.Section)
+            $readWhere = "$iniName folder $($row.name)"
+            $downlevel = $false
+            $readSections = [List[object]]::new()
+
+            # 0x8000 on any section is a leftover: the section is read without it (decision 526).
+            foreach ($section in @($held.Section)) {
+                $stripped = $section.Flags -band (-bnot $script:RedirectedFolderDownlevelBit)
+
+                if ($stripped -ne $section.Flags) {
+                    $downlevel = $true
+                }
+
+                $excludeProperty = $section.PSObject.Properties['ExcludeFolders']
+
+                if ($null -ne $excludeProperty -and $null -ne $excludeProperty.Value) {
+                    $listed = @($excludeProperty.Value)
+                    $expected = @($script:RedirectedFolderData.downlevelExcludeFolders)
+                    $sameSet = $row.key -ceq 'appDataRoaming' -and $stripped -ne $section.Flags -and
+                    $listed.Count -eq $expected.Count -and
+                    @($listed | Where-Object -FilterScript { $_ -cnotin $expected }).Count -eq 0
+
+                    if (-not $sameSet) {
+                        $joined = $listed -join ';'
+                        $text = "$readWhere section $($section.Sid) has ExcludeFolders=$joined; only" +
+                        " AppData(Roaming)'s with Also apply redirection policy to Windows 2000 (0x8000) and the" +
+                        ' seven folders GPMC adds with it is read'
+                        throw [GpoHammerException]::new($text, 'Codec', $adr)
+                    }
+                }
+
+                $copy = $section.PSObject.Copy()
+                $copy.Flags = $stripped
+                $readSections.Add($copy)
+            }
+
+            $sections = $readSections.ToArray()
             $first = $sections[0]
             $alone = $sections.Count -eq 1 -and $first.Sid -ceq $everyone -and $null -eq $first.FullPath
 
@@ -484,8 +537,17 @@ function Get-RedirectedFolder {
                 }
             }
 
-            if ($first.Flags -eq $bit.NotConfigured -and $alone -and $null -eq $first.RelativePath) {
-                $read[$row.key] = & $script:RedirectedFolderObject -Row $row -Setting 'notConfigured' -Target @()
+            # Not configured stands alone, or on Pictures, Music and Videos with Documents as its parent.
+            $followerShape = $null -ne $row.PSObject.Properties['followLeaf'] -and
+            $first.ParentFolder -ceq $script:RedirectedFolderDocumentsId
+            $parentOk = $null -eq $first.ParentFolder -or $followerShape
+
+            $isNotConfigured = $first.Flags -eq $bit.NotConfigured -and $alone -and
+            $null -eq $first.RelativePath -and $parentOk
+
+            if ($isNotConfigured) {
+                $notArgs = @{ Row = $row; Setting = 'notConfigured'; Target = @(); Downlevel = $downlevel }
+                $read[$row.key] = & $script:RedirectedFolderObject @notArgs
                 continue
             }
 
@@ -501,7 +563,9 @@ function Get-RedirectedFolder {
                     throw [GpoHammerException]::new($text, 'Codec', $adr)
                 }
 
-                $followed = @{ Row = $row; Setting = 'followTheDocumentsFolder'; Target = @() }
+                $followed = @{
+                    Row = $row; Setting = 'followTheDocumentsFolder'; Target = @(); Downlevel = $downlevel
+                }
                 $read[$row.key] = & $script:RedirectedFolderObject @followed
                 continue
             }
@@ -593,12 +657,13 @@ function Get-RedirectedFolder {
                 'leaveTheFolderInTheNewLocation'
             }
             $objectArgs = @{
-                Row     = $row
-                Setting = $setting
-                Target  = $targets.ToArray()
-                Grant   = ($first.Flags -band $bit.Exclusive) -ne 0
-                Move    = ($first.Flags -band $bit.Move) -ne 0
-                Removal = $removal
+                Row       = $row
+                Setting   = $setting
+                Target    = $targets.ToArray()
+                Grant     = ($first.Flags -band $bit.Exclusive) -ne 0
+                Move      = ($first.Flags -band $bit.Move) -ne 0
+                Removal   = $removal
+                Downlevel = $downlevel
             }
             $read[$row.key] = & $script:RedirectedFolderObject @objectArgs
         }
@@ -913,10 +978,14 @@ function Compare-RedirectedFolder {
             (decision 235); so is a Change or Remove of a held folder with a dead group (decision
             241).
 
+            A held folder with Downlevel true is a Change even when its sections match, its
+            Cleanup naming the leftover (decision 526).
+
             Then the stub, Part user.folderRedirection and Subject fdeploy.ini: an Add when any
             folder is declared and the GPO has no stub; a Remove, with its Cleanup, when none is
             declared and it has one; a Change when a folder is declared and the stub is not the
-            one GPMC writes (another file that holds no setting), which apply writes over.
+            one GPMC writes (another file that holds no setting), which apply writes over; its
+            Current reads fdeploy.ini in the Windows 2000 format when the stub's VersionZero is true.
 
         .PARAMETER Gpo
             The GPO, by definition name, for the drift items.
@@ -1006,9 +1075,14 @@ function Compare-RedirectedFolder {
                 }
 
                 New-DriftItem @itemArgs -Action Remove -Cleanup $reason
-            } elseif ((& $script:RedirectedFolderWritten -RedirectedFolder $held) -cne
+            } elseif ($held.Downlevel -or (& $script:RedirectedFolderWritten -RedirectedFolder $held) -cne
                 (& $script:RedirectedFolderWritten -RedirectedFolder $wanted)) {
                 $deadReason = & $script:RedirectedFolderDeadReason -RedirectedFolder $held
+
+                if ($held.Downlevel -and $null -eq $deadReason) {
+                    $deadReason = $script:RedirectedFolderDownlevelLeftover
+                }
+
                 New-DriftItem @itemArgs -Action Change -Cleanup $deadReason
             }
         }
@@ -1034,6 +1108,12 @@ function Compare-RedirectedFolder {
                 Current = 'fdeploy.ini stub GPMC did not write'
                 Desired = 'fdeploy.ini stub'
             }
+            $zeroProperty = $FdeployStub.PSObject.Properties['VersionZero']
+
+            if ($null -ne $zeroProperty -and $zeroProperty.Value -eq $true) {
+                $changeArgs['Current'] = 'fdeploy.ini in the Windows 2000 format'
+            }
+
             New-DriftItem @stubArgs -Action Change @changeArgs
         }
     }

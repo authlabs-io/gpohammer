@@ -1,12 +1,21 @@
 {
-  "comment": "Folder Redirection's thirteen folders (PRD-0016, decision 234), in the order GPMC's tree lists them: each folder's key (its GPMC name in camelCase), the name GPMC shows, its KNOWNFOLDERID as fdeploy1.ini writes it, the leaf GPMC adds under a per-user root path, and, for a folder that can follow the Documents folder, the RelativePath it then writes. Captured by the Folder Redirection probe, 2026-10-29 (probe-fdeploy-01 to -04, docs/reference/live-probes.md, tests/fixtures/fdeploy/); Music's followLeaf by probe-fdeploy-04-music (decision 241).",
+  "comment": "Folder Redirection's thirteen folders (PRD-0016, decision 234), in the order GPMC's tree lists them: each folder's key (its GPMC name in camelCase), the name GPMC shows, its KNOWNFOLDERID as fdeploy1.ini writes it, the leaf GPMC adds under a per-user root path, and, for a folder that can follow the Documents folder, the RelativePath it then writes. Captured by the Folder Redirection probe, 2026-10-29 (probe-fdeploy-01 to -04, docs/reference/live-probes.md, tests/fixtures/fdeploy/); Music's followLeaf by probe-fdeploy-04-music (decision 241). versionZero is the name a Windows 2000 fdeploy.ini gives the folder in [FolderStatus] and as a section's name; downlevelExcludeFolders is the list GPMC writes as AppData's ExcludeFolders with 0x8000, in its order (decision 526, probe-fdeploy-05-music-fdeploy1.ini).",
   "documents": "documents",
+  "downlevelExcludeFolders": [
+    "{A63293E8-664E-48DB-A079-DF759E0509F7}",
+    "{625B53C3-AB48-4EC1-BA1F-A1EF4146FC19}",
+    "{8983036C-27C0-404B-8F08-102D10DCFD74}",
+    "{AE50C081-EBD2-438A-8655-8A092E34987A}",
+    "{9274BD8D-CFD1-41C3-B35E-B13F55A758F4}",
+    "{C5ABBF53-E17F-4121-8900-86626FC2C973}",
+    "{2B0F765D-C0E9-4171-908E-08A611B84FF6}"
+  ],
   "folders": [
-    { "key": "appDataRoaming", "name": "AppData(Roaming)", "id": "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", "leaf": "AppData\\Roaming" },
-    { "key": "desktop", "name": "Desktop", "id": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "leaf": "Desktop" },
-    { "key": "startMenu", "name": "Start Menu", "id": "{625B53C3-AB48-4EC1-BA1F-A1EF4146FC19}", "leaf": "Start Menu" },
-    { "key": "documents", "name": "Documents", "id": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "leaf": "Documents" },
-    { "key": "pictures", "name": "Pictures", "id": "{33E28130-4E1E-4676-835A-98395C3BC3BB}", "leaf": "Pictures", "followLeaf": "My Pictures" },
+    { "key": "appDataRoaming", "name": "AppData(Roaming)", "id": "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", "leaf": "AppData\\Roaming", "versionZero": "Application Data" },
+    { "key": "desktop", "name": "Desktop", "id": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "leaf": "Desktop", "versionZero": "Desktop" },
+    { "key": "startMenu", "name": "Start Menu", "id": "{625B53C3-AB48-4EC1-BA1F-A1EF4146FC19}", "leaf": "Start Menu", "versionZero": "Start Menu" },
+    { "key": "documents", "name": "Documents", "id": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "leaf": "Documents", "versionZero": "My Documents" },
+    { "key": "pictures", "name": "Pictures", "id": "{33E28130-4E1E-4676-835A-98395C3BC3BB}", "leaf": "Pictures", "versionZero": "My Pictures", "followLeaf": "My Pictures" },
     { "key": "music", "name": "Music", "id": "{4BD8D571-6D19-48D3-BE97-422220080E43}", "leaf": "Music", "followLeaf": "My Music" },
     { "key": "videos", "name": "Videos", "id": "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}", "leaf": "Videos", "followLeaf": "My Videos" },
     { "key": "favorites", "name": "Favorites", "id": "{1777F761-68AD-4D8A-87BD-30B759FA33DD}", "leaf": "Favorites" },

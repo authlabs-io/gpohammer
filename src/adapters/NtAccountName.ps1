@@ -11,12 +11,26 @@ $ErrorActionPreference = 'Stop'
 # takes a SID-to-name map, and this is where the map's names come from. The order is the rule's:
 #   1. a SID in the domain: AD by objectSid, as NetBIOS name + '\' + sAMAccountName;
 #   2. a group in the domain's CN=Builtin container: 'BUILTIN\' + CN;
-#   3. anything else: what Windows translates it to.
+#   3. a well-known SID outside any domain, from src/data/well-known-sids.json, in English, so neither
+#      a PC lacking a Windows feature nor one in another language changes it (decisions 527, 528);
+#   4. anything else: what Windows translates it to.
 # A domain SID that AD does not hold is dead and goes no further: the directory is the authority for
 # its own domain, as in the reference run. The reference shape is
 # docs/reference/scripts/Test-DomainTemplateLayer.ps1, which ran over the whole domain on 2026-10-17.
 
 $script:NtAccountNameAdr = 'docs/adr/0002-runtime-and-stack.md'
+
+# Well-known SIDs outside any domain (decisions 527, 528): named from here, after the directory and
+# before Windows, so neither whether one is dead nor its spelling depends on the PC.
+$script:NtAccountNameWellKnown = [System.Collections.Generic.Dictionary[string, string]]::new(
+    [System.StringComparer]::OrdinalIgnoreCase
+)
+
+foreach ($wellKnown in (Get-Content -Raw -LiteralPath (
+            Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'data\well-known-sids.json'
+        ) | ConvertFrom-Json).names.PSObject.Properties) {
+    $script:NtAccountNameWellKnown[$wellKnown.Name] = [string]$wellKnown.Value
+}
 
 # Why Windows could not translate: Translate throws a Win32Exception, not an unmapped value, when the
 # trust to the value's domain fails (measured in the cross-domain lab, project decision 440).
@@ -144,8 +158,10 @@ function Get-NtAccountName {
             answer, because the value layer refuses a SID that is missing from its map.
 
             Reads the domain and its CN=Builtin container once per call, then one AD query per
-            domain SID. Every directory read goes to -Server. Windows translates through the local
-            machine, which asks its own domain controller; only SIDs outside the domain reach it.
+            domain SID. Every directory read goes to -Server. A SID in the well-known table
+            (src/data/well-known-sids.json) is named from it, with Source WellKnown. Windows
+            translates the rest through the local machine, which asks its own domain controller;
+            only SIDs outside the domain reach it.
 
         .PARAMETER Server
             The domain controller to read: the PDC emulator, as every run uses (ADR-0005 rule 1).
@@ -249,6 +265,8 @@ function Get-NtAccountName {
                         $found[$value] = @($accountName, $source)
                     } elseif ($builtin.ContainsKey($value)) {
                         $found[$value] = @($builtin[$value], 'Builtin')
+                    } elseif ($script:NtAccountNameWellKnown.ContainsKey($value)) {
+                        $found[$value] = @($script:NtAccountNameWellKnown[$value], 'WellKnown')
                     } else {
                         $outside.Add($value)
                     }

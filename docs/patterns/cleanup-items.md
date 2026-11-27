@@ -96,7 +96,7 @@ this computer cannot reach.
 | A path starts or ends with whitespace. Apply writes it trimmed | trims the path | **Can:** a client looked for the path with the space in it |
 | no script entry names it. Apply removes it | removes a script file nothing runs | No |
 | the ini names it `<spelling>`. Apply stores it under that name | renames the file to the case the list uses | No |
-| GPMC leaves a folder set back to Not configured in fdeploy1.ini as Flags=4. Apply removes it | removes the line | No |
+| GPMC leaves a folder set back to Not configured as Flags=4 in fdeploy1.ini, or =4 in a Windows 2000 fdeploy.ini. Apply removes it | removes the line | No |
 | fdeploy.ini with no redirected folder. Apply deletes it | deletes the empty file | No |
 | holds the empty PushedPrinterConnections container …. Apply deletes the container and drops the pair | deletes the empty container | No (believed) |
 | Records out of canonical order. Apply rewrites the file | writes `Registry.pol` in order | No |
