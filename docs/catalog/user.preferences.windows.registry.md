@@ -37,7 +37,7 @@ user:
 
 `user.preferences.registry`: a list, repeats kept; optional.
 
-The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).
+The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name a collection of the side's registryCollections to sit in, by the path of its names.
 
 If left out: The GPO holds no registry preference item; apply removes any it has.
 
@@ -45,9 +45,9 @@ Search words: registry preference, set registry value, HKLM, HKCU.
 
 ### Collection
 
-`[*].collection`: a list, at least 1 item, at most 1 item, no repeats; optional.
+`[*].collection`: a list, at least 1 item, repeats kept; optional.
 
-The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.
+The name of the side's registry collection the item sits in, as the path of its names, outermost first.
 
 If left out: The item is not in a collection.
 

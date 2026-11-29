@@ -929,7 +929,12 @@ function Studio({
             <WorkingModeDialog settings={query.data.settings} watching={watching} close={() => setShowApply(false)} />
           )}
           {showSetup && (
-            <WatcherSetupDialog watching={watching} sourceName={repo.source.name} close={() => setShowSetup(false)} />
+            <WatcherSetupDialog
+              watching={watching}
+              settings={query.data?.settings ?? { state: 'missing' }}
+              sourceName={repo.source.name}
+              close={() => setShowSetup(false)}
+            />
           )}
           <div className="flex flex-1 justify-center">
             {policy && (

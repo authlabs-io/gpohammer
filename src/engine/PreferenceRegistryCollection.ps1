@@ -25,7 +25,7 @@ $script:PreferenceRegistryCollectionPart = @{
 }
 # The Collection element's attributes captured, in the order GPMC's first Properties save writes them.
 $script:PreferenceRegistryCollectionAttribute = @(
-    'clsid', 'name', 'disabled', 'desc', 'userContext', 'bypassErrors', 'changed', 'uid'
+    'clsid', 'name', 'status', 'disabled', 'desc', 'userContext', 'bypassErrors', 'changed', 'uid'
 )
 
 # An attribute's value as written, or $null when the node has none.
@@ -50,7 +50,10 @@ $script:PreferenceRegistryCollectionNew = {
     [pscustomobject]@{
         PSTypeName  = 'GpoHammer.PreferenceRegistryCollection'
         Position    = $Position
+        Path        = [string[]]@(if ($null -ne $Field['Path']) { $Field['Path'] })
         Name        = $Field['Name']
+        HeldName    = $Field['HeldName']
+        Cleanup     = $Field['Cleanup']
         Disabled    = $Field['Disabled']
         StopOnError = $Field['StopOnError']
         RunAsUser   = $Field['RunAsUser']
@@ -66,6 +69,7 @@ $script:PreferenceRegistryCollectionMeaning = {
     param ([object]$RegistryCollection)
 
     $fields = [ordered]@{}
+    $fields['Path'] = [string[]]@($RegistryCollection.Path)
 
     foreach ($name in 'Name', 'Disabled', 'StopOnError', 'RunAsUser', 'Description') {
         $fields[$name] = $RegistryCollection.$name
@@ -76,9 +80,9 @@ $script:PreferenceRegistryCollectionMeaning = {
     ConvertTo-Json -InputObject $fields -Compress -Depth 8
 }
 
-# A declared collection's fields, and its two options (decision 529).
+# A declared collection's fields, and its two options (decisions 529, 531).
 $script:PreferenceRegistryCollectionField = @(
-    'name', 'disabled', 'options', 'description', 'preferenceTargets', 'targets'
+    'collection', 'name', 'disabled', 'options', 'description', 'preferenceTargets', 'targets'
 )
 $script:PreferenceRegistryCollectionOption = @('stopOnError', 'runAsUser')
 
@@ -128,6 +132,8 @@ $script:PreferenceRegistryCollectionNode = {
         PSTypeName = 'GpoHammer.PreferenceCollection'
         Position   = $RegistryCollection.Position
         Name       = $RegistryCollection.Name
+        Key        = $RegistryCollection.Name
+        Path       = [string[]]@($RegistryCollection.Path)
         Clsid      = $clsid
         Uid        = $Uid
         Changed    = $Changed
@@ -149,8 +155,12 @@ function Get-PreferenceRegistryCollection {
             Reads the preference registry collections a Registry preference file holds.
 
         .DESCRIPTION
-            Emits one GpoHammer.PreferenceRegistryCollection per collection the file holds, in file
-            order: Position, Name, Disabled, StopOnError, RunAsUser, Description, Target (from
+            Emits one GpoHammer.PreferenceRegistryCollection per collection the file holds, at every
+            depth, in file order: Position (among its siblings), Path (the key path of its parent),
+            Name (its key: the name as written, or for the second and later of one name, that name
+            with (2), (3) and so on), HeldName (the name as written), Cleanup (text saying the name
+            changes when HeldName differs from Name, else null), Disabled, StopOnError, RunAsUser,
+            Description, Target (from
             Get-PreferenceTarget) and Collection, the GpoHammer.PreferenceCollection it was read
             from. A collection written by GPMC's first save of its Properties has the settings the
             Common tab shows: Stop on error (bypassErrors 0), Run in logged-on user's context
@@ -219,7 +229,13 @@ function Get-PreferenceRegistryCollection {
                 continue
             }
 
+            $keyPath = @($held.Path) + $held.Key
             $where = "$file registry collection $($held.Position)"
+
+            if (@($held.Path).Count -gt 0) {
+                $where = "$file registry collection '$($keyPath -join ' / ')'"
+            }
+
             $node = $held.Node
             $refuse = {
                 param ([string]$Text)
@@ -264,7 +280,16 @@ function Get-PreferenceRegistryCollection {
                 & $refuse -Text 'has an apply-once target, which a registry collection does not have'
             }
 
-            $field['Name'] = $held.Name
+            $field['Name'] = $held.Key
+            $field['HeldName'] = $held.Name
+            $field['Path'] = [string[]]@($held.Path)
+            $field['Cleanup'] = $null
+
+            if (-not [string]::Equals($held.Name, $held.Key, [System.StringComparison]::Ordinal)) {
+                $field['Cleanup'] = ("two collections here are named '$($held.Name)': " +
+                    "this one becomes '$($held.Key)'")
+            }
+
             $field['Disabled'] = $disabled -ceq '1'
 
             & $script:PreferenceRegistryCollectionNew -Position $held.Position -Field $field -Collection $held
@@ -282,17 +307,19 @@ function New-PreferenceRegistryCollection {
         .DESCRIPTION
             Emits one GpoHammer.PreferenceRegistryCollection, in the shape
             Get-PreferenceRegistryCollection reads, Collection null. The declaration is in GPMC's
-            words (project decision 529): name; and, each left out at GPMC's default, disabled
-            (false), options stopOnError and runAsUser (each false), description (none),
-            preferenceTargets and targets (none). The registry items in it name it in their
-            collection field.
+            words (project decisions 529, 531): name; and, each left out at GPMC's default,
+            collection (the path of the names of the collection it sits in, outermost first; none
+            at the top, its Path), disabled (false), options stopOnError and runAsUser (each
+            false), description (none), preferenceTargets and targets (none). The registry items
+            and collections in it name its path in their collection field.
 
             Refused, Category Schema, naming its place: a field not listed; no name, or a name that
-            is not text or is empty; disabled or an option that is not true or false; options that
-            are not a map, or an option not listed; runAsUser on the Computer side, where GPMC greys
-            it out; and what the Common tab refuses (a description that is not text, targets
-            ConvertFrom-PreferenceTarget refuses). Two collections of one name, and an item naming a
-            collection its side does not declare, are refused with the definition.
+            is not text or is empty; a collection that is not a list of names, or that holds an
+            empty name; disabled or an option that is not true or false; options that are not a
+            map, or an option not listed; runAsUser on the Computer side, where GPMC greys it out;
+            and what the Common tab refuses (a description that is not text, targets
+            ConvertFrom-PreferenceTarget refuses). Two collections of one path, and a collection or
+            item naming a path its side does not declare, are refused with the definition.
 
         .PARAMETER Content
             One registry collection's declaration, a map from the definition's content.
@@ -413,6 +440,26 @@ function New-PreferenceRegistryCollection {
         $field = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
         $field['Name'] = $name
         $field['Disabled'] = $disabled
+        $field['Path'] = [string[]]@()
+
+        # Decision 531: the collection it sits in, as the path of its names, outermost first.
+        if ($Content.Contains('collection')) {
+            $parent = $Content['collection']
+            $shown = "'" + (@($parent) -join "', '") + "'"
+            $isPath = $parent -is [System.Collections.IList] -and $parent.Count -gt 0
+
+            foreach ($parentName in @(if ($isPath) { $parent })) {
+                if ($parentName -isnot [string] -or $parentName.Length -eq 0) {
+                    $isPath = $false
+                }
+            }
+
+            if (-not $isPath) {
+                & $refuse -Text "has collection $shown, which is not a list of collection names"
+            }
+
+            $field['Path'] = [string[]]@($parent)
+        }
 
         & $script:PreferenceRegistryCollectionNew -Position $Position -Field $field -Collection $null
     }
@@ -426,12 +473,14 @@ function Compare-PreferenceRegistryCollection {
             drift items.
 
         .DESCRIPTION
-            Pairs the two lists by collection name (decision 529), so a collection's place in the file
-            is no drift. Emits a GpoHammer.DriftItem, Part computer.preferences.registryCollections or
-            user.preferences.registryCollections, Subject the collection's name: a Remove for each held
-            collection no declared one names, in held order, then, in declared order, an Add for a
-            declared collection the GPO does not hold, or one Change for each of Disabled, StopOnError,
-            RunAsUser, Description and Target in which a paired pair differ, its Note naming the field.
+            Pairs the two lists by key path, the parent's path then the name, so a collection's place
+            in the file is no drift. Emits a GpoHammer.DriftItem, Part
+            computer.preferences.registryCollections or user.preferences.registryCollections, Subject
+            the key path joined with ' / ': a Remove for each held collection no declared one names, in
+            held order, then, in declared order, an Add for a declared collection the GPO does not
+            hold, or one Change for each of Name (a held collection whose name a sibling shares, with
+            its Cleanup text), Disabled, StopOnError, RunAsUser, Description and Target in which a
+            paired pair differ, its Note naming the field. A rename or move is a Remove and an Add.
             Current and Desired are the two collections. An item moving between collections shows in
             Compare-PreferenceRegistryItem, as its meaning holds its collection, so it is not shown
             here.
@@ -491,36 +540,51 @@ function Compare-PreferenceRegistryCollection {
             Definition = $Gpo
             Part       = $script:PreferenceRegistryCollectionPart[$Side]
         }
-        $heldByName = @{}
-        $wantedByName = @{}
+        # Decision 531: a collection is its key path (its parent's path, then its name), compared ordinally.
+        $heldByPath = [System.Collections.Generic.Dictionary[string, object]]::new(
+            [System.StringComparer]::Ordinal)
+        $wantedByPath = [System.Collections.Generic.Dictionary[string, object]]::new(
+            [System.StringComparer]::Ordinal)
+        $pathText = $script:PreferenceFilePathText
 
         foreach ($one in $Current) {
-            $heldByName[$one.Name] = $one
+            $heldByPath[(& $pathText -Part (@($one.Path) + $one.Name))] = $one
         }
 
         foreach ($one in $Desired) {
-            $wantedByName[$one.Name] = $one
+            $wantedByPath[(& $pathText -Part (@($one.Path) + $one.Name))] = $one
         }
 
         foreach ($one in $Current) {
-            if (-not $wantedByName.ContainsKey($one.Name)) {
-                New-DriftItem @where -Subject $one.Name -Action Remove -Current $one -Desired $null
+            if (-not $wantedByPath.ContainsKey((& $pathText -Part (@($one.Path) + $one.Name)))) {
+                $subject = (@($one.Path) + $one.Name) -join ' / '
+                New-DriftItem @where -Subject $subject -Action Remove -Current $one -Desired $null
             }
         }
 
         foreach ($one in $Desired) {
-            if (-not $heldByName.ContainsKey($one.Name)) {
-                New-DriftItem @where -Subject $one.Name -Action Add -Current $null -Desired $one
+            $subject = (@($one.Path) + $one.Name) -join ' / '
+            $pathKey = & $pathText -Part (@($one.Path) + $one.Name)
+
+            if (-not $heldByPath.ContainsKey($pathKey)) {
+                New-DriftItem @where -Subject $subject -Action Add -Current $null -Desired $one
 
                 continue
             }
 
-            $held = $heldByName[$one.Name]
+            $held = $heldByPath[$pathKey]
+            $heldCleanup = $held.PSObject.Properties['Cleanup']?.Value
+
+            # A held name a sibling shares: apply writes the key, so the plan lists the rename.
+            if (-not [string]::IsNullOrEmpty($heldCleanup)) {
+                $changeArgs = @{ Current = $held; Desired = $one; Note = 'Name differs'; Cleanup = $heldCleanup }
+                New-DriftItem @where -Subject $subject -Action Change @changeArgs
+            }
 
             foreach ($field in 'Disabled', 'StopOnError', 'RunAsUser', 'Description') {
                 if ("$($held.$field)" -cne "$($one.$field)") {
                     $changeArgs = @{ Current = $held; Desired = $one; Note = "$field differs" }
-                    New-DriftItem @where -Subject $one.Name -Action Change @changeArgs
+                    New-DriftItem @where -Subject $subject -Action Change @changeArgs
                 }
             }
 
@@ -529,7 +593,7 @@ function Compare-PreferenceRegistryCollection {
 
             if ($heldTarget -cne $wantedTarget) {
                 $changeArgs = @{ Current = $held; Desired = $one; Note = 'Target differs' }
-                New-DriftItem @where -Subject $one.Name -Action Change @changeArgs
+                New-DriftItem @where -Subject $subject -Action Change @changeArgs
             }
         }
     }

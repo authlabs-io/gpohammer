@@ -26,10 +26,13 @@ import type { TargetingWrite } from '@/policy/targeting'
 import {
   collectionFieldSide,
   collectionNameSide,
-  collectionOf,
   declaredCollections,
+  isUnder,
   isRefusedOption,
+  ownPath,
+  pathOf,
   renameCollection,
+  show,
 } from '@/policy/registry-collections'
 import { isRequired, LEFT_OUT, rawOf, valueOf, type Raw } from './form-values'
 
@@ -156,30 +159,37 @@ export type FormResult = { ok: true; text: string; at?: string } | { ok: false; 
 
 /**
  * The definition with the form's values written in, or why it cannot be. Not checked against the
- * schema, but a registry item may name only a collection its side declares, and a collection
- * renamed takes the items that name it along (decision 529).
+ * schema, but a registry item or collection may sit only in a collection its side declares, a
+ * collection may not sit in itself or under itself, a side holds one collection of a path, and a
+ * collection renamed or moved takes what it holds along (decisions 529, 531).
  */
 export function formApply(setting: CatalogSetting, text: string, state: FormState, from?: From): FormResult {
   const result = formWrite(setting, text, state, from)
   if (!result.ok) return result
   const collection = setting.fields.find((f) => collectionFieldSide(f.id))
   const side = collection && collectionFieldSide(collection.id)
-  if (side) {
-    const name = collectionOf({ collection: valueNow(setting, state, collection.id) })
-    if (name !== undefined && !declaredCollections(result.text, side).includes(name))
-      return {
-        ok: false,
-        message: `The side has no registry collection ${name}. Add it under Registry collections first, or pick none.`,
-      }
-  }
+  const parent = collection && pathOf({ collection: valueNow(setting, state, collection.id) })
+  if (side && parent?.length && !declaredCollections(result.text, side).some((d) => same(d, parent)))
+    return {
+      ok: false,
+      message: `The side has no registry collection ${show(parent)}. Add it under Registry collections first, or pick none.`,
+    }
   const nameField = setting.fields.find((f) => collectionNameSide(f.id))
   const cside = nameField && collectionNameSide(nameField.id)
-  const was = (from?.item as { name?: unknown } | undefined)?.name
-  if (cside && from?.as === 'edit' && typeof was === 'string' && state.renameItems !== false) {
-    const now = valueNow(setting, state, nameField.id)
-    if (typeof now === 'string' && now !== '' && now !== was)
-      return { ...result, text: renameCollection(result.text, cside, was, now) }
-  }
+  if (!cside || !nameField) return result
+  const was = ownPath(from?.item)
+  const now = valueNow(setting, state, nameField.id)
+  if (typeof now !== 'string' || now === '') return result
+  const here = [...(parent ?? []), now]
+  if (from?.as === 'edit' && was && parent && isUnder(parent, was))
+    return { ok: false, message: `A collection cannot sit in itself or under itself: ${show(parent)}.` }
+  if (declaredCollections(result.text, cside).filter((d) => same(d, here)).length > 1)
+    return {
+      ok: false,
+      message: `The side already has a registry collection ${show(here)}. Pick another name or parent.`,
+    }
+  if (from?.as === 'edit' && was && !same(was, here) && state.renameItems !== false)
+    return { ...result, text: renameCollection(result.text, cside, was, here) }
   return result
 }
 

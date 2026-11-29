@@ -63,7 +63,8 @@ $script:PreferenceRegistryItemInteger = @(
 $script:PreferenceRegistryItemDefault = '(Default)'
 # The Registry element's attributes captured; GPMC writes them in this order (Registry probe 02).
 $script:PreferenceRegistryItemAttribute = @(
-    'clsid', 'name', 'status', 'image', 'desc', 'userContext', 'removePolicy', 'bypassErrors', 'changed', 'uid'
+    'clsid', 'name', 'status', 'descr', 'image', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'changed', 'uid'
 )
 # Properties' attributes: every captured item has all of them, in this order.
 $script:PreferenceRegistryItemProperty = @(
@@ -211,7 +212,7 @@ $script:PreferenceRegistryItemSubject = {
     $text += " at $($RegistryItem.Position)"
 
     if (@($RegistryItem.Collection).Count -gt 0) {
-        $text = "$($RegistryItem.Collection[0]): $text"
+        $text = "$(@($RegistryItem.Collection) -join ' / '): $text"
     }
 
     $text
@@ -592,6 +593,11 @@ function Get-PreferenceRegistryItem {
             }
 
             foreach ($name in $script:PreferenceRegistryItemProperty) {
+                # The Registry Wizard leaves default and displayDecimal out (they read as 0).
+                if ($name -cin 'displayDecimal', 'default') {
+                    continue
+                }
+
                 if ($null -eq (& $value -Of $held -Name $name)) {
                     & $refuse -Text "has no Properties attribute '$name'; every registry item captured has it"
                 }
@@ -630,6 +636,14 @@ function Get-PreferenceRegistryItem {
             }
 
             $type = & $value -Of $held -Name 'type'
+            $wizardName = & $value -Of $held -Name 'name'
+            $wizardData = & $value -Of $held -Name 'value'
+            $wizardKey = $type.Length -eq 0 -and $wizardName.Length -eq 0 -and $wizardData.Length -eq 0
+
+            # The Registry Wizard writes a key on its own with an empty type: read it as GPMC's own.
+            if ($wizardKey) {
+                $type = 'REG_SZ'
+            }
 
             if ($type -cnotin @($script:PreferenceRegistryItemValueType.Keys)) {
                 $types = @($script:PreferenceRegistryItemValueType.Keys) -join ', '
@@ -638,6 +652,14 @@ function Get-PreferenceRegistryItem {
 
             $display = & $value -Of $held -Name 'displayDecimal'
             $default = & $value -Of $held -Name 'default'
+
+            if ($null -eq $display) {
+                $display = '0'
+            }
+
+            if ($null -eq $default) {
+                $default = '0'
+            }
 
             foreach ($pair in @(@('displayDecimal', $display), @('default', $default))) {
                 if ($pair[1] -cnotin '0', '1') {
@@ -674,6 +696,11 @@ function Get-PreferenceRegistryItem {
 
             foreach ($pair in @(@('name', $name), @('status', $status))) {
                 $written = & $value -Of $node -Name $pair[0]
+
+                # The Registry Wizard writes no status on most items; GPMC's own always has one.
+                if ($pair[0] -ceq 'status' -and $null -eq $written) {
+                    continue
+                }
 
                 if ($written -cne $pair[1]) {
                     & $refuse -Text "has $($pair[0]) '$written'; GPMC writes '$($pair[1])'"
@@ -739,11 +766,12 @@ function New-PreferenceRegistryItem {
             valueData, for a value that is not deleted (decision 149); and description if it has
             one (decision 151). valueData is in its type's natural form (decision 148): text, a list
             of text for REG_MULTI_SZ, a number unquoted in decimal or in hex with 0x, binary as hex
-            in quotes. collection, a list of one name, puts the item in that registry collection
-            (decision 529); whether the side declares it is checked with the definition.
+            in quotes. collection, the path of a registry collection's names, outermost first, puts
+            the item in that collection (decisions 529, 531); whether the side declares it is
+            checked with the definition.
 
-            Refused, Category Schema, naming its place: a collection that is not a list of one name,
-            or names more than one (a nested collection); a field not listed; a field missing, or one
+            Refused, Category Schema, naming its place: a collection that is not a list of names,
+            or that holds an empty name; a field not listed; a field missing, or one
             a key on its own or a Delete does not have; an action, hive or value type not listed; a
             key path that is empty or starts or ends with a backslash; a value name that is empty;
             data not in its type's form, negative, or too large for its type; and what the Common
@@ -873,21 +901,23 @@ function New-PreferenceRegistryItem {
             $field['ValueData'] = & $script:PreferenceRegistryItemDeclaredData @dataArgs
         }
 
-        # Decision 529: the collection an item sits in, as a list of one name.
+        # Decisions 529 and 531: the collection an item sits in, as the path of its names, outermost first.
         if ($Content.Contains('collection')) {
             $named = $Content['collection']
             $shown = "'" + (@($named) -join "', '") + "'"
+            $isPath = $named -is [System.Collections.IList] -and $named.Count -gt 0
 
-            if ($named -is [System.Collections.IList] -and $named.Count -gt 1) {
-                & $refuse -Text "has collection $shown; nested collections are not supported: name one collection"
+            foreach ($pathName in @(if ($isPath) { $named })) {
+                if ($pathName -isnot [string] -or $pathName.Length -eq 0) {
+                    $isPath = $false
+                }
             }
 
-            if ($named -isnot [System.Collections.IList] -or $named.Count -eq 0 -or $named[0] -isnot [string] -or
-                $named[0].Length -eq 0) {
-                & $refuse -Text "has collection $shown, which is not a list of one collection name"
+            if (-not $isPath) {
+                & $refuse -Text "has collection $shown, which is not a list of collection names"
             }
 
-            $field['Collection'] = [string[]]@($named[0])
+            $field['Collection'] = [string[]]@($named)
         }
 
         $commonArgs = @{

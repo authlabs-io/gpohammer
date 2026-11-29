@@ -24,11 +24,13 @@ import { gpohammerVersion } from '@/generated/versions'
 import { cn } from '@/lib/utils'
 import {
   healthWords,
+  NO_DOMAIN_WORDS,
   patternDefaults,
   SAVE_GRACE_MS,
   TICK_MINUTES,
   watcherCheckCommand,
   watcherCommands,
+  watcherDomain,
   watcherNeedsAttention,
   type WatcherHealth,
   type WatcherValues,
@@ -268,34 +270,38 @@ export function WorkingModeDialog({
   )
 }
 
+type TypedValues = Omit<WatcherValues, 'domainName'>
+
 /**
- * The setup's four values: what the admin typed for this folder in this browser, else what the last
- * apply says (the run's Path is the policy folder as the watcher saw it, and its Account), else the
- * pattern's script path and task name. The browser never knows a folder's full path, and the
+ * The setup's three typed values (the domain comes from the folder's settings): what the admin typed
+ * for this folder in this browser, else what the last apply says (the run's Path is the policy folder
+ * as the watcher saw it, and its Account), else the pattern's script path. The browser never knows a
+ * folder's full path, and the
  * server's path can differ from the admin's, so with no last apply the folder is left blank.
  */
 function useWatcherValues(sourceName: string, lastApply: Read<LastApply>) {
   const key = `gpohammer-studio:watcher-values:${sourceName}`
-  const [values, setValues] = useState<WatcherValues>(() => {
+  const [values, setValues] = useState<TypedValues>(() => {
     const shipped = patternDefaults()
     const run =
       lastApply.state === 'ok' && lastApply.value.Result?.Result === 'Run' ? lastApply.value.Result : undefined
-    const known: WatcherValues = {
-      taskName: shipped.taskName,
+    const known: TypedValues = {
       policyFolder: run?.Path ?? '',
       account: lastApply.state === 'ok' ? lastApply.value.Account : '',
       script: shipped.script,
     }
     try {
-      const typed = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<WatcherValues>
+      const typed = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<TypedValues>
       // A box left empty does not hide what the last apply knows.
-      const kept = Object.fromEntries(Object.entries(typed).filter(([, v]) => typeof v === 'string' && v.trim()))
+      const kept = Object.fromEntries(
+        Object.entries(typed).filter(([k, v]) => k in known && typeof v === 'string' && v.trim()),
+      )
       return { ...known, ...kept }
     } catch {
       return known
     }
   })
-  const set = (k: keyof WatcherValues, v: string) =>
+  const set = (k: keyof TypedValues, v: string) =>
     setValues((was) => {
       const next = { ...was, [k]: v }
       try {
@@ -329,7 +335,7 @@ function CopyButton({ text, label, disabled }: { text: string; label: string; di
 
 // The popup's words follow simple English (D56): numbered steps, one instruction each, the
 // condition first, "make sure that" for every check, and terms defined where they first appear.
-const FIELDS: { key: keyof WatcherValues; label: string; help: string; example: string }[] = [
+const FIELDS: { key: keyof TypedValues; label: string; help: string; example: string }[] = [
   {
     key: 'policyFolder',
     label: 'Policy folder',
@@ -348,12 +354,6 @@ const FIELDS: { key: keyof WatcherValues; label: string; help: string; example: 
     help: 'The full path of GPOHammer.ps1 on the server.',
     example: '',
   },
-  {
-    key: 'taskName',
-    label: 'Task name',
-    help: 'The name of the scheduled task. You can keep this name.',
-    example: '',
-  },
 ]
 
 const Steps = ({ children }: { children: ReactNode }) => (
@@ -367,17 +367,20 @@ const Code = ({ children }: { children: ReactNode }) => <span className="text-fo
  */
 export function WatcherSetupDialog({
   watching,
+  settings,
   sourceName,
   close,
 }: {
   watching: Watching
+  settings: Read<SettingsFile>
   sourceName: string
   close: () => void
 }) {
-  const [values, set] = useWatcherValues(sourceName, watching.lastApply)
+  const [typed, set] = useWatcherValues(sourceName, watching.lastApply)
+  const domainName = watcherDomain(settings)
   const words = healthWords(watching.health, watching.reapplyInterval)
-  const ready = Object.values(values).every((v) => v.trim() !== '')
-  const commands = watcherCommands(values)
+  const ready = Object.values(typed).every((v) => v.trim() !== '')
+  const commands = domainName === undefined ? '' : watcherCommands({ ...typed, domainName })
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-x-hidden overflow-y-auto p-6 sm:max-w-3xl [&>*]:min-w-0">
@@ -419,7 +422,7 @@ export function WatcherSetupDialog({
               <span className="text-label text-sm font-semibold">{f.label}</span>
               <input
                 className={`${BOX} font-mono`}
-                value={values[f.key]}
+                value={typed[f.key]}
                 placeholder={f.example}
                 spellCheck={false}
                 onChange={(e) => set(f.key, e.target.value)}
@@ -431,12 +434,20 @@ export function WatcherSetupDialog({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Registration commands</h3>
-            <CopyButton text={commands} label="Copy commands" disabled={!ready} />
+            <CopyButton text={commands} label="Copy commands" disabled={!ready || domainName === undefined} />
           </div>
-          {!ready && <Muted>Fill in all four boxes to copy the commands.</Muted>}
-          <pre className="bg-muted max-h-64 overflow-auto rounded-md border p-3 font-mono text-xs leading-5">
-            {commands}
-          </pre>
+          {domainName === undefined ? (
+            <Note tone="warn" title="This folder has no domain.">
+              {NO_DOMAIN_WORDS}
+            </Note>
+          ) : (
+            <>
+              {!ready && <Muted>Fill in all three boxes to copy the commands.</Muted>}
+              <pre className="bg-muted max-h-64 overflow-auto rounded-md border p-3 font-mono text-xs leading-5">
+                {commands}
+              </pre>
+            </>
+          )}
           <Steps>
             <li>Click Copy commands.</li>
             <li>On the server, right-click PowerShell 7, then click Run as administrator.</li>
@@ -449,17 +460,21 @@ export function WatcherSetupDialog({
           </Steps>
           <Muted>
             These commands come from GPOHammer {gpohammerVersion} (docs/patterns/watcher-task.ps1). The Studio adds only
-            your four values. If the watcher is installed but stopped, do these steps again. The commands replace the
-            old task.
+            your values and the domain. If the watcher is installed but stopped, do these steps again. The commands
+            replace the old task.
           </Muted>
         </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Make sure that the task runs</h3>
-            <CopyButton text={watcherCheckCommand(values.taskName)} label="Copy check" />
+            <CopyButton
+              text={watcherCheckCommand(domainName ?? '')}
+              label="Copy check"
+              disabled={domainName === undefined}
+            />
           </div>
           <pre className="bg-muted overflow-auto rounded-md border p-3 font-mono text-xs leading-5">
-            {watcherCheckCommand(values.taskName)}
+            {domainName === undefined ? NO_DOMAIN_WORDS : watcherCheckCommand(domainName)}
           </pre>
           <Steps>
             <li>Click Copy check.</li>

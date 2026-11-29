@@ -13,6 +13,7 @@
 // within one tick and a domain read. With no tick file (a watcher from before v0.2.0), a quiet
 // folder is judged by its re-apply interval instead, so a stop shows only after an interval.
 import type { LastApply } from '@/generated/last-apply'
+import type { SettingsFile } from '@/generated/settings'
 import type { WatcherTick } from '@/generated/watcher-tick'
 import pattern from '../../../docs/patterns/watcher-task.ps1?raw'
 import { durationWords, whenWords, type Read } from './working-mode'
@@ -151,7 +152,8 @@ export function healthWords(
 
 /** The four values GPOHammer's pattern asks to be set. */
 export type WatcherValues = {
-  taskName: string
+  /** The domain the folder manages: the folder's gpohammer.yaml domain. */
+  domainName: string
   /** The policy folder's full path on the server, `...\policy`. */
   policyFolder: string
   /** The gMSA, with its trailing $. */
@@ -162,7 +164,7 @@ export type WatcherValues = {
 
 /** The pattern's line for each value, and the value it ships with. */
 const VARIABLES: Record<keyof WatcherValues, string> = {
-  taskName: 'taskName',
+  domainName: 'domainName',
   policyFolder: 'policyFolder',
   account: 'account',
   script: 'script',
@@ -204,9 +206,21 @@ export function watcherCommands(values: WatcherValues, text = pattern): string {
   ].join('\n')
 }
 
+/** The task's name for a domain, as the pattern's `$taskName` line makes it. */
+export const watcherTaskName = (domainName: string) => `GPOHammer watcher ${domainName}`
+
+/** The domain the watcher is set up for: the settings file's, or none when it was not read or is empty. */
+export const watcherDomain = (settings: Read<SettingsFile>): string | undefined =>
+  settings.state === 'ok' && settings.value.domain.trim() !== '' ? settings.value.domain.trim() : undefined
+
+/** What the setup says in place of the commands when the folder's settings name no domain. */
+export const NO_DOMAIN_WORDS =
+  'The gpohammer.yaml file in this folder has no domain. The watcher commands need the domain. ' +
+  'Run setup on the server, or run Set-SettingsFile -Domain, then open this page again.'
+
 /** Commands to see the task and its last tick, for after the setup. */
-export const watcherCheckCommand = (taskName: string) =>
-  `Get-ScheduledTask -TaskName ${quoted(taskName)} | Get-ScheduledTaskInfo | Select-Object TaskName, LastRunTime, LastTaskResult, NextRunTime`
+export const watcherCheckCommand = (domainName: string) =>
+  `Get-ScheduledTask -TaskName ${quoted(watcherTaskName(domainName))} | Get-ScheduledTaskInfo | Select-Object TaskName, LastRunTime, LastTaskResult, NextRunTime`
 
 /** A source that notes when this page writes a file under policy/: the watcher's input. */
 export function noteWrites<S extends { write?: (path: string, text: string) => Promise<void> }>(

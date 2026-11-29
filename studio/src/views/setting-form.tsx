@@ -14,7 +14,18 @@ import { planChecks } from '@/policy/edit'
 import { checkGpoText } from '@/policy/draft'
 import type { TargetingWrite } from '@/policy/targeting'
 import { describeErrors } from '@/policy/load'
-import { collectionFieldSide, collectionNameSide, declaredCollections, itemsIn } from '@/policy/registry-collections'
+import {
+  collectionFieldSide,
+  collectionNameSide,
+  collectionsUnder,
+  declaredCollections,
+  isParentField,
+  isUnder,
+  itemsIn,
+  ownPath,
+  pathOf,
+  same,
+} from '@/policy/registry-collections'
 import { Muted, Note } from './common'
 import { BOX, BuiltInNamePicker, CollectionPicker, Field, Input } from './form-fields'
 import { FormContext } from './form-context'
@@ -30,7 +41,7 @@ import {
   valueNow,
   type From,
 } from './form-model'
-import { isRequired, type Raw } from './form-values'
+import { isRequired, valueOf, type Raw } from './form-values'
 import { Structured } from './item-editors'
 import { FluentTabs } from './tabs'
 import { TargetingEditor } from './targeting-editor'
@@ -130,17 +141,20 @@ export function SettingForm({
     )
   }
 
-  // A collection's name box holds another name than the one it had, and items name the old one.
+  // A collection's name or parent box holds another place than it had, and what sits in it names the old one.
   const renamed = (f: CatalogEntry) => {
-    const was = (from?.item as { name?: unknown } | undefined)?.name
+    const was = ownPath(from?.item)
     const side = collectionNameSide(f.id)
+    const name = (raw[f.id] ?? '').trim()
+    const parentId = f.id.replace(/name$/, 'collection')
+    const parent = pathOf({ collection: valueOf(setting.fields.find((e) => e.id === parentId) ?? f, raw[parentId]) })
     return (
       editing &&
       !!side &&
-      typeof was === 'string' &&
-      (raw[f.id] ?? '').trim() !== '' &&
-      raw[f.id].trim() !== was &&
-      itemsIn(text, side, was) > 0
+      !!was &&
+      name !== '' &&
+      !same([...parent, name], was) &&
+      itemsIn(text, side, was) + collectionsUnder(text, side, was) > 0
     )
   }
   const tabs = formTabs(setting, visible)
@@ -169,7 +183,13 @@ export function SettingForm({
           ) : collectionFieldSide(f.id) ? (
             <Field f={f} block>
               <CollectionPicker
-                names={declaredCollections(text, collectionFieldSide(f.id)!)}
+                none={
+                  isParentField(f.id) ? 'None: the collection sits at the top' : 'None: the item is not in a collection'
+                }
+                what={isParentField(f.id) ? 'a collection' : 'an item'}
+                paths={declaredCollections(text, collectionFieldSide(f.id)!).filter(
+                  (p) => !(isParentField(f.id) && editing && ownPath(from?.item) && isUnder(p, ownPath(from?.item)!)),
+                )}
                 value={raw[f.id]}
                 set={(v) => setRaw((r) => ({ ...r, [f.id]: v }))}
               />
@@ -180,7 +200,7 @@ export function SettingForm({
               {renamed(f) && (
                 <label className="mt-1 flex items-center gap-2 text-xs">
                   <input type="checkbox" checked={renameItems} onChange={(e) => setRenameItems(e.target.checked)} />
-                  Also rename it in the registry items that name it
+                  Also change its place in the sub-collections and registry items under it
                 </label>
               )}
             </Field>

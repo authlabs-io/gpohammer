@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.5",
+  "catalogVersion": "0.9.6",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",
@@ -1180,7 +1180,7 @@
       "label": "Registry collections",
       "gpmc": "Computer Configuration > Preferences > Windows Settings > Registry collections",
       "page": true,
-      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting. Collections nest: a collection or an item sits in one by giving its path of names, outermost first, in its collection field; a path the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
       "example": {
         "at": "$.computer.preferences.registryCollections",
         "value": [
@@ -2250,7 +2250,7 @@
       "label": "Registry collections",
       "gpmc": "User Configuration > Preferences > Windows Settings > Registry collections",
       "page": true,
-      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting. Collections nest: a collection or an item sits in one by giving its path of names, outermost first, in its collection field; a path the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
       "example": {
         "at": "$.user.preferences.registryCollections",
         "value": [
@@ -22465,7 +22465,7 @@
       "described": true,
       "node": "computer.preferences.windows.registry",
       "label": "Registry",
-      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
+      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name a collection of the side's registryCollections to sit in, by the path of its names.",
       "whenLeftOut": {
         "means": "The GPO holds no registry preference item; apply removes any it has."
       },
@@ -22491,13 +22491,12 @@
       "described": true,
       "node": "computer.preferences.windows.registry",
       "label": "Collection",
-      "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+      "description": "The name of the side's registry collection the item sits in, as the path of its names, outermost first.",
       "minItems": 1,
-      "maxItems": 1,
-      "uniqueItems": true,
       "whenLeftOut": {
         "means": "The item is not in a collection."
       },
+      "duplicates": "kept",
       "keywords": [
         "registry collection",
         "group",
@@ -24392,11 +24391,12 @@
       "described": true,
       "node": "computer.preferences.windows.registry-collections",
       "label": "Registry collections",
-      "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+      "description": "The registry collections the GPO holds: a named folder of registry items with its own options, description and item-level targeting. A collection may sit inside another, to any depth, by naming its parent's path in its collection field. An item sits in one by naming its path in its collection field.",
       "whenLeftOut": {
         "means": "The GPO holds no registry collection; apply removes any it has."
       },
       "unique": [
+        "collection",
         "name"
       ],
       "keywords": [
@@ -24412,6 +24412,27 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].collection",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/collection",
+      "type": "list",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Parent collection",
+      "description": "The path of the parent collection's names, outermost first, when this collection sits inside another.",
+      "minItems": 1,
+      "whenLeftOut": {
+        "means": "At the top of the side's Registry node."
+      },
+      "duplicates": "kept",
+      "keywords": [
+        "parent collection",
+        "nested collection",
+        "folder inside folder"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.registryCollections[*].name",
       "definition": "registryCollection",
       "schemaPointer": "#/$defs/registryCollection/properties/name",
@@ -24419,7 +24440,7 @@
       "described": true,
       "node": "computer.preferences.windows.registry-collections",
       "label": "Name",
-      "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+      "description": "The collection's name, which registry items name in their collection field. Unique among its siblings.",
       "minLength": 1,
       "whenLeftOut": {
         "required": true
@@ -65226,7 +65247,7 @@
       "described": true,
       "node": "user.preferences.windows.registry",
       "label": "Registry",
-      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
+      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name a collection of the side's registryCollections to sit in, by the path of its names.",
       "whenLeftOut": {
         "means": "The GPO holds no registry preference item; apply removes any it has."
       },
@@ -65252,13 +65273,12 @@
       "described": true,
       "node": "user.preferences.windows.registry",
       "label": "Collection",
-      "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+      "description": "The name of the side's registry collection the item sits in, as the path of its names, outermost first.",
       "minItems": 1,
-      "maxItems": 1,
-      "uniqueItems": true,
       "whenLeftOut": {
         "means": "The item is not in a collection."
       },
+      "duplicates": "kept",
       "keywords": [
         "registry collection",
         "group",
@@ -67149,11 +67169,12 @@
       "described": true,
       "node": "user.preferences.windows.registry-collections",
       "label": "Registry collections",
-      "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+      "description": "The registry collections the GPO holds: a named folder of registry items with its own options, description and item-level targeting. A collection may sit inside another, to any depth, by naming its parent's path in its collection field. An item sits in one by naming its path in its collection field.",
       "whenLeftOut": {
         "means": "The GPO holds no registry collection; apply removes any it has."
       },
       "unique": [
+        "collection",
         "name"
       ],
       "keywords": [
@@ -67169,6 +67190,27 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].collection",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/collection",
+      "type": "list",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Parent collection",
+      "description": "The path of the parent collection's names, outermost first, when this collection sits inside another.",
+      "minItems": 1,
+      "whenLeftOut": {
+        "means": "At the top of the side's Registry node."
+      },
+      "duplicates": "kept",
+      "keywords": [
+        "parent collection",
+        "nested collection",
+        "folder inside folder"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.registryCollections[*].name",
       "definition": "registryCollection",
       "schemaPointer": "#/$defs/registryCollection/properties/name",
@@ -67176,7 +67218,7 @@
       "described": true,
       "node": "user.preferences.windows.registry-collections",
       "label": "Name",
-      "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+      "description": "The collection's name, which registry items name in their collection field. Unique among its siblings.",
       "minLength": 1,
       "whenLeftOut": {
         "required": true

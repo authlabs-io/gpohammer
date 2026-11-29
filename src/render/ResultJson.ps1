@@ -271,8 +271,15 @@ $script:ResultJsonProjection = [ordered]@{
         # Decision 529: a registry collection's own settings; its items are values of their own.
         param ([object]$Value)
 
+        # Decision 531: the collections it sits in, outermost first, empty at the top of the file.
+        $parents = & $script:ResultJsonList -Item $Value.Path -Each {
+            param ($Name)
+            [string]$Name
+        }
+
         [ordered]@{
             Name        = $Value.Name
+            Path        = $parents
             Disabled    = $Value.Disabled
             StopOnError = $Value.StopOnError
             RunAsUser   = $Value.RunAsUser

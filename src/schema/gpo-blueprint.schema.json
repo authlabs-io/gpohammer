@@ -1197,7 +1197,7 @@
           "$comment": "PRD-0010.",
           "x-node": "user.preferences.windows.registry",
           "x-label": "Registry",
-          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
+          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name a collection of the side's registryCollections to sit in, by the path of its names.",
           "x-means": "The GPO holds no registry preference item; apply removes any it has.",
           "x-keywords": [
             "registry preference",
@@ -1215,7 +1215,7 @@
           "$comment": "Project decision 529.",
           "x-node": "user.preferences.windows.registry-collections",
           "x-label": "Registry collections",
-          "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+          "description": "The registry collections the GPO holds: a named folder of registry items with its own options, description and item-level targeting. A collection may sit inside another, to any depth, by naming its parent's path in its collection field. An item sits in one by naming its path in its collection field.",
           "x-means": "The GPO holds no registry collection; apply removes any it has.",
           "x-keywords": [
             "registry collection",
@@ -1223,6 +1223,7 @@
             "registry folder"
           ],
           "x-unique": [
+            "collection",
             "name"
           ],
           "type": "array",
@@ -1656,7 +1657,7 @@
           "$comment": "PRD-0010.",
           "x-node": "computer.preferences.windows.registry",
           "x-label": "Registry",
-          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
+          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name a collection of the side's registryCollections to sit in, by the path of its names.",
           "x-means": "The GPO holds no registry preference item; apply removes any it has.",
           "x-keywords": [
             "registry preference",
@@ -1674,7 +1675,7 @@
           "$comment": "Project decision 529.",
           "x-node": "computer.preferences.windows.registry-collections",
           "x-label": "Registry collections",
-          "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+          "description": "The registry collections the GPO holds: a named folder of registry items with its own options, description and item-level targeting. A collection may sit inside another, to any depth, by naming its parent's path in its collection field. An item sits in one by naming its path in its collection field.",
           "x-means": "The GPO holds no registry collection; apply removes any it has.",
           "x-keywords": [
             "registry collection",
@@ -1682,6 +1683,7 @@
             "registry folder"
           ],
           "x-unique": [
+            "collection",
             "name"
           ],
           "type": "array",
@@ -3422,9 +3424,26 @@
         "name"
       ],
       "properties": {
+        "collection": {
+          "x-label": "Parent collection",
+          "description": "The path of the parent collection's names, outermost first, when this collection sits inside another.",
+          "x-means": "At the top of the side's Registry node.",
+          "x-keywords": [
+            "parent collection",
+            "nested collection",
+            "folder inside folder"
+          ],
+          "x-duplicates": "kept",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "name": {
           "x-label": "Name",
-          "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+          "description": "The collection's name, which registry items name in their collection field. Unique among its siblings.",
           "x-means": "Required: a collection has no meaning without a name.",
           "x-keywords": [
             "collection name",
@@ -3490,17 +3509,16 @@
         "collection": {
           "$comment": "Project decision 529.",
           "x-label": "Collection",
-          "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+          "description": "The name of the side's registry collection the item sits in, as the path of its names, outermost first.",
           "x-means": "The item is not in a collection.",
           "x-keywords": [
             "registry collection",
             "group",
             "folder"
           ],
+          "x-duplicates": "kept",
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
-          "uniqueItems": true,
           "items": {
             "type": "string",
             "minLength": 1

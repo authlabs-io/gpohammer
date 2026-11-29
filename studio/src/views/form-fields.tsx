@@ -213,32 +213,54 @@ function OneOf({ f, value, set }: { f: CatalogEntry; value?: string; set: (v: st
 }
 
 /**
- * A registry item's collection: one of the names its side declares, or None (the key is left out).
- * A name the side does not declare stays pickable but is flagged, as GPOHammer refuses it.
+ * Where a registry item or collection sits: one of the collection paths its side declares, shown as
+ * `Alpha / Beta`, or None (the key is left out). The box holds the path one name a line. A path the
+ * side does not declare stays pickable but is flagged, as GPOHammer refuses it. `paths` leaves out
+ * what the form must not offer (a collection's own place and the ones under it).
  */
-export function CollectionPicker({ names, value, set }: { names: string[]; value?: string; set: (v: string) => void }) {
-  const current = (value ?? '').trim()
-  const unknown = current !== '' && !names.includes(current)
+export function CollectionPicker({
+  paths,
+  value,
+  set,
+  none,
+  what,
+}: {
+  paths: string[][]
+  value?: string
+  set: (v: string) => void
+  /** What None means: the item is not in a collection, or the collection sits at the top. */
+  none: string
+  /** What the picked path is: an item's collection, or a collection's parent. */
+  what: string
+}) {
+  const current = (value ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n')
+  const known = new Set(paths.map((p) => p.join('\n')))
+  const unknown = current !== '' && !known.has(current)
+  const label = current.split('\n').join(' / ')
   return (
     <div className="space-y-1.5">
       <select className={BOX} value={current} onChange={(e) => set(e.target.value)}>
-        <option value="">None: the item is not in a collection</option>
-        {unknown && <option value={current}>{current} (not declared)</option>}
-        {names.map((n) => (
-          <option key={n} value={n}>
-            {n}
+        <option value="">{none}</option>
+        {unknown && <option value={current}>{label} (not declared)</option>}
+        {paths.map((p) => (
+          <option key={p.join('\n')} value={p.join('\n')}>
+            {p.join(' / ')}
           </option>
         ))}
       </select>
       {unknown && (
         <span className="text-bad block text-xs">
-          This side declares no registry collection {current}, and GPOHammer refuses an item that names one. Pick
-          another, or add the collection first.
+          This side declares no registry collection {label}, and GPOHammer refuses {what} that names one. Pick another,
+          or add the collection first.
         </span>
       )}
-      {names.length === 0 && !unknown && (
+      {paths.length === 0 && !unknown && (
         <span className="text-muted-foreground block text-xs">
-          This side declares no registry collections yet. Add one under Registry collections.
+          No registry collection is there to pick yet. Add one under Registry collections.
         </span>
       )}
     </div>

@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 # BOM, CRLF and tab indentation, then parses what it wrote, so encode is exactly as strict as decode.
 #
 # Refused by name, never guessed: a preference type or item kind not captured, a registry
-# collection inside a registry collection or in a type without them (decision 529), and a cpassword
+# collection in a type without them (decisions 529, 531: in Registry they nest), and a cpassword
 # (MS14-025) anywhere but the empty one GPMC writes on a local user's Properties (decision 191). The
 # types captured are data, in preference-types.json.
 
@@ -191,7 +191,9 @@ $script:PreferenceFileNoSetting = {
 }
 
 # One item element as a GpoHammer.PreferenceItem, or a refusal naming what is wrong with it.
-# Collection is the name of the collection it sits in, or an empty list at the top of the file.
+# Collection is the key path of the collection it sits in, or an empty list at the top of the file.
+# An item in a collection may have no uid or changed time: the Registry Wizard writes neither
+# (decision 531).
 $script:PreferenceFileItem = {
     param (
         [object]$Child, [int]$Position, [string]$At, [object]$Kind, [string[]]$Before, [string[]]$InCollection
@@ -210,16 +212,17 @@ $script:PreferenceFileItem = {
         throw [GpoHammerException]::new("$At has no name", 'Codec', $script:PreferenceFileAdr)
     }
 
+    $inside = @($InCollection).Count -gt 0
     $uid = & $script:PreferenceFileAttribute -Node $Child -Name 'uid'
 
-    if ($uid -cnotmatch $script:PreferenceFileGuidPattern) {
+    if (-not ($inside -and $null -eq $uid) -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
         $message = "$At has uid '$uid', which is not a GUID in braces"
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
 
     $changed = & $script:PreferenceFileAttribute -Node $Child -Name 'changed'
 
-    if ($changed -cnotmatch $script:PreferenceFileChangedPattern) {
+    if (-not ($inside -and $null -eq $changed) -and $changed -cnotmatch $script:PreferenceFileChangedPattern) {
         $message = "$At has changed '$changed', which is not a time written yyyy-MM-dd HH:mm:ss"
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
@@ -238,16 +241,73 @@ $script:PreferenceFileItem = {
     }
 }
 
-# One top-level Collection element (decision 529) as a GpoHammer.PreferenceCollection, or a refusal
-# naming what is wrong. Its item children are added to $Items as { Child, Kind }, for the caller to
-# build; Taken is the names of the collections before it.
+# The keys of one set of sibling collections, from their names in file order (decision 531): a
+# collection's name, or for the second and later of one name '<name> (2)', '(3)' and on, skipping
+# any name a sibling is written with and any key already given. One key per name, in order.
+$script:PreferenceFileCollectionKey = {
+    param ([object[]]$Name)
+
+    $written = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $given = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+    foreach ($sibling in $Name) {
+        $null = $written.Add([string]$sibling)
+    }
+
+    foreach ($sibling in $Name) {
+        $text = [string]$sibling
+        $key = $text
+
+        if (-not $seen.Add($text)) {
+            $count = 2
+            $key = "$text ($count)"
+
+            while ($written.Contains($key) -or $given.Contains($key)) {
+                $count++
+                $key = "$text ($count)"
+            }
+        }
+
+        $null = $given.Add($key)
+        $key
+    }
+}
+
+# The names of an element's Collection children, in order, for keying them.
+$script:PreferenceFileCollectionName = {
+    param ([object]$Node)
+
+    foreach ($inside in $Node.Child) {
+        if ($inside.Name -ceq 'Collection') {
+            [string](& $script:PreferenceFileAttribute -Node $inside -Name 'name')
+        }
+    }
+}
+
+# A key path as one text, for comparing paths: each key after a NUL, which XML cannot hold, so the
+# top (no key) and a path of one empty key differ. Compare them ordinally: -ceq and a hashtable
+# compare by culture, which skips a NUL, so 'ab' and 'a / b' would be one path.
+$script:PreferenceFilePathText = {
+    param ([object[]]$Part)
+
+    -join @($Part | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process {
+            [string][char]0 + $_
+        })
+}
+
+# One Collection element (decisions 529, 531) and everything in it, or a refusal naming what is
+# wrong. Adds its GpoHammer.PreferenceCollection to $State.Collection, then reads its children in
+# order: Filters first, its items (added to $State.Item, numbered by $State.Position), then its
+# sub-collections, each read the same way. Path is its parent's key path, Key its own key and
+# Position its place among its siblings; it is numbered in messages by its place in the file.
 $script:PreferenceFileCollection = {
     param (
-        [object]$Child, [int]$Number, [string]$Where, [object]$Type, [string[]]$Before, [object]$Items,
-        [string[]]$Taken
+        [object]$Child, [string]$Where, [object]$Type, [string[]]$Before, [string[]]$Path, [string]$Key,
+        [int]$Position, [hashtable]$State
     )
 
-    $at = "$Where collection $Number"
+    $at = "$Where collection $($State.Collection.Count + 1)"
     $collectionClsid = & $script:PreferenceFileAttribute -Node $Child -Name 'clsid'
 
     if (-not (& $script:PreferenceFileSameClsid -Written $collectionClsid -Known $Type.collection.clsid)) {
@@ -265,11 +325,6 @@ $script:PreferenceFileCollection = {
         throw [GpoHammerException]::new("$at has an empty name", 'Codec', $script:PreferenceFileAdr)
     }
 
-    if ($name -cin $Taken) {
-        $message = "$at has name '$name', which an earlier registry collection has"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
-    }
-
     $uid = & $script:PreferenceFileAttribute -Node $Child -Name 'uid'
 
     if ($null -ne $uid -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
@@ -284,8 +339,30 @@ $script:PreferenceFileCollection = {
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
 
+    $node = [pscustomobject]@{
+        PSTypeName = 'GpoHammer.PreferenceNode'
+        Name       = $Child.Name
+        Attribute  = $Child.Attribute
+        Text       = $null
+        Child      = @()
+    }
+    $State.Collection.Add([pscustomobject]@{
+            PSTypeName = 'GpoHammer.PreferenceCollection'
+            Position   = $Position
+            Name       = $name
+            Key        = $Key
+            Path       = [string[]]@($Path)
+            Clsid      = $collectionClsid
+            Uid        = $uid
+            Changed    = $changed
+            Comment    = @($Before)
+            Node       = $node
+        })
+
+    $own = [string[]]@(@($Path) + @($Key))
+    $keys = @(& $script:PreferenceFileCollectionKey -Name @(& $script:PreferenceFileCollectionName -Node $Child))
     $filters = [System.Collections.Generic.List[object]]::new()
-    $held = [System.Collections.Generic.List[object]]::new()
+    $sub = 0
     $firstChild = $true
 
     foreach ($inside in $Child.Child) {
@@ -299,41 +376,49 @@ $script:PreferenceFileCollection = {
         if ($inside.Name -ceq 'Filters' -and $firstChild) {
             $filters.Add($inside)
         } elseif ($inside.Name -ceq 'Collection') {
-            $message = "$at has a registry collection inside a registry collection, which is not supported:" +
-            ' in GPMC, move its items up a level and delete it'
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            $sub++
+            $subArgs = @{
+                Child    = $inside
+                Where    = $Where
+                Type     = $Type
+                Before   = @()
+                Path     = $own
+                Key      = $keys[$sub - 1]
+                Position = $sub
+                State    = $State
+            }
+            & $script:PreferenceFileCollection @subArgs
         } elseif ($kind.Count -eq 0) {
             $known = @($Type.items | ForEach-Object -Process { $_.element }) -join ', '
             $message = "$at has a '$($inside.Name)', which is not its first element Filters or a" +
             " $($Type.type) item kind captured ($known)"
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
         } else {
-            $held.Add([pscustomobject]@{ Child = $inside; Kind = $kind[0] })
+            $State.Position++
+            $itemAt = "$Where item $($State.Position)"
+
+            # Decision 531: GPMC writes each collection's items before the collections in it.
+            if ($sub -gt 0) {
+                $message = "$itemAt is an item after a registry collection in collection '$($own -join ' / ')'," +
+                ' which GPMC never writes: in GPMC, every item in a collection comes before the collections in it'
+                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            }
+
+            $itemArgs = @{
+                Child        = $inside
+                Position     = $State.Position
+                At           = $itemAt
+                Kind         = $kind[0]
+                Before       = @()
+                InCollection = $own
+            }
+            $State.Item.Add((& $script:PreferenceFileItem @itemArgs))
         }
 
         $firstChild = $false
     }
 
-    foreach ($entry in $held) {
-        $Items.Add($entry)
-    }
-
-    [pscustomobject]@{
-        PSTypeName = 'GpoHammer.PreferenceCollection'
-        Position   = $Number
-        Name       = $name
-        Clsid      = $collectionClsid
-        Uid        = $uid
-        Changed    = $changed
-        Comment    = @($Before)
-        Node       = [pscustomobject]@{
-            PSTypeName = 'GpoHammer.PreferenceNode'
-            Name       = $Child.Name
-            Attribute  = $Child.Attribute
-            Text       = $null
-            Child      = @($filters.ToArray())
-        }
-    }
+    $node.Child = @($filters.ToArray())
 }
 
 # The file's bytes to a GpoHammer.PreferenceFile, or a refusal naming what is wrong.
@@ -434,11 +519,18 @@ $script:PreferenceFileParse = {
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
 
-    $items = [System.Collections.Generic.List[object]]::new()
-    $collections = [System.Collections.Generic.List[object]]::new()
+    # Items and collections in document order (collections before what they hold), numbered as read.
+    $state = @{
+        Item       = [System.Collections.Generic.List[object]]::new()
+        Collection = [System.Collections.Generic.List[object]]::new()
+        Position   = 0
+    }
     $before = [System.Collections.Generic.List[string]]::new()
-    $position = 0
     $reads = $null -ne $type.PSObject.Properties['collection']
+    $topKeys = @(if ($reads) {
+            & $script:PreferenceFileCollectionKey -Name @(& $script:PreferenceFileCollectionName -Node $tree)
+        })
+    $topCount = 0
 
     foreach ($child in $tree.Child) {
         if ($child.Name -ceq $script:PreferenceFileComment) {
@@ -447,38 +539,24 @@ $script:PreferenceFileParse = {
         }
 
         if ($reads -and $child.Name -ceq 'Collection') {
-            $pending = [System.Collections.Generic.List[object]]::new()
+            $topCount++
             $collectionArgs = @{
-                Child  = $child
-                Number = $collections.Count + 1
-                Where  = $where
-                Type   = $type
-                Before = @($before.ToArray())
-                Items  = $pending
-                Taken  = @($collections | ForEach-Object -Process { $_.Name })
+                Child    = $child
+                Where    = $where
+                Type     = $type
+                Before   = @($before.ToArray())
+                Path     = @()
+                Key      = $topKeys[$topCount - 1]
+                Position = $topCount
+                State    = $state
             }
-            $collection = & $script:PreferenceFileCollection @collectionArgs
+            & $script:PreferenceFileCollection @collectionArgs
             $before.Clear()
-            $collections.Add($collection)
-
-            foreach ($entry in $pending) {
-                $position++
-                $itemArgs = @{
-                    Child        = $entry.Child
-                    Position     = $position
-                    At           = "$where item $position"
-                    Kind         = $entry.Kind
-                    Before       = @()
-                    InCollection = @($collection.Name)
-                }
-                $items.Add((& $script:PreferenceFileItem @itemArgs))
-            }
-
             continue
         }
 
-        $position++
-        $at = "$where item $position"
+        $state.Position++
+        $at = "$where item $($state.Position)"
         $kind = @($type.items | Where-Object -FilterScript { $_.element -ceq $child.Name })
 
         if ($kind.Count -eq 0) {
@@ -492,7 +570,7 @@ $script:PreferenceFileParse = {
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
         }
 
-        if ($collections.Count -gt 0) {
+        if ($topCount -gt 0) {
             $message = "$at is an item after a registry collection, which GPMC never writes: in GPMC," +
             ' every item outside a collection comes before the first collection'
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
@@ -500,13 +578,13 @@ $script:PreferenceFileParse = {
 
         $itemArgs = @{
             Child        = $child
-            Position     = $position
+            Position     = $state.Position
             At           = $at
             Kind         = $kind[0]
             Before       = @($before.ToArray())
             InCollection = @()
         }
-        $items.Add((& $script:PreferenceFileItem @itemArgs))
+        $state.Item.Add((& $script:PreferenceFileItem @itemArgs))
         $before.Clear()
     }
 
@@ -522,8 +600,8 @@ $script:PreferenceFileParse = {
         Clsid      = $clsid
         Attribute  = $tree.Attribute
         Comment    = @($comments.ToArray())
-        Collection = @($collections.ToArray())
-        Item       = @($items.ToArray())
+        Collection = @($state.Collection.ToArray())
+        Item       = @($state.Item.ToArray())
     }
 }
 
@@ -552,6 +630,104 @@ $script:PreferenceFileWriteNode = {
     }
 }
 
+# An item's collection key path, or an empty list at the top or for an item built without one.
+$script:PreferenceFileItemPath = {
+    param ([object]$Item)
+
+    , [string[]]@($Item.PSObject.Properties['Collection']?.Value | Where-Object -FilterScript { $null -ne $_ })
+}
+
+# One collection to write, with its paths as texts (decision 531): Path is its parent's key path
+# (none for one built without it), Key its own (its Name when built without one), Own and Parent
+# those as path texts, Shown its key path for a message, and Number its place in the list given.
+$script:PreferenceFileWriteEntry = {
+    param ([object]$Collection, [int]$Number)
+
+    $parentPath = [string[]]@($Collection.PSObject.Properties['Path']?.Value | Where-Object -FilterScript {
+            $null -ne $_
+        })
+    $ownKey = $Collection.PSObject.Properties['Key']?.Value
+
+    if ($null -eq $ownKey) {
+        $ownKey = $Collection.Name
+    }
+
+    $ownPath = [string[]]@(@($parentPath) + @([string]$ownKey))
+
+    [pscustomobject]@{
+        Collection = $Collection
+        Number     = $Number
+        Path       = $parentPath
+        Own        = & $script:PreferenceFilePathText -Part $ownPath
+        Parent     = & $script:PreferenceFilePathText -Part $parentPath
+        Shown      = $ownPath -join ' / '
+    }
+}
+
+# One level of the tree: the items whose path is Parent, in the order given, then the collections
+# whose parent is Parent, in the order given, each with its own level inside it. Each item and
+# collection is added to $Written as written. A collection's name is its Node's, or its Name when
+# its Node has none, written after the clsid.
+$script:PreferenceFileWriteLevel = {
+    param (
+        [System.Xml.XmlWriter]$Writer, [string]$Parent, [object[]]$Entries, [object[]]$Items, [hashtable]$Written
+    )
+
+    foreach ($one in $Items) {
+        if ([string]::Equals($one.In, $Parent, [System.StringComparison]::Ordinal)) {
+            foreach ($comment in $one.Item.Comment) {
+                $Writer.WriteComment($comment)
+            }
+
+            & $script:PreferenceFileWriteNode -Writer $Writer -Node $one.Item.Node
+            $Written.Item.Add($one.Item)
+        }
+    }
+
+    foreach ($entry in $Entries) {
+        if ([string]::Equals($entry.Parent, $Parent, [System.StringComparison]::Ordinal)) {
+            $collection = $entry.Collection
+            $Written.Collection.Add($entry)
+
+            foreach ($comment in $collection.Comment) {
+                $Writer.WriteComment($comment)
+            }
+
+            $Writer.WriteStartElement($collection.Node.Name)
+            $nameDue = @($collection.Node.Attribute | Where-Object -FilterScript {
+                    $_.Name -ceq 'name'
+                }).Count -eq 0
+
+            foreach ($attribute in $collection.Node.Attribute) {
+                $Writer.WriteAttributeString($attribute.Name, $attribute.Value)
+
+                if ($nameDue -and $attribute.Name -ceq 'clsid') {
+                    $Writer.WriteAttributeString('name', $collection.Name)
+                    $nameDue = $false
+                }
+            }
+
+            if ($nameDue) {
+                $Writer.WriteAttributeString('name', $collection.Name)
+            }
+
+            foreach ($child in $collection.Node.Child) {
+                & $script:PreferenceFileWriteNode -Writer $Writer -Node $child
+            }
+
+            $levelArgs = @{
+                Writer  = $Writer
+                Parent  = $entry.Own
+                Entries = $Entries
+                Items   = $Items
+                Written = $Written
+            }
+            & $script:PreferenceFileWriteLevel @levelArgs
+            $Writer.WriteEndElement()
+        }
+    }
+}
+
 
 function Get-PreferenceFile {
     <#
@@ -573,12 +749,18 @@ function Get-PreferenceFile {
             child nodes in order). A comment inside an item is a node named '#comment' whose Text
             is the comment. Whitespace between elements is layout, and is not kept.
 
-            A Registry file may hold collections one level deep: Collection lists each as a
-            GpoHammer.PreferenceCollection (Position, Name, Clsid, Uid and Changed as written or
-            null, Comment, and Node, the element with its Filters and without its items). Their
-            items are in Item, in document order, each with Collection, the name of the collection
-            it sits in as a one-item list, or an empty list at the top of the file. Collection is
-            empty in every other file.
+            A Registry file may hold collections, nested to any depth: Collection lists each as a
+            GpoHammer.PreferenceCollection, in document order (a collection before what it holds):
+            Name, Clsid, Uid and Changed as written or null, Key, Path, Position, Comment, and
+            Node, the element's attributes and Filters, without its items or collections. Key
+            tells apart siblings of one name: a collection's name, or for the second and later of
+            one name in its parent "<name> (2)", "(3)" and on, skipping any name a sibling has
+            and any key already given. Path is the key path of the collection it sits in, as a
+            string array, empty at the top; Position is its place among its siblings. Their items
+            are in Item, in document order, each with Collection, the key path of the collection
+            it sits in, or an empty list at the top of the file. An item in a collection may have
+            no uid or changed time, as the Registry Wizard writes it. Collection is empty in every
+            other file.
 
             A file read by path that holds nothing but blank space (no bytes included) reads as
             its type's file with no item, the type taken from the file name (Drives.xml: Drives).
@@ -586,11 +768,12 @@ function Get-PreferenceFile {
             Refused with a GpoHammerException, Category Codec, naming the file and item: empty
             bytes, a UTF-16 byte order mark, bytes that are not UTF-8, XML that is not well-formed
             (a DTD included), an encoding other than UTF-8 declared, standalone declared, a
-            processing instruction or CDATA section, a comment after the last item, a namespace, a
-            preference type or item kind not captured, a registry collection in a type without them or
-            inside another, a clsid that is not its type's or kind's, text in the root or beside child elements,
-            an item without a
-            name, a uid that is not a GUID in braces, a changed time not written yyyy-MM-dd
+            processing instruction or CDATA section, a comment after the last item or inside a
+            collection, a namespace, a preference type or item kind not captured, a registry
+            collection in a type without them, an item after a collection at any level, a
+            collection without a name, a clsid that is not its type's or kind's, text in the root
+            or beside child elements, an item without a name, a uid that is not a GUID in braces
+            (or none, outside a collection), a changed time not written yyyy-MM-dd
             HH:mm:ss, and a cpassword (MS14-025) anywhere but an empty one on a Groups file's User
             item's Properties, as GPMC writes it (project decision 191).
 
@@ -663,6 +846,14 @@ function Set-PreferenceFile {
             parsed, so encode is exactly as strict as decode, and refused when the file's Type or
             Clsid, or an item's Kind, Clsid, Name, Uid or Changed, is not what its node says.
 
+            Registry collections are written as a tree from each one's Path and Key (one built
+            without them sits at the top, keyed by its Name): at each level the items whose Collection is
+            that path, in Item order, then the collections whose Path is it, in Collection order,
+            each holding its own. A collection's name attribute is its Node's, or its Name when
+            the Node has none. Refused: an item or collection whose path no collection has, two
+            collections with one key path, and keys, paths or item paths that the written nodes
+            do not read back as.
+
         .PARAMETER PreferenceFile
             A GpoHammer.PreferenceFile from Get-PreferenceFile, or one built in its shape.
 
@@ -717,68 +908,59 @@ function Set-PreferenceFile {
                 $writer.WriteAttributeString($attribute.Name, $attribute.Value)
             }
 
-            # Top-level items first, then each collection with its items (decision 529). A file built
-            # without a Collection property has none.
+            # Decisions 529, 531: each level's items first, then its collections, each holding its own.
+            # A file built without a Collection property has none.
             $held = @($PreferenceFile.PSObject.Properties['Collection']?.Value | Where-Object -FilterScript {
                     $null -ne $_
                 })
-            $heldNames = @($held | ForEach-Object -Process { $_.Name })
-            $itemsIn = {
-                param ([object]$Item)
+            $entries = @(for ($index = 0; $index -lt $held.Count; $index++) {
+                    & $script:PreferenceFileWriteEntry -Collection $held[$index] -Number ($index + 1)
+                })
+            # Ordinal: a hashtable ignores case, and a culture comparison ignores the NULs in a path text.
+            $paths = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
 
-                $value = @($Item.PSObject.Properties['Collection']?.Value | Where-Object -FilterScript {
-                        $null -ne $_
-                    })
-
-                if ($value.Count -eq 0) { '' } else { [string]$value[0] }
-            }
-
-            foreach ($item in $PreferenceFile.Item) {
-                $in = & $itemsIn $item
-
-                if ($in.Length -gt 0 -and $in -cnotin $heldNames) {
-                    $message = "Preference file item $($item.Position) names collection '$in'," +
-                    ' which the file does not hold'
+            foreach ($entry in $entries) {
+                if ($paths.ContainsKey($entry.Own)) {
+                    $message = "Preference file collection $($entry.Number) has path '$($entry.Shown)', which" +
+                    " collection $($paths[$entry.Own]) has"
                     throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
                 }
 
-                if ($in.Length -eq 0) {
-                    foreach ($comment in $item.Comment) {
-                        $writer.WriteComment($comment)
-                    }
+                $paths[$entry.Own] = $entry.Number
+            }
 
-                    & $script:PreferenceFileWriteNode -Writer $writer -Node $item.Node
+            foreach ($entry in $entries) {
+                if ($entry.Parent.Length -gt 0 -and -not $paths.ContainsKey($entry.Parent)) {
+                    $message = "Preference file collection $($entry.Number) ('$($entry.Shown)') is in collection" +
+                    " '$($entry.Path -join ' / ')', which the file does not hold"
+                    throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
                 }
             }
 
-            foreach ($collection in $held) {
-                foreach ($comment in $collection.Comment) {
-                    $writer.WriteComment($comment)
-                }
+            $items = @(foreach ($item in $PreferenceFile.Item) {
+                    $in = & $script:PreferenceFileItemPath -Item $item
+                    $inText = & $script:PreferenceFilePathText -Part $in
 
-                $writer.WriteStartElement($collection.Node.Name)
-
-                foreach ($attribute in $collection.Node.Attribute) {
-                    $writer.WriteAttributeString($attribute.Name, $attribute.Value)
-                }
-
-                foreach ($child in $collection.Node.Child) {
-                    & $script:PreferenceFileWriteNode -Writer $writer -Node $child
-                }
-
-                foreach ($item in $PreferenceFile.Item) {
-                    if ((& $itemsIn $item) -ceq $collection.Name) {
-                        foreach ($comment in $item.Comment) {
-                            $writer.WriteComment($comment)
-                        }
-
-                        & $script:PreferenceFileWriteNode -Writer $writer -Node $item.Node
+                    if ($inText.Length -gt 0 -and -not $paths.ContainsKey($inText)) {
+                        $message = "Preference file item $($item.Position) names collection" +
+                        " '$($in -join ' / ')', which the file does not hold"
+                        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
                     }
-                }
 
-                $writer.WriteEndElement()
+                    [pscustomobject]@{ Item = $item; In = $inText }
+                })
+            $written = @{
+                Collection = [System.Collections.Generic.List[object]]::new()
+                Item       = [System.Collections.Generic.List[object]]::new()
             }
-
+            $levelArgs = @{
+                Writer  = $writer
+                Parent  = ''
+                Entries = $entries
+                Items   = $items
+                Written = $written
+            }
+            & $script:PreferenceFileWriteLevel @levelArgs
             $writer.WriteEndElement()
             $writer.WriteEndDocument()
             $writer.Flush()
@@ -800,31 +982,45 @@ function Set-PreferenceFile {
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
         }
 
-        $given = @($PreferenceFile.Item)
+        # Compared in the order written: each level's items before its collections, whatever the
+        # Item order given.
+        $given = @($written.Item.ToArray())
 
         if ($built.Item.Count -ne $given.Count) {
             $message = "Preference file has $($given.Count) items, but its nodes hold $($built.Item.Count)"
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
         }
 
-        $builtNames = @($built.Collection | ForEach-Object -Process { $_.Name })
+        # Item paths first: a collection whose node reads back as another key moves its items too, and
+        # the item names it. The collection check then sees a collection that holds no item.
+        for ($index = 0; $index -lt $given.Count; $index++) {
+            $heldIn = & $script:PreferenceFileItemPath -Item $given[$index]
+            $builtIn = & $script:PreferenceFileItemPath -Item $built.Item[$index]
+            $builtInText = & $script:PreferenceFilePathText -Part $builtIn
 
-        if (($builtNames -join "`n") -cne ($heldNames -join "`n")) {
-            $message = "Preference file's collections '$($heldNames -join "', '")' are not its nodes'," +
-            " '$($builtNames -join "', '")'"
+            $heldInText = & $script:PreferenceFilePathText -Part $heldIn
+
+            if (-not [string]::Equals($builtInText, $heldInText, [System.StringComparison]::Ordinal)) {
+                $message = "Preference file item $($index + 1)'s collection '$($heldIn -join ' / ')' is not its" +
+                " node's, '$($builtIn -join ' / ')'"
+                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            }
+        }
+
+        $heldKeys = @($written.Collection | ForEach-Object -Process { $_.Shown })
+        $builtKeys = @($built.Collection | ForEach-Object -Process { (@($_.Path) + @($_.Key)) -join ' / ' })
+        $heldText = @($written.Collection | ForEach-Object -Process { $_.Own }) -join "`n"
+        $builtText = @($built.Collection | ForEach-Object -Process {
+                & $script:PreferenceFilePathText -Part (@($_.Path) + @($_.Key))
+            }) -join "`n"
+
+        if (-not [string]::Equals($builtText, $heldText, [System.StringComparison]::Ordinal)) {
+            $message = "Preference file's collections '$($heldKeys -join "', '")' are not its nodes'," +
+            " '$($builtKeys -join "', '")'"
             throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
         }
 
         for ($index = 0; $index -lt $given.Count; $index++) {
-            $heldIn = & $itemsIn $given[$index]
-            $builtIn = & $itemsIn $built.Item[$index]
-
-            if ($builtIn -cne $heldIn) {
-                $message = "Preference file item $($index + 1)'s collection '$heldIn' is not its node's," +
-                " '$builtIn'"
-                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
-            }
-
             foreach ($name in 'Kind', 'Clsid', 'Name', 'Uid', 'Changed') {
                 $held = $built.Item[$index].$name
 

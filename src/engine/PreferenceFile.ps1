@@ -569,20 +569,40 @@ function New-PreferenceFile {
             })
         $wantedCollection = @($RegistryCollection)
 
+        $pathText = $script:PreferenceFilePathText
+        $ordinal = [System.StringComparison]::Ordinal
+
         if ($wantedCollection.Count -gt 0) {
-            # Decision 529: the file's order, the top-level items first, then each collection's.
-            $collectionNames = @($wantedCollection | ForEach-Object -Process { $_.Name })
+            # Decisions 529 and 531: the file's order, the top-level items first, then each
+            # collection's, collections in document order (each before the collections in it,
+            # siblings as declared); items in a path no collection declares last.
+            $collectionWalk = {
+                param ([string]$ParentText)
+
+                foreach ($walked in $wantedCollection) {
+                    if ([string]::Equals((& $pathText -Part @($walked.Path)), $ParentText, $ordinal)) {
+                        $walkedText = & $pathText -Part (@($walked.Path) + @($walked.Name))
+                        $walkedText
+                        & $collectionWalk -ParentText $walkedText
+                    }
+                }
+            }
+            $collectionTexts = [string[]]@(& $collectionWalk -ParentText '')
+            $declaredTexts = [System.Collections.Generic.HashSet[string]]::new(
+                $collectionTexts, [System.StringComparer]::Ordinal)
             $wanted = @(
                 $wanted | Where-Object -FilterScript { @($_.Collection).Count -eq 0 }
 
-                foreach ($collectionName in $collectionNames) {
+                foreach ($collectionText in $collectionTexts) {
                     $wanted | Where-Object -FilterScript {
-                        @($_.Collection).Count -gt 0 -and $_.Collection[0] -ceq $collectionName
+                        @($_.Collection).Count -gt 0 -and
+                        [string]::Equals((& $pathText -Part @($_.Collection)), $collectionText, $ordinal)
                     }
                 }
 
                 $wanted | Where-Object -FilterScript {
-                    @($_.Collection).Count -gt 0 -and $_.Collection[0] -cnotin $collectionNames
+                    @($_.Collection).Count -gt 0 -and
+                    -not $declaredTexts.Contains((& $pathText -Part @($_.Collection)))
                 }
             )
         }
@@ -694,17 +714,42 @@ function New-PreferenceFile {
                 }
             }
 
-            # Decision 529: collections pair by name; one that means the same keeps its node.
+            # Decisions 529 and 531: collections pair by key path; one that means the same keeps its
+            # node, and one held under a name a sibling also has keeps it with only its name set to
+            # its key.
             $heldCollection = @(if ($null -ne $Held -and $wantedCollection.Count -gt 0) {
                     Get-PreferenceRegistryCollection -PreferenceFile $Held -Side $Side
                 })
+            $heldByKey = [System.Collections.Generic.Dictionary[string, object]]::new(
+                [System.StringComparer]::Ordinal)
+
+            foreach ($one in $heldCollection) {
+                $heldByKey[(& $pathText -Part (@($one.Path) + @($one.Name)))] = $one
+            }
+
             $collections = foreach ($one in $wantedCollection) {
-                $same = @($heldCollection | Where-Object -FilterScript { $_.Name -ceq $one.Name })
                 $collectionMeaning = $script:PreferenceRegistryCollectionMeaning
+                $same = $null
+                $found = $heldByKey.TryGetValue((& $pathText -Part (@($one.Path) + @($one.Name))), [ref]$same)
                 $wantedText = & $collectionMeaning -RegistryCollection $one
 
-                if ($same.Count -gt 0 -and (& $collectionMeaning -RegistryCollection $same[0]) -ceq $wantedText) {
-                    $same[0].Collection
+                if ($found -and (& $collectionMeaning -RegistryCollection $same) -ceq $wantedText) {
+                    if ([string]::Equals($same.HeldName, $same.Name, $ordinal)) {
+                        $same.Collection
+                    } else {
+                        $renamed = $same.Collection.PSObject.Copy()
+                        $renamed.Name = $same.Name
+                        $renamed.Node = $renamed.Node.PSObject.Copy()
+                        $renamed.Node.Attribute = @(foreach ($nodeAttribute in @($renamed.Node.Attribute)) {
+                                if ($nodeAttribute.Name -ceq 'name') {
+                                    $nodeAttribute = $nodeAttribute.PSObject.Copy()
+                                    $nodeAttribute.Value = $same.Name
+                                }
+
+                                $nodeAttribute
+                            })
+                        $renamed
+                    }
                 } else {
                     $uid = '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}'
                     & $script:PreferenceRegistryCollectionNode -RegistryCollection $one -Uid $uid -Changed $stamp

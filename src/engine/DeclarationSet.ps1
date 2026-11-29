@@ -551,6 +551,24 @@ $script:ImportContentGpo = {
         $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $cleanup))
     }
 
+    # Decision 531: a held registry collection a sibling's name renames, by its key path.
+    foreach ($side in 'Machine', 'User') {
+        $sideName = @{ Machine = 'computer'; User = 'user' }[$side]
+
+        foreach ($heldCollection in @($parts["${side}PreferenceRegistryCollection"])) {
+            $renaming = $heldCollection.PSObject.Properties['Cleanup']?.Value
+
+            if (-not [string]::IsNullOrEmpty($renaming)) {
+                $renamed = [pscustomobject]@{
+                    Part    = "$sideName.preferences.registryCollections"
+                    Subject = (@($heldCollection.Path) + @($heldCollection.Name)) -join ' / '
+                    Reason  = $renaming
+                }
+                $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $renamed))
+            }
+        }
+    }
+
     # Decision 54: only the compare finds records out of canonical order, so the content just made
     # is compared with the GPO's own files; only the file's cleanup is taken.
     $fromArgs = @{

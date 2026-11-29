@@ -36,6 +36,7 @@ import {
   type Principal,
 } from '@/policy/delegation'
 import { loadCatalog, type Catalog } from '@/policy/catalog'
+import { collectionTree } from '@/policy/registry-collections'
 import { itemAt, itemOf, removeItem, setGpoField, setValues, valueSettingOf } from '@/policy/edit'
 import { commentFrom } from '@/policy/new-gpo'
 import { filterChoices } from '@/policy/wmi-filter'
@@ -651,11 +652,12 @@ function SettingsReport({
                     {sec.path.join(' > ')}
                   </CollapsibleTrigger>
                   <CollapsibleContent className="border-divider bg-card divide-divider mt-2 divide-y overflow-hidden rounded-xl border">
-                    {sec.groups.map((group, i) => (
+                    {inTree(catalog, text, sec.groups).map(({ group, depth }, i, laid) => (
                       <SettingGroup
                         key={`${i}-${key}`}
                         group={group}
-                        actions={first(actions(group.rows[0]), actions(sec.groups[i - 1]?.rows[0]))}
+                        depth={depth}
+                        actions={first(actions(group.rows[0]), actions(laid[i - 1]?.group.rows[0]))}
                         rowActions={group.heading.length === 0 ? actions : undefined}
                         open={
                           all.open ||
@@ -702,6 +704,38 @@ function SideToggle({
       )}
     </div>
   )
+}
+
+/**
+ * A section's groups with the registry collections laid out as a tree (decision 531): a run of
+ * collection groups is put in tree order, each with how deep it sits, so a collection comes before the
+ * ones inside it and they are indented. Any other group keeps its place and depth 0.
+ */
+function inTree(catalog: Catalog | undefined, text: string, groups: RowGroup[]): { group: RowGroup; depth: number }[] {
+  const place = (g: RowGroup) => {
+    const r = g.rows[0]
+    const ref = r && catalog && itemOf(catalog.settings, r.EntryId, r.Pointer)
+    const side = ref && /^$.(computer|user).preferences.registryCollections$/.exec(ref.setting.entry.id)?.[1]
+    if (!ref || !side || typeof ref.key !== 'number') return undefined
+    const at = collectionTree(text, side as 'computer' | 'user').findIndex((c) => c.index === ref.key)
+    return at < 0 ? undefined : { at, depth: collectionTree(text, side as 'computer' | 'user')[at].depth }
+  }
+  const out: { group: RowGroup; depth: number }[] = []
+  let run: { group: RowGroup; at: number; depth: number }[] = []
+  const flush = () => {
+    out.push(...run.sort((a, b) => a.at - b.at))
+    run = []
+  }
+  for (const group of groups) {
+    const p = place(group)
+    if (p) run.push({ group, ...p })
+    else {
+      flush()
+      out.push({ group, depth: 0 })
+    }
+  }
+  flush()
+  return out
 }
 
 /** A row inside the item at `pointer`. */
@@ -802,8 +836,11 @@ function SettingGroup({
   focus,
   actions,
   rowActions,
+  depth = 0,
 }: {
   group: RowGroup
+  /** How many collections the item sits inside, indented that far. */
+  depth?: number
   open: boolean
   focus?: Focus
   /** On the first group of each item: edit, copy or remove it. */
@@ -820,7 +857,10 @@ function SettingGroup({
   return (
     <Collapsible defaultOpen={open}>
       <div className="has-[[data-state=open]]:bg-muted flex items-center pr-2">
-        <CollapsibleTrigger className="group hover:bg-accent flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors">
+        <CollapsibleTrigger
+          className="group hover:bg-accent flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors"
+          style={depth ? { paddingLeft: `${0.75 + depth * 1.25}rem` } : undefined}
+        >
           <ChevronRight16Regular className="text-muted-foreground shrink-0 transition-transform group-data-[state=open]:rotate-90" />
           {group.heading.join(' / ')}
           {group.rows.some((r) => r.Draft) && <DraftBadge />}

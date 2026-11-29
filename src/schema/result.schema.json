@@ -346,6 +346,11 @@
       "properties": {
         "Object": { "const": "PreferenceRegistryCollection" },
         "Name": { "$ref": "#/$defs/text" },
+        "Path": {
+          "description": "The collections it sits in, outermost first, as their keys; empty at the top of the file; a result written before collections nested leaves it out (project decision 531).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "Disabled": { "type": ["boolean", "null"] },
         "StopOnError": { "type": ["boolean", "null"] },
         "RunAsUser": { "type": ["boolean", "null"] },

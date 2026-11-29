@@ -793,13 +793,20 @@ $script:GpoDefinitionRegistryItemContent = {
     $entry
 }
 
-# One registry collection as its declaration (decision 529), fields in the schema's order, each but
-# its name only when not at GPMC's default (decision 210): disabled when disabled, the options ticked,
-# description when it has one, and targets when it has any.
+# One registry collection as its declaration (decisions 529, 531), fields in the schema's order, each
+# but its name only when not at GPMC's default (decision 210): the path of the collection it sits in
+# when nested, disabled when disabled, the options ticked, description when it has one, and targets
+# when it has any. Its name is its key, so the second of one name is written by its new name.
 $script:GpoDefinitionRegistryCollectionContent = {
     param ([object]$RegistryCollection, [string]$Expression)
 
-    $entry = [ordered]@{ name = $RegistryCollection.Name }
+    $entry = [ordered]@{}
+
+    if (@($RegistryCollection.Path).Count -gt 0) {
+        $entry.collection = [string[]]@($RegistryCollection.Path)
+    }
+
+    $entry.name = $RegistryCollection.Name
 
     if ($RegistryCollection.Disabled) {
         $entry.disabled = $true
@@ -1351,7 +1358,8 @@ $script:GpoDefinitionPreference = {
                     New-PreferenceRegistryItem -Content $entry -Position $position -Side $Side
                 }
             })
-        # Decision 529: the side's registry collections, each name once, each an item names declared.
+        # Decisions 529 and 531: the side's registry collections, each path once, each path a
+        # collection or an item names declared, in any order in the list.
         $position = 0
         $registryCollections = @(foreach ($entry in @($preferences['registryCollections'])) {
                 if ($null -ne $entry) {
@@ -1359,21 +1367,38 @@ $script:GpoDefinitionPreference = {
                     New-PreferenceRegistryCollection -Content $entry -Position $position -Side $Side
                 }
             })
-        $collectionNames = [System.Collections.Generic.List[string]]::new()
+        $collectionPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
         foreach ($collection in $registryCollections) {
-            if ($collectionNames.Contains($collection.Name)) {
+            $keyPath = @($collection.Path) + @($collection.Name)
+
+            if (-not $collectionPaths.Add((& $script:PreferenceFilePathText -Part $keyPath))) {
+                $inParent = if (@($collection.Path).Count -gt 0) {
+                    " in '$(@($collection.Path) -join ' / ')'"
+                } else {
+                    ''
+                }
                 $text = "$Name.preferences.registryCollections[$($collection.Position)] has name" +
-                " '$($collection.Name)', which an earlier registry collection has"
+                " '$($collection.Name)', which an earlier registry collection$inParent has"
                 throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
             }
-
-            $collectionNames.Add($collection.Name)
         }
 
-        foreach ($item in $registryItems) {
-            if (@($item.Collection).Count -gt 0 -and -not $collectionNames.Contains($item.Collection[0])) {
-                $text = "$Name.preferences.registry[$($item.Position)] has collection '$($item.Collection[0])'," +
+        $pathOwners = @(
+            foreach ($collection in $registryCollections) {
+                , @("registryCollections[$($collection.Position)]", [string[]]@($collection.Path))
+            }
+            foreach ($item in $registryItems) {
+                , @("registry[$($item.Position)]", [string[]]@($item.Collection))
+            }
+        )
+
+        foreach ($owner in $pathOwners) {
+            $ownerPath = $owner[1]
+
+            if ($ownerPath.Count -gt 0 -and
+                -not $collectionPaths.Contains((& $script:PreferenceFilePathText -Part $ownerPath))) {
+                $text = "$Name.preferences.$($owner[0]) has collection '$($ownerPath -join ' / ')'," +
                 " which $Name.preferences.registryCollections does not declare"
                 throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
             }
@@ -2569,9 +2594,10 @@ function ConvertFrom-GpoDefinition {
             it does not accept; empty when none is declared.
             MachinePreferenceRegistryCollection and UserPreferenceRegistryCollection hold
             computer.preferences.registryCollections and user.preferences.registryCollections
-            (project decision 529), likewise, each a GpoHammer.PreferenceRegistryCollection built by
-            New-PreferenceRegistryCollection. Refused, Category Schema: two collections of one name
-            on a side, and a registry item whose collection its side does not declare.
+            (project decisions 529, 531), likewise, each a GpoHammer.PreferenceRegistryCollection
+            built by New-PreferenceRegistryCollection. Refused, Category Schema: two collections of
+            one path on a side, and a registry collection or item whose collection path its side
+            does not declare, in any order in the list.
             MachinePreferenceManagedFile and UserPreferenceManagedFile hold
             computer.preferences.files and user.preferences.files (PRD-0011), likewise, each a
             GpoHammer.PreferenceManagedFile built by New-PreferenceManagedFile.

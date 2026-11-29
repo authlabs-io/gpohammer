@@ -4,7 +4,7 @@
 
 GPMC: User Configuration > Preferences > Windows Settings > Registry collections
 
-A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.
+A collection is a named folder of registry items with its own options, description and item-level targeting. Collections nest: a collection or an item sits in one by giving its path of names, outermost first, in its collection field; a path the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.
 
 ## Example
 
@@ -22,19 +22,29 @@ user:
 
 ### Registry collections
 
-`user.preferences.registryCollections`: a list, no two items with the same name; optional.
+`user.preferences.registryCollections`: a list, no two items with the same collection and name; optional.
 
-The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.
+The registry collections the GPO holds: a named folder of registry items with its own options, description and item-level targeting. A collection may sit inside another, to any depth, by naming its parent's path in its collection field. An item sits in one by naming its path in its collection field.
 
 If left out: The GPO holds no registry collection; apply removes any it has.
 
 Search words: registry collection, group registry items, registry folder.
 
+### Parent collection
+
+`[*].collection`: a list, at least 1 item, repeats kept; optional.
+
+The path of the parent collection's names, outermost first, when this collection sits inside another.
+
+If left out: At the top of the side's Registry node.
+
+Search words: parent collection, nested collection, folder inside folder.
+
 ### Name
 
 `[*].name`: text, at least 1 character; required.
 
-The collection's name, which registry items name in their collection field. Unique within the side.
+The collection's name, which registry items name in their collection field. Unique among its siblings.
 
 Search words: collection name, folder name.
 
