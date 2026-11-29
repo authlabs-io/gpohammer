@@ -286,6 +286,20 @@ $script:DriftGpo = {
             Desired = @($declared."${side}PreferenceRegistryItem")
         }
         Compare-PreferenceRegistryItem @compareArgs
+
+        $collections = @()
+
+        if ($null -ne $xml) {
+            $collections = @(Get-PreferenceRegistryCollection -PreferenceFile $xml -Side $side)
+        }
+
+        $collectionArgs = @{
+            Gpo     = $Name
+            Side    = $side
+            Current = $collections
+            Desired = @($declared."${side}PreferenceRegistryCollection")
+        }
+        Compare-PreferenceRegistryCollection @collectionArgs
     }
 
     foreach ($side in 'Machine', 'User') {
@@ -502,8 +516,9 @@ function Get-Drift {
                  Compare-WirelessPolicy (likewise), Compare-DeployedPrinter for Machine then User (likewise),
                  Compare-SecurityTemplateSetting (none held for a GPO with no template),
                  Compare-PreferenceDriveMap (none held for a GPO with no Drives file),
-                 Compare-PreferenceRegistryItem for Machine then User (none held for a side with no
-                 Registry file), Compare-PreferenceManagedFile likewise (no Files file),
+                 Compare-PreferenceRegistryItem then Compare-PreferenceRegistryCollection for Machine
+                 then User (none held for a side with no Registry file), Compare-PreferenceManagedFile
+                 likewise (no Files file),
                  Compare-PreferenceManagedFolder likewise (no Folders file),
                  Compare-PreferenceShortcut likewise (no Shortcuts file),
                  Compare-PreferenceScheduledTask likewise (no ScheduledTasks file),

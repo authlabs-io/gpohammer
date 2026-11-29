@@ -14,8 +14,9 @@ $ErrorActionPreference = 'Stop'
 # <side>.preferences.registry, in GPMC's words, both become one GpoHammer.PreferenceRegistryItem,
 # so the two compare directly. Only what the two Registry probes and a test domain's files captured is
 # accepted; anything else is refused by name (docs/reference/live-probes.md, Registry probe and
-# Registry probe 02). A collection is refused by the codec (decision 147). Targets, apply once and
-# the rest of the Common tab are shared with every type (the engine's PreferenceFile.ps1).
+# Registry probe 02). An item sits at the top of the file or in one registry collection (decision 529;
+# PreferenceRegistryCollection.ps1). Targets, apply once and the rest of the Common tab are shared
+# with every type (the engine's PreferenceFile.ps1).
 #
 # A value is declared in its type's natural form (decision 148): a number in decimal or in 0x hex,
 # the form being the base GPMC shows it in (displayDecimal); binary as hex, compared by its bytes;
@@ -69,7 +70,7 @@ $script:PreferenceRegistryItemProperty = @(
     'action', 'displayDecimal', 'default', 'hive', 'key', 'name', 'type', 'value'
 )
 $script:PreferenceRegistryItemField = @(
-    'action', 'hive', 'keyPath', 'valueName', 'valueType', 'valueData', 'description', 'options',
+    'collection', 'action', 'hive', 'keyPath', 'valueName', 'valueType', 'valueData', 'description', 'options',
     'preferenceTargets', 'targets'
 )
 $script:PreferenceRegistryItemHexPattern = '^0x[0-9A-Fa-f]+$'
@@ -151,6 +152,7 @@ $script:PreferenceRegistryItemNew = {
         RemoveWhenNotApplied = $Field['RemoveWhenNotApplied']
         ApplyOnce            = $Field['ApplyOnce']
         Target               = $Field['Target']
+        Collection           = [string[]]@(if ($null -ne $Field['Collection']) { $Field['Collection'] })
         Item                 = $Item
     }
 }
@@ -187,6 +189,8 @@ $script:PreferenceRegistryItemMeaning = {
         $fields[$name] = $RegistryItem.$name
     }
 
+    $fields['Collection'] = [string[]]@($RegistryItem.Collection)
+
     $dataArgs = @{ Type = $RegistryItem.ValueType; Data = $RegistryItem.ValueData }
     $fields['ValueData'] = & $script:PreferenceRegistryItemDataMeaning @dataArgs
     $fields['Target'] = & $script:PreferenceTargetMeaning -ItemTarget $RegistryItem.Target
@@ -204,7 +208,13 @@ $script:PreferenceRegistryItemSubject = {
         $text += " : $($RegistryItem.ValueName)"
     }
 
-    "$text at $($RegistryItem.Position)"
+    $text += " at $($RegistryItem.Position)"
+
+    if (@($RegistryItem.Collection).Count -gt 0) {
+        $text = "$($RegistryItem.Collection[0]): $text"
+    }
+
+    $text
 }
 
 # A number as GPMC writes it: its digits in upper-case hex, as wide as its type.
@@ -343,6 +353,7 @@ $script:PreferenceRegistryItemNode = {
         Uid        = $Uid
         Changed    = $Changed
         Comment    = @()
+        Collection = [string[]]@($RegistryItem.Collection)
         Node       = $node
     }
 }
@@ -698,6 +709,8 @@ function Get-PreferenceRegistryItem {
             $field = & $script:PreferenceFileEngineHeldCommon @commonArgs
             $field['Action'] = $action.Name
             $field['Image'] = [string]($family + $action.Image)
+            $heldCollection = $item.PSObject.Properties['Collection']?.Value
+            $field['Collection'] = [string[]]@(if ($null -ne $heldCollection) { $heldCollection })
             $field['Hive'] = $hive
             $field['KeyPath'] = $keyPath
             $field['ValueName'] = $valueName
@@ -726,9 +739,11 @@ function New-PreferenceRegistryItem {
             valueData, for a value that is not deleted (decision 149); and description if it has
             one (decision 151). valueData is in its type's natural form (decision 148): text, a list
             of text for REG_MULTI_SZ, a number unquoted in decimal or in hex with 0x, binary as hex
-            in quotes.
+            in quotes. collection, a list of one name, puts the item in that registry collection
+            (decision 529); whether the side declares it is checked with the definition.
 
-            Refused, Category Schema, naming its place: a field not listed; a field missing, or one
+            Refused, Category Schema, naming its place: a collection that is not a list of one name,
+            or names more than one (a nested collection); a field not listed; a field missing, or one
             a key on its own or a Delete does not have; an action, hive or value type not listed; a
             key path that is empty or starts or ends with a backslash; a value name that is empty;
             data not in its type's form, negative, or too large for its type; and what the Common
@@ -856,6 +871,23 @@ function New-PreferenceRegistryItem {
             $field['ValueType'] = $type
             $dataArgs = @{ Type = $type; Data = $Content['valueData']; Refuse = $refuse }
             $field['ValueData'] = & $script:PreferenceRegistryItemDeclaredData @dataArgs
+        }
+
+        # Decision 529: the collection an item sits in, as a list of one name.
+        if ($Content.Contains('collection')) {
+            $named = $Content['collection']
+            $shown = "'" + (@($named) -join "', '") + "'"
+
+            if ($named -is [System.Collections.IList] -and $named.Count -gt 1) {
+                & $refuse -Text "has collection $shown; nested collections are not supported: name one collection"
+            }
+
+            if ($named -isnot [System.Collections.IList] -or $named.Count -eq 0 -or $named[0] -isnot [string] -or
+                $named[0].Length -eq 0) {
+                & $refuse -Text "has collection $shown, which is not a list of one collection name"
+            }
+
+            $field['Collection'] = [string[]]@($named[0])
         }
 
         $commonArgs = @{

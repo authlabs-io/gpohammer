@@ -4,7 +4,7 @@
 
 GPMC: Computer Configuration > Preferences > Windows Settings > Registry
 
-Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.
+Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. An item may sit in one registry collection of its side by naming it in collection; a collection inside a collection is refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.
 
 ## Example
 
@@ -37,11 +37,21 @@ computer:
 
 `computer.preferences.registry`: a list, repeats kept; optional.
 
-The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; collections are refused.
+The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).
 
 If left out: The GPO holds no registry preference item; apply removes any it has.
 
 Search words: registry preference, set registry value, HKLM, HKCU.
+
+### Collection
+
+`[*].collection`: a list, at least 1 item, at most 1 item, no repeats; optional.
+
+The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.
+
+If left out: The item is not in a collection.
+
+Search words: registry collection, group, folder.
 
 ### Action
 

@@ -23,6 +23,14 @@ import { brokenRules, checkHeld, isRuledRequired, ruledOut } from '@/policy/decl
 import { toPointer } from '@/policy/draft-rows'
 import { namePairOf, partnerFor, type NamePair } from '@/policy/built-in-names'
 import type { TargetingWrite } from '@/policy/targeting'
+import {
+  collectionFieldSide,
+  collectionNameSide,
+  collectionOf,
+  declaredCollections,
+  isRefusedOption,
+  renameCollection,
+} from '@/policy/registry-collections'
 import { isRequired, LEFT_OUT, rawOf, valueOf, type Raw } from './form-values'
 
 /** An item already in the setting: a copy starts as it and goes after it; an edit changes it in place. */
@@ -37,6 +45,10 @@ export type FormState = {
   untarget?: boolean
   /** What the Targeting Editor's OK gave, written as the item's preferenceTargets then targets (D487). */
   targeting?: TargetingWrite
+  /**
+   * A renamed registry collection also renames it in the items that name it; on unless set to false.
+   */
+  renameItems?: boolean
 }
 
 /** A preference item's setting: `$.<side>.preferences.<type>`, a list or map of items (D487). */
@@ -73,13 +85,15 @@ export function formParts(setting: CatalogSetting) {
   const targeting = isPreferenceSetting(setting)
     ? (f: CatalogEntry) => isTargetingKey(f.id.slice(under.length + 1))
     : () => false
+  // A Computer collection has no Run in logged-on user's security context: GPOHammer refuses it.
+  const skipped = (f: CatalogEntry) => targeting(f) || isRefusedOption(f.id)
   const shown = [...editable, ...left]
-    .filter((f) => !targeting(f))
+    .filter((f) => !skipped(f))
     .sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
   const nameEntry = setting.shape === 'map' ? setting.fields.find((f) => f.id === under) : undefined
   return {
-    editable: editable.filter((f) => !targeting(f)),
-    left: left.filter((f) => !targeting(f)),
+    editable: editable.filter((f) => !skipped(f)),
+    left: left.filter((f) => !skipped(f)),
     shown,
     under,
     nameEntry,
@@ -140,8 +154,36 @@ export const isHidden = (setting: CatalogSetting, state: FormState, f: CatalogEn
 
 export type FormResult = { ok: true; text: string; at?: string } | { ok: false; message: string }
 
-/** The definition with the form's values written in, or why it cannot be. Not checked against the schema. */
+/**
+ * The definition with the form's values written in, or why it cannot be. Not checked against the
+ * schema, but a registry item may name only a collection its side declares, and a collection
+ * renamed takes the items that name it along (decision 529).
+ */
 export function formApply(setting: CatalogSetting, text: string, state: FormState, from?: From): FormResult {
+  const result = formWrite(setting, text, state, from)
+  if (!result.ok) return result
+  const collection = setting.fields.find((f) => collectionFieldSide(f.id))
+  const side = collection && collectionFieldSide(collection.id)
+  if (side) {
+    const name = collectionOf({ collection: valueNow(setting, state, collection.id) })
+    if (name !== undefined && !declaredCollections(result.text, side).includes(name))
+      return {
+        ok: false,
+        message: `The side has no registry collection ${name}. Add it under Registry collections first, or pick none.`,
+      }
+  }
+  const nameField = setting.fields.find((f) => collectionNameSide(f.id))
+  const cside = nameField && collectionNameSide(nameField.id)
+  const was = (from?.item as { name?: unknown } | undefined)?.name
+  if (cside && from?.as === 'edit' && typeof was === 'string' && state.renameItems !== false) {
+    const now = valueNow(setting, state, nameField.id)
+    if (typeof now === 'string' && now !== '' && now !== was)
+      return { ...result, text: renameCollection(result.text, cside, was, now) }
+  }
+  return result
+}
+
+function formWrite(setting: CatalogSetting, text: string, state: FormState, from?: From): FormResult {
   const { editable, left, under, nameEntry } = formParts(setting)
   const hidden = (f: CatalogEntry) => isHidden(setting, state, f)
   const original = (f: CatalogEntry) => readStart(setting, text, f, from)

@@ -211,3 +211,36 @@ function OneOf({ f, value, set }: { f: CatalogEntry; value?: string; set: (v: st
     </div>
   )
 }
+
+/**
+ * A registry item's collection: one of the names its side declares, or None (the key is left out).
+ * A name the side does not declare stays pickable but is flagged, as GPOHammer refuses it.
+ */
+export function CollectionPicker({ names, value, set }: { names: string[]; value?: string; set: (v: string) => void }) {
+  const current = (value ?? '').trim()
+  const unknown = current !== '' && !names.includes(current)
+  return (
+    <div className="space-y-1.5">
+      <select className={BOX} value={current} onChange={(e) => set(e.target.value)}>
+        <option value="">None: the item is not in a collection</option>
+        {unknown && <option value={current}>{current} (not declared)</option>}
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      {unknown && (
+        <span className="text-bad block text-xs">
+          This side declares no registry collection {current}, and GPOHammer refuses an item that names one. Pick
+          another, or add the collection first.
+        </span>
+      )}
+      {names.length === 0 && !unknown && (
+        <span className="text-muted-foreground block text-xs">
+          This side declares no registry collections yet. Add one under Registry collections.
+        </span>
+      )}
+    </div>
+  )
+}

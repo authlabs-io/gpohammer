@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.4",
+  "catalogVersion": "0.9.5",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",
@@ -1146,7 +1146,7 @@
       "label": "Registry",
       "gpmc": "Computer Configuration > Preferences > Windows Settings > Registry",
       "page": true,
-      "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+      "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. An item may sit in one registry collection of its side by naming it in collection; a collection inside a collection is refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
       "example": {
         "at": "$.computer.preferences.registry",
         "value": [
@@ -1170,6 +1170,23 @@
             "action": "delete",
             "hive": "HKEY_LOCAL_MACHINE",
             "keyPath": "SOFTWARE\\Example\\Old"
+          }
+        ]
+      }
+    },
+    {
+      "id": "computer.preferences.windows.registry-collections",
+      "parent": "computer.preferences.windows",
+      "label": "Registry collections",
+      "gpmc": "Computer Configuration > Preferences > Windows Settings > Registry collections",
+      "page": true,
+      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+      "example": {
+        "at": "$.computer.preferences.registryCollections",
+        "value": [
+          {
+            "name": "Example settings",
+            "description": "Registry items for the example application."
           }
         ]
       }
@@ -2199,7 +2216,7 @@
       "label": "Registry",
       "gpmc": "User Configuration > Preferences > Windows Settings > Registry",
       "page": true,
-      "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+      "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. An item may sit in one registry collection of its side by naming it in collection; a collection inside a collection is refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
       "example": {
         "at": "$.user.preferences.registry",
         "value": [
@@ -2223,6 +2240,23 @@
             "action": "delete",
             "hive": "HKEY_CURRENT_USER",
             "keyPath": "Software\\Example\\Old"
+          }
+        ]
+      }
+    },
+    {
+      "id": "user.preferences.windows.registry-collections",
+      "parent": "user.preferences.windows",
+      "label": "Registry collections",
+      "gpmc": "User Configuration > Preferences > Windows Settings > Registry collections",
+      "page": true,
+      "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+      "example": {
+        "at": "$.user.preferences.registryCollections",
+        "value": [
+          {
+            "name": "Example settings",
+            "description": "Registry items for the example application."
           }
         ]
       }
@@ -22431,7 +22465,7 @@
       "described": true,
       "node": "computer.preferences.windows.registry",
       "label": "Registry",
-      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; collections are refused.",
+      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
       "whenLeftOut": {
         "means": "The GPO holds no registry preference item; apply removes any it has."
       },
@@ -22447,6 +22481,28 @@
           "name": "{valueName}"
         }
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registry[*].collection",
+      "definition": "registryItem",
+      "schemaPointer": "#/$defs/registryItem/properties/collection",
+      "type": "list",
+      "described": true,
+      "node": "computer.preferences.windows.registry",
+      "label": "Collection",
+      "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+      "minItems": 1,
+      "maxItems": 1,
+      "uniqueItems": true,
+      "whenLeftOut": {
+        "means": "The item is not in a collection."
+      },
+      "keywords": [
+        "registry collection",
+        "group",
+        "folder"
+      ]
     },
     {
       "kind": "gpo",
@@ -24319,6 +24375,1681 @@
       "description": "Which of the item's targeting items decide whether the item applies: their names joined by -and, -or, -not and parentheses, such as 'hrStaff -and -not laptops'. Mixing -and with -or at one level needs parentheses.",
       "whenLeftOut": {
         "means": "Empty text: no item-level targeting, so the item applies wherever the GPO does."
+      },
+      "freeText": true,
+      "keywords": [
+        "targeting expression",
+        "apply only to",
+        "filter by group"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections",
+      "definition": "computerPreferences",
+      "schemaPointer": "#/$defs/computerPreferences/properties/registryCollections",
+      "type": "list",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Registry collections",
+      "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+      "whenLeftOut": {
+        "means": "The GPO holds no registry collection; apply removes any it has."
+      },
+      "unique": [
+        "name"
+      ],
+      "keywords": [
+        "registry collection",
+        "group registry items",
+        "registry folder"
+      ],
+      "report": {
+        "heading": {
+          "name": "{name}"
+        }
+      }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].name",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Name",
+      "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "collection name",
+        "folder name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].disabled",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Disabled",
+      "description": "Ticked, the collection and its items are not applied.",
+      "whenLeftOut": {
+        "means": "Unticked: the collection applies."
+      },
+      "keywords": [
+        "disable collection",
+        "turn off items"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].options",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/options",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Common options",
+      "description": "The options on GPMC's Common tab that a registry collection has: error handling and, on the user side, security context.",
+      "whenLeftOut": {
+        "means": "Every option at its default, as each option says."
+      },
+      "keywords": [
+        "common tab",
+        "collection options"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].options.stopOnError",
+      "definition": "collectionOptions",
+      "schemaPointer": "#/$defs/collectionOptions/properties/stopOnError",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Stop processing items in this extension if an error occurs on this item",
+      "description": "Ticked, a failure of this collection stops the remaining items of the same preference type in this GPO. The default lets the others process.",
+      "whenLeftOut": {
+        "means": "Unticked."
+      },
+      "keywords": [
+        "continue on error",
+        "error handling",
+        "bypass errors"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].options.runAsUser",
+      "definition": "collectionOptions",
+      "schemaPointer": "#/$defs/collectionOptions/properties/runAsUser",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Run in logged-on user's security context (user policy option)",
+      "description": "Ticked, the collection is processed as the logged-on user rather than as SYSTEM. Refused on the computer side, where GPMC greys it out.",
+      "whenLeftOut": {
+        "means": "Unticked."
+      },
+      "keywords": [
+        "security context",
+        "run as user",
+        "SYSTEM account"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].description",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/description",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Description",
+      "description": "The Common tab's Description: free text kept with the collection, such as a change reference.",
+      "whenLeftOut": {
+        "means": "No description."
+      },
+      "freeText": true,
+      "keywords": [
+        "comment",
+        "change reference",
+        "notes"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/preferenceTargets",
+      "type": "map",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Targeting items",
+      "description": "The item's item-level targeting items, each named once within the item. The item's targets expression combines the names; a name its targets do not use is refused.",
+      "whenLeftOut": {
+        "means": "The item declares no targeting items, so its targets name none."
+      },
+      "keywords": [
+        "item-level targeting",
+        "targeting editor",
+        "named targets",
+        "filters"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*",
+      "definition": "preferenceTargets",
+      "schemaPointer": "#/$defs/preferenceTargets/additionalProperties",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Targeting item",
+      "description": "One named targeting item: a single condition, written under the key of its kind. It holds exactly one kind.",
+      "whenLeftOut": {
+        "means": "Nothing: a targeting item exists only when declared, and an item cannot name one that is not."
+      },
+      "keywords": [
+        "targeting item",
+        "filter condition",
+        "target name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Security Group",
+      "description": "True when the processing user or computer is a member of a security group, optionally only when it is the object's primary group.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a security group condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "group membership",
+        "member of group",
+        "AD group"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/group",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Group",
+      "description": "The security group, as { sid, name } when picked or { name } alone when typed. Membership is tested by SID; plan refuses a group whose SID resolves to no account.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "checkedAtPlan": "Plan refuses a group whose SID resolves to no account.",
+      "keywords": [
+        "group",
+        "security group",
+        "domain users"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group.sid",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/sid",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "SID",
+      "description": "a SID such as S-1-5-32-544",
+      "pattern": "^S-1-[0-9]+(-[0-9]+)+$",
+      "whenLeftOut": {
+        "means": "The group was typed by name; each client resolves it and plan does not check the name."
+      },
+      "keywords": [
+        "SID",
+        "security identifier"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group.name",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Group name",
+      "description": "The group's NT name, DOMAIN\\name, or the name as typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "With a sid, plan checks the name still matches the SID in Active Directory.",
+      "keywords": [
+        "group name",
+        "DOMAIN\\name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup.groupMemberObjectType",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/groupMemberObjectType",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "User in group, Computer in group",
+      "description": "Whether the processing user or the processing computer must be a member of the group. User in group is not offered for computer preference items.",
+      "values": [
+        {
+          "value": "user",
+          "label": "User in group",
+          "meaning": "The processing user must be a member of the group."
+        },
+        {
+          "value": "computer",
+          "label": "Computer in group",
+          "meaning": "The processing computer must be a member of the group."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "user membership",
+        "computer membership"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.securityGroup.mustBeObjectsPrimaryGroup",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/mustBeObjectsPrimaryGroup",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Primary group",
+      "description": "Ticked, the group must also be the processing object's primary group. Unticked sets no such requirement; it does not exclude an object whose primary group it is.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "primary group",
+        "domain users primary"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/organizationalUnit",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Organizational Unit",
+      "description": "True when the processing user or computer is a member of an organizational unit.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an organizational unit condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "OU",
+        "container",
+        "organizational unit membership"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.distinguishedName",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/distinguishedName",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Organizational unit",
+      "description": "The OU's distinguished name, without LDAP://. Plan refuses an OU the domain does not hold.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "Plan refuses an OU the domain does not hold.",
+      "keywords": [
+        "OU path",
+        "distinguished name",
+        "DN"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.ouMemberObjectType",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/ouMemberObjectType",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "User in OU, Computer in OU",
+      "description": "Whether the OU is compared with the one the processing user or the processing computer is in.",
+      "values": [
+        {
+          "value": "user",
+          "label": "User in OU",
+          "meaning": "The OU is compared with the processing user's."
+        },
+        {
+          "value": "computer",
+          "label": "Computer in OU",
+          "meaning": "The OU is compared with the processing computer's."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "user OU",
+        "computer OU"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.mustBeDirectMember",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/mustBeDirectMember",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Direct member only",
+      "description": "Ticked, the object must be directly in the OU; one that inherited membership from a child OU does not match.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "direct member",
+        "child OU",
+        "nested OU"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.operatingSystem",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/operatingSystem",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Operating System",
+      "description": "True when the processing computer runs the given Windows product, edition, release and role.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an operating system condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "Windows version",
+        "OS",
+        "Windows 10",
+        "server"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.product",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/product",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Product",
+      "description": "The Windows product, one of windowsVista, windowsServer2008, windows7, windowsServer2008R2, windows8, windowsServer2012Family, windows81, windowsServer2012R2Family, windows10 or windowsServer2025Family. Windows XP and Server 2003 are refused.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "Windows 10",
+        "Windows 11",
+        "Server 2022",
+        "Windows version"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.edition",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/edition",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Edition",
+      "description": "The edition of the product. GPMC lists client editions for a client product and server editions for a server product; a combination it would not offer is accepted and never matches.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any edition."
+        },
+        {
+          "value": "enterprise",
+          "label": "Enterprise",
+          "meaning": "A client Enterprise edition."
+        },
+        {
+          "value": "professional",
+          "label": "Professional",
+          "meaning": "A client Professional edition."
+        },
+        {
+          "value": "64BitEnterprise",
+          "label": "64-bit Enterprise",
+          "meaning": "A 64-bit client Enterprise edition."
+        },
+        {
+          "value": "64BitProfessional",
+          "label": "64-bit Professional",
+          "meaning": "A 64-bit client Professional edition."
+        },
+        {
+          "value": "datacenter",
+          "label": "Datacenter",
+          "meaning": "A server Datacenter edition."
+        },
+        {
+          "value": "standard",
+          "label": "Standard",
+          "meaning": "A server Standard edition."
+        },
+        {
+          "value": "storageServerStandard",
+          "label": "Storage Server Standard",
+          "meaning": "A Storage Server Standard edition."
+        },
+        {
+          "value": "storageServerWorkgroup",
+          "label": "Storage Server Workgroup",
+          "meaning": "A Storage Server Workgroup edition."
+        },
+        {
+          "value": "multiPointServerPremium",
+          "label": "MultiPoint Server Premium",
+          "meaning": "A MultiPoint Server Premium edition."
+        },
+        {
+          "value": "essentials",
+          "label": "Essentials",
+          "meaning": "A server Essentials edition."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "Enterprise",
+        "Professional",
+        "Datacenter",
+        "Standard"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.release",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/release",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Release",
+      "description": "The service pack level the computer must have.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any service pack level."
+        },
+        {
+          "value": "noServicePacksInstalled",
+          "label": "No service packs installed",
+          "meaning": "No service pack is installed."
+        },
+        {
+          "value": "servicePack1",
+          "label": "Service Pack 1",
+          "meaning": "Service Pack 1."
+        },
+        {
+          "value": "servicePack2",
+          "label": "Service Pack 2",
+          "meaning": "Service Pack 2."
+        },
+        {
+          "value": "servicePack3",
+          "label": "Service Pack 3",
+          "meaning": "Service Pack 3."
+        },
+        {
+          "value": "servicePack4",
+          "label": "Service Pack 4",
+          "meaning": "Service Pack 4."
+        },
+        {
+          "value": "servicePack5",
+          "label": "Service Pack 5",
+          "meaning": "Service Pack 5."
+        },
+        {
+          "value": "servicePack6",
+          "label": "Service Pack 6",
+          "meaning": "Service Pack 6."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "service pack",
+        "SP1",
+        "no service packs"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.computerRole",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/computerRole",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Computer role",
+      "description": "Whether the computer is a member server or a domain controller. GPMC offers it for a server product.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any role."
+        },
+        {
+          "value": "memberServer",
+          "label": "Member Server",
+          "meaning": "A server that is not a domain controller."
+        },
+        {
+          "value": "domainController",
+          "label": "Domain Controller",
+          "meaning": "A domain controller."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "domain controller",
+        "member server",
+        "DC"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.computerName",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/computerName",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Computer Name",
+      "description": "True when the processing computer has the given name; wildcards are kept as typed.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a computer name condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "hostname",
+        "machine name",
+        "NetBIOS name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.computerName.name",
+      "definition": "computerNameTarget",
+      "schemaPointer": "#/$defs/computerNameTarget/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Computer name",
+      "description": "The computer name, kept as typed with any wildcard such as KIOSK-*, compared exactly with no directory check.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "hostname",
+        "wildcard",
+        "computer name pattern"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.computerName.nameType",
+      "definition": "computerNameTarget",
+      "schemaPointer": "#/$defs/computerNameTarget/properties/nameType",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Name type",
+      "description": "Whether the name is a NetBIOS name or a DNS name. GPMC's picker offers only the NetBIOS name; a DNS name is typed.",
+      "values": [
+        {
+          "value": "netbios",
+          "label": "NetBIOS",
+          "meaning": "The name is the computer's NetBIOS name."
+        },
+        {
+          "value": "dns",
+          "label": "DNS",
+          "meaning": "The name is the computer's DNS name."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "NetBIOS",
+        "DNS name",
+        "FQDN"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.user",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/user",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "User",
+      "description": "True when the processing user is the given account, as { sid, name } when picked or { name } alone when typed. Plan refuses a SID that resolves to no account.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a user condition; it holds exactly one kind."
+      },
+      "checkedAtPlan": "Plan refuses a SID that resolves to no account.",
+      "keywords": [
+        "specific user",
+        "logged-on user",
+        "account"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.user.sid",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/sid",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "SID",
+      "description": "a SID such as S-1-5-32-544",
+      "pattern": "^S-1-[0-9]+(-[0-9]+)+$",
+      "whenLeftOut": {
+        "means": "The user was typed by name, not in the domain; it is written without a SID."
+      },
+      "keywords": [
+        "SID",
+        "security identifier"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.user.name",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "User name",
+      "description": "The user's NT name, DOMAIN\\name, or the name as typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "With a sid, plan checks the name still matches the SID in Active Directory.",
+      "keywords": [
+        "user name",
+        "DOMAIN\\name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.site",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/site",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Site",
+      "description": "True when the processing computer is in the named Active Directory site. Plan refuses a site the domain does not hold.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "means": "The targeting item is not a site condition; it holds exactly one kind."
+      },
+      "freeText": true,
+      "checkedAtPlan": "Plan refuses a site the domain does not hold.",
+      "keywords": [
+        "AD site",
+        "Default-First-Site-Name",
+        "subnet site"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/ipAddressRange",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "IP Address Range",
+      "description": "True when the processing computer has an address in the range: startAddress and endAddress for IPv4, or ipv6Address and prefixLength for IPv6.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an IP address range condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "subnet",
+        "IP address",
+        "network range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.startAddress",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/startAddress",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Start address",
+      "description": "The first IPv4 address of the range, four dotted parts. The range is IPv4 when this and endAddress are given; the start may not be after the end.",
+      "whenLeftOut": {
+        "means": "An IPv6 range: give ipv6Address and prefixLength instead. A range with neither form is refused."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv4 range",
+        "from address",
+        "subnet start"
+      ],
+      "rules": [
+        "item-level-targeting.ipv4-range-whole",
+        "item-level-targeting.one-range-form",
+        "item-level-targeting.range-needed"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.endAddress",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/endAddress",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "End address",
+      "description": "The last IPv4 address of the range, four dotted parts.",
+      "whenLeftOut": {
+        "means": "An IPv6 range: give ipv6Address and prefixLength instead."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv4 range",
+        "to address",
+        "subnet end"
+      ],
+      "rules": [
+        "item-level-targeting.ipv4-range-whole"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.ipv6Address",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/ipv6Address",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "IPv6 address",
+      "description": "The IPv6 address that begins the range, shortened forms accepted. With prefixLength it makes an IPv6 range.",
+      "whenLeftOut": {
+        "means": "An IPv4 range: give startAddress and endAddress instead."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv6 range",
+        "IPv6 prefix"
+      ],
+      "rules": [
+        "item-level-targeting.ipv6-range-whole",
+        "item-level-targeting.one-range-form",
+        "item-level-targeting.range-needed"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.prefixLength",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/prefixLength",
+      "type": "integer",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Prefix length",
+      "description": "The number of leading bits of the IPv6 address that the range fixes.",
+      "minimum": 0,
+      "maximum": 128,
+      "unit": "bits",
+      "whenLeftOut": {
+        "means": "An IPv4 range: it takes no prefix length."
+      },
+      "keywords": [
+        "prefix",
+        "CIDR",
+        "IPv6 prefix length"
+      ],
+      "rules": [
+        "item-level-targeting.ipv6-range-whole"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.wmiQuery",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/wmiQuery",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "WMI Query",
+      "description": "True when a WMI query returns a result on the processing computer. The query is kept as typed and not checked.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a WMI query condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "WMI",
+        "WQL",
+        "hardware model",
+        "Win32_ComputerSystem"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.query",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/query",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Query",
+      "description": "The WQL query, kept as typed. The target is true when it returns a result.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "WQL",
+        "SELECT",
+        "Win32_ComputerSystem"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.namespace",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/namespace",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Namespace",
+      "description": "The WMI namespace the query runs in, Root\\cimv2 by default in GPMC.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "WMI namespace",
+        "root cimv2"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.property",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/property",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Property",
+      "description": "A property of the query's result to store in an environment variable. Given together with environmentVariable.",
+      "whenLeftOut": {
+        "means": "No property is stored."
+      },
+      "freeText": true,
+      "keywords": [
+        "WMI property",
+        "store result"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.environmentVariable",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/environmentVariable",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Environment variable name",
+      "description": "The environment variable that receives the property. Given together with property.",
+      "whenLeftOut": {
+        "means": "No variable is set."
+      },
+      "freeText": true,
+      "keywords": [
+        "set variable",
+        "WMI result variable"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/registryMatch",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Registry Match",
+      "description": "True when a registry key or value on the processing computer matches. Which fields it takes follows its match and comparison.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a registry match condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "registry key exists",
+        "registry value",
+        "registry condition"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.match",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Match type",
+      "description": "What is tested: that a key exists, that a value exists, that a value's data matches, or a value read into an environment variable.",
+      "values": [
+        {
+          "value": "keyExists",
+          "label": "Key exists",
+          "meaning": "The key exists; takes hive and key."
+        },
+        {
+          "value": "valueExists",
+          "label": "Value exists",
+          "meaning": "The value exists; also takes valueName and valueType."
+        },
+        {
+          "value": "valueData",
+          "label": "Value data",
+          "meaning": "The value's data matches, by comparison; also takes valueName and valueType, and valueData or a version range."
+        },
+        {
+          "value": "getValue",
+          "label": "Get value",
+          "meaning": "Reads the value into environmentVariable; takes hive, key, valueName, valueType and environmentVariable."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "key exists",
+        "value exists",
+        "registry value data",
+        "get value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.comparison",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/comparison",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Comparison",
+      "description": "For a valueData match: any (equal), substring, or version (a range from minimumVersion and maximumVersion, no valueData).",
+      "whenLeftOut": {
+        "means": "Taken only by a valueData match; it is any when left out there."
+      },
+      "freeText": true,
+      "keywords": [
+        "substring match",
+        "version match",
+        "compare"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.hive",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/hive",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Hive",
+      "description": "The registry hive the key is in.",
+      "values": [
+        {
+          "value": "HKEY_LOCAL_MACHINE",
+          "label": "HKEY_LOCAL_MACHINE",
+          "meaning": "Settings for the computer."
+        },
+        {
+          "value": "HKEY_CLASSES_ROOT",
+          "label": "HKEY_CLASSES_ROOT",
+          "meaning": "An alias for HKEY_LOCAL_MACHINE\\Software\\Classes."
+        },
+        {
+          "value": "HKEY_CURRENT_USER",
+          "label": "HKEY_CURRENT_USER",
+          "meaning": "The logged-on user's hive."
+        },
+        {
+          "value": "HKEY_CURRENT_CONFIG",
+          "label": "HKEY_CURRENT_CONFIG",
+          "meaning": "An alias for the current hardware profile."
+        },
+        {
+          "value": "HKEY_USERS",
+          "label": "HKEY_USERS",
+          "meaning": "The loaded user hives."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "HKLM",
+        "HKCU",
+        "registry root"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.key",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/key",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Key path",
+      "description": "The key's path below the hive, in the case typed and without a leading or trailing backslash.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "registry key",
+        "SOFTWARE path"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueName",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueName",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Value name",
+      "description": "The value tested. Taken by every match but keyExists.",
+      "whenLeftOut": {
+        "means": "A keyExists match, which tests no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "registry value name"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueType",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueType",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Value type",
+      "description": "The value's type: REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ, REG_DWORD or REG_BINARY. Taken by every match but keyExists.",
+      "whenLeftOut": {
+        "means": "A keyExists match, which tests no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "REG_SZ",
+        "REG_DWORD",
+        "registry type"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueData",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueData",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Value data",
+      "description": "The data to match, for a valueData match with comparison any or substring.",
+      "whenLeftOut": {
+        "means": "A match that compares no data."
+      },
+      "freeText": true,
+      "keywords": [
+        "registry data",
+        "expected value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.environmentVariable",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/environmentVariable",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Environment variable",
+      "description": "The variable that receives the value, for a getValue match.",
+      "whenLeftOut": {
+        "means": "A match that reads no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "set variable",
+        "store registry value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.minimumVersion",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/minimumVersion",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Minimum version",
+      "description": "The lower end of a version range, four dotted numbers such as 1.0.0.0. Taken by a valueData match with comparison version.",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at least version"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.maximumVersion",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/maximumVersion",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Maximum version",
+      "description": "The upper end of a version range, four dotted numbers. The minimum may not be above it.",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at most version"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.includeMinimum",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/includeMinimum",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Version range, lower operator",
+      "description": "Whether a value equal to minimumVersion matches (>= when true, > when false).",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "keywords": [
+        "greater or equal",
+        "inclusive minimum"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch.includeMaximum",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/includeMaximum",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Version range, upper operator",
+      "description": "Whether a value equal to maximumVersion matches (<= when true, < when false).",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "keywords": [
+        "less or equal",
+        "inclusive maximum"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/fileMatch",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "File Match",
+      "description": "True when a file or folder exists on the processing computer, or a file's version is in a range.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a file match condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "file exists",
+        "folder exists",
+        "file version"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.match",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Match type",
+      "description": "What is tested: that a file exists, that a folder exists, or that a file's version is in a range.",
+      "values": [
+        {
+          "value": "fileExists",
+          "label": "File exists",
+          "meaning": "The path names an existing file."
+        },
+        {
+          "value": "folderExists",
+          "label": "Folder exists",
+          "meaning": "The path names an existing folder."
+        },
+        {
+          "value": "fileVersion",
+          "label": "Version range",
+          "meaning": "The file's version is in the range given by the four version fields."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "file exists",
+        "folder exists",
+        "file version range"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.path",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/path",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Path",
+      "description": "The file or folder, from the client's view, kept in the case typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "file path",
+        "folder path"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.minimumVersion",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/minimumVersion",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Minimum version",
+      "description": "The lower end of the version range, four dotted numbers such as 1.0.0.0. Taken by a fileVersion match, which needs all four version fields.",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at least version"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.maximumVersion",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/maximumVersion",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Maximum version",
+      "description": "The upper end of the version range, four dotted numbers. The minimum may not be above it.",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at most version"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.includeMinimum",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/includeMinimum",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Version range, lower operator",
+      "description": "Whether a version equal to minimumVersion matches (>= when true, > when false).",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "keywords": [
+        "greater or equal",
+        "inclusive minimum"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch.includeMaximum",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/includeMaximum",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Version range, upper operator",
+      "description": "Whether a version equal to maximumVersion matches (<= when true, < when false).",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "keywords": [
+        "less or equal",
+        "inclusive maximum"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/terminalSession",
+      "type": "object",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Terminal Session",
+      "description": "True when the processing session is a Remote Desktop Services session, optionally with a given client name, program, session name, directory or client address.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a terminal session condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "RDS session",
+        "remote desktop",
+        "terminal services",
+        "client name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession.sessionType",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/sessionType",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Terminal session type",
+      "description": "Whether the target tests a Remote Desktop Services session or any session.",
+      "values": [
+        {
+          "value": "remoteDesktopServices",
+          "label": "Remote Desktop Services",
+          "meaning": "True in a Remote Desktop Services session, narrowed by match."
+        },
+        {
+          "value": "all",
+          "label": "All",
+          "meaning": "True in any session; match, if given, narrows it, and match any is refused."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "RDS",
+        "remote desktop session",
+        "console session"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession.match",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Option",
+      "description": "What the session is tested on. Client name is the one measured on a live GPMC; the others are paired by meaning with MS-GPPREF.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any Remote Desktop Services session."
+        },
+        {
+          "value": "applicationName",
+          "label": "Application name",
+          "meaning": "The session's application name equals value."
+        },
+        {
+          "value": "clientName",
+          "label": "Client name",
+          "meaning": "The connecting client's name equals value."
+        },
+        {
+          "value": "initialProgram",
+          "label": "Initial program",
+          "meaning": "The session's initial program equals value."
+        },
+        {
+          "value": "sessionName",
+          "label": "Session name",
+          "meaning": "The session's name equals value."
+        },
+        {
+          "value": "workingDirectory",
+          "label": "Working directory",
+          "meaning": "The session's working directory equals value."
+        },
+        {
+          "value": "clientTcpIpAddress",
+          "label": "Client TCP/IP address",
+          "meaning": "The client's IPv4 address is in the range startAddress to endAddress."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "With sessionType all, any session; with remoteDesktopServices, the match is required."
+      },
+      "keywords": [
+        "client name",
+        "application name",
+        "initial program",
+        "session name"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession.value",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/value",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Value",
+      "description": "The text the option must equal. Taken by every option but any and clientTcpIpAddress.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no text."
+      },
+      "freeText": true,
+      "keywords": [
+        "client name value",
+        "program name"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession.startAddress",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/startAddress",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Start address",
+      "description": "The first IPv4 address of the client range. Taken by the clientTcpIpAddress option.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no address range."
+      },
+      "freeText": true,
+      "keywords": [
+        "client IP",
+        "from address"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession.endAddress",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/endAddress",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "End address",
+      "description": "The last IPv4 address of the client range. Taken by the clientTcpIpAddress option.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no address range."
+      },
+      "freeText": true,
+      "keywords": [
+        "client IP",
+        "to address"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.registryCollections[*].targets",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/targets",
+      "type": "string",
+      "described": true,
+      "node": "computer.preferences.windows.registry-collections",
+      "label": "Item-level targeting",
+      "description": "Which of the collection's targeting items decide whether it applies: their names joined by -and, -or, -not and parentheses, such as 'hrStaff -and -not laptops'. Mixing -and with -or at one level needs parentheses.",
+      "whenLeftOut": {
+        "means": "Empty text: no item-level targeting, so the collection applies wherever the GPO does."
       },
       "freeText": true,
       "keywords": [
@@ -63495,7 +65226,7 @@
       "described": true,
       "node": "user.preferences.windows.registry",
       "label": "Registry",
-      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; collections are refused.",
+      "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
       "whenLeftOut": {
         "means": "The GPO holds no registry preference item; apply removes any it has."
       },
@@ -63511,6 +65242,28 @@
           "name": "{valueName}"
         }
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registry[*].collection",
+      "definition": "registryItem",
+      "schemaPointer": "#/$defs/registryItem/properties/collection",
+      "type": "list",
+      "described": true,
+      "node": "user.preferences.windows.registry",
+      "label": "Collection",
+      "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+      "minItems": 1,
+      "maxItems": 1,
+      "uniqueItems": true,
+      "whenLeftOut": {
+        "means": "The item is not in a collection."
+      },
+      "keywords": [
+        "registry collection",
+        "group",
+        "folder"
+      ]
     },
     {
       "kind": "gpo",
@@ -65379,6 +67132,1681 @@
       "description": "Which of the item's targeting items decide whether the item applies: their names joined by -and, -or, -not and parentheses, such as 'hrStaff -and -not laptops'. Mixing -and with -or at one level needs parentheses.",
       "whenLeftOut": {
         "means": "Empty text: no item-level targeting, so the item applies wherever the GPO does."
+      },
+      "freeText": true,
+      "keywords": [
+        "targeting expression",
+        "apply only to",
+        "filter by group"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections",
+      "definition": "userPreferences",
+      "schemaPointer": "#/$defs/userPreferences/properties/registryCollections",
+      "type": "list",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Registry collections",
+      "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+      "whenLeftOut": {
+        "means": "The GPO holds no registry collection; apply removes any it has."
+      },
+      "unique": [
+        "name"
+      ],
+      "keywords": [
+        "registry collection",
+        "group registry items",
+        "registry folder"
+      ],
+      "report": {
+        "heading": {
+          "name": "{name}"
+        }
+      }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].name",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Name",
+      "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "collection name",
+        "folder name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].disabled",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Disabled",
+      "description": "Ticked, the collection and its items are not applied.",
+      "whenLeftOut": {
+        "means": "Unticked: the collection applies."
+      },
+      "keywords": [
+        "disable collection",
+        "turn off items"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].options",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/options",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Common options",
+      "description": "The options on GPMC's Common tab that a registry collection has: error handling and, on the user side, security context.",
+      "whenLeftOut": {
+        "means": "Every option at its default, as each option says."
+      },
+      "keywords": [
+        "common tab",
+        "collection options"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].options.stopOnError",
+      "definition": "collectionOptions",
+      "schemaPointer": "#/$defs/collectionOptions/properties/stopOnError",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Stop processing items in this extension if an error occurs on this item",
+      "description": "Ticked, a failure of this collection stops the remaining items of the same preference type in this GPO. The default lets the others process.",
+      "whenLeftOut": {
+        "means": "Unticked."
+      },
+      "keywords": [
+        "continue on error",
+        "error handling",
+        "bypass errors"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].options.runAsUser",
+      "definition": "collectionOptions",
+      "schemaPointer": "#/$defs/collectionOptions/properties/runAsUser",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Run in logged-on user's security context (user policy option)",
+      "description": "Ticked, the collection is processed as the logged-on user rather than as SYSTEM. Refused on the computer side, where GPMC greys it out.",
+      "whenLeftOut": {
+        "means": "Unticked."
+      },
+      "keywords": [
+        "security context",
+        "run as user",
+        "SYSTEM account"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].description",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/description",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Description",
+      "description": "The Common tab's Description: free text kept with the collection, such as a change reference.",
+      "whenLeftOut": {
+        "means": "No description."
+      },
+      "freeText": true,
+      "keywords": [
+        "comment",
+        "change reference",
+        "notes"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/preferenceTargets",
+      "type": "map",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Targeting items",
+      "description": "The item's item-level targeting items, each named once within the item. The item's targets expression combines the names; a name its targets do not use is refused.",
+      "whenLeftOut": {
+        "means": "The item declares no targeting items, so its targets name none."
+      },
+      "keywords": [
+        "item-level targeting",
+        "targeting editor",
+        "named targets",
+        "filters"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*",
+      "definition": "preferenceTargets",
+      "schemaPointer": "#/$defs/preferenceTargets/additionalProperties",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Targeting item",
+      "description": "One named targeting item: a single condition, written under the key of its kind. It holds exactly one kind.",
+      "whenLeftOut": {
+        "means": "Nothing: a targeting item exists only when declared, and an item cannot name one that is not."
+      },
+      "keywords": [
+        "targeting item",
+        "filter condition",
+        "target name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Security Group",
+      "description": "True when the processing user or computer is a member of a security group, optionally only when it is the object's primary group.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a security group condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "group membership",
+        "member of group",
+        "AD group"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/group",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Group",
+      "description": "The security group, as { sid, name } when picked or { name } alone when typed. Membership is tested by SID; plan refuses a group whose SID resolves to no account.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "checkedAtPlan": "Plan refuses a group whose SID resolves to no account.",
+      "keywords": [
+        "group",
+        "security group",
+        "domain users"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group.sid",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/sid",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "SID",
+      "description": "a SID such as S-1-5-32-544",
+      "pattern": "^S-1-[0-9]+(-[0-9]+)+$",
+      "whenLeftOut": {
+        "means": "The group was typed by name; each client resolves it and plan does not check the name."
+      },
+      "keywords": [
+        "SID",
+        "security identifier"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup.group.name",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Group name",
+      "description": "The group's NT name, DOMAIN\\name, or the name as typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "With a sid, plan checks the name still matches the SID in Active Directory.",
+      "keywords": [
+        "group name",
+        "DOMAIN\\name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup.groupMemberObjectType",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/groupMemberObjectType",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "User in group, Computer in group",
+      "description": "Whether the processing user or the processing computer must be a member of the group. User in group is not offered for computer preference items.",
+      "values": [
+        {
+          "value": "user",
+          "label": "User in group",
+          "meaning": "The processing user must be a member of the group."
+        },
+        {
+          "value": "computer",
+          "label": "Computer in group",
+          "meaning": "The processing computer must be a member of the group."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "user membership",
+        "computer membership"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.securityGroup.mustBeObjectsPrimaryGroup",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/securityGroup/properties/mustBeObjectsPrimaryGroup",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Primary group",
+      "description": "Ticked, the group must also be the processing object's primary group. Unticked sets no such requirement; it does not exclude an object whose primary group it is.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "primary group",
+        "domain users primary"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/organizationalUnit",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Organizational Unit",
+      "description": "True when the processing user or computer is a member of an organizational unit.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an organizational unit condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "OU",
+        "container",
+        "organizational unit membership"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.distinguishedName",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/distinguishedName",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Organizational unit",
+      "description": "The OU's distinguished name, without LDAP://. Plan refuses an OU the domain does not hold.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "Plan refuses an OU the domain does not hold.",
+      "keywords": [
+        "OU path",
+        "distinguished name",
+        "DN"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.ouMemberObjectType",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/ouMemberObjectType",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "User in OU, Computer in OU",
+      "description": "Whether the OU is compared with the one the processing user or the processing computer is in.",
+      "values": [
+        {
+          "value": "user",
+          "label": "User in OU",
+          "meaning": "The OU is compared with the processing user's."
+        },
+        {
+          "value": "computer",
+          "label": "Computer in OU",
+          "meaning": "The OU is compared with the processing computer's."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "user OU",
+        "computer OU"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.organizationalUnit.mustBeDirectMember",
+      "definition": "organizationalUnitTarget",
+      "schemaPointer": "#/$defs/organizationalUnitTarget/properties/mustBeDirectMember",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Direct member only",
+      "description": "Ticked, the object must be directly in the OU; one that inherited membership from a child OU does not match.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "direct member",
+        "child OU",
+        "nested OU"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.operatingSystem",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/operatingSystem",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Operating System",
+      "description": "True when the processing computer runs the given Windows product, edition, release and role.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an operating system condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "Windows version",
+        "OS",
+        "Windows 10",
+        "server"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.product",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/product",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Product",
+      "description": "The Windows product, one of windowsVista, windowsServer2008, windows7, windowsServer2008R2, windows8, windowsServer2012Family, windows81, windowsServer2012R2Family, windows10 or windowsServer2025Family. Windows XP and Server 2003 are refused.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "Windows 10",
+        "Windows 11",
+        "Server 2022",
+        "Windows version"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.edition",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/edition",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Edition",
+      "description": "The edition of the product. GPMC lists client editions for a client product and server editions for a server product; a combination it would not offer is accepted and never matches.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any edition."
+        },
+        {
+          "value": "enterprise",
+          "label": "Enterprise",
+          "meaning": "A client Enterprise edition."
+        },
+        {
+          "value": "professional",
+          "label": "Professional",
+          "meaning": "A client Professional edition."
+        },
+        {
+          "value": "64BitEnterprise",
+          "label": "64-bit Enterprise",
+          "meaning": "A 64-bit client Enterprise edition."
+        },
+        {
+          "value": "64BitProfessional",
+          "label": "64-bit Professional",
+          "meaning": "A 64-bit client Professional edition."
+        },
+        {
+          "value": "datacenter",
+          "label": "Datacenter",
+          "meaning": "A server Datacenter edition."
+        },
+        {
+          "value": "standard",
+          "label": "Standard",
+          "meaning": "A server Standard edition."
+        },
+        {
+          "value": "storageServerStandard",
+          "label": "Storage Server Standard",
+          "meaning": "A Storage Server Standard edition."
+        },
+        {
+          "value": "storageServerWorkgroup",
+          "label": "Storage Server Workgroup",
+          "meaning": "A Storage Server Workgroup edition."
+        },
+        {
+          "value": "multiPointServerPremium",
+          "label": "MultiPoint Server Premium",
+          "meaning": "A MultiPoint Server Premium edition."
+        },
+        {
+          "value": "essentials",
+          "label": "Essentials",
+          "meaning": "A server Essentials edition."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "Enterprise",
+        "Professional",
+        "Datacenter",
+        "Standard"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.release",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/release",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Release",
+      "description": "The service pack level the computer must have.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any service pack level."
+        },
+        {
+          "value": "noServicePacksInstalled",
+          "label": "No service packs installed",
+          "meaning": "No service pack is installed."
+        },
+        {
+          "value": "servicePack1",
+          "label": "Service Pack 1",
+          "meaning": "Service Pack 1."
+        },
+        {
+          "value": "servicePack2",
+          "label": "Service Pack 2",
+          "meaning": "Service Pack 2."
+        },
+        {
+          "value": "servicePack3",
+          "label": "Service Pack 3",
+          "meaning": "Service Pack 3."
+        },
+        {
+          "value": "servicePack4",
+          "label": "Service Pack 4",
+          "meaning": "Service Pack 4."
+        },
+        {
+          "value": "servicePack5",
+          "label": "Service Pack 5",
+          "meaning": "Service Pack 5."
+        },
+        {
+          "value": "servicePack6",
+          "label": "Service Pack 6",
+          "meaning": "Service Pack 6."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "service pack",
+        "SP1",
+        "no service packs"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.operatingSystem.computerRole",
+      "definition": "operatingSystemTarget",
+      "schemaPointer": "#/$defs/operatingSystemTarget/properties/computerRole",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Computer role",
+      "description": "Whether the computer is a member server or a domain controller. GPMC offers it for a server product.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any role."
+        },
+        {
+          "value": "memberServer",
+          "label": "Member Server",
+          "meaning": "A server that is not a domain controller."
+        },
+        {
+          "value": "domainController",
+          "label": "Domain Controller",
+          "meaning": "A domain controller."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "domain controller",
+        "member server",
+        "DC"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.computerName",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/computerName",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Computer Name",
+      "description": "True when the processing computer has the given name; wildcards are kept as typed.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a computer name condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "hostname",
+        "machine name",
+        "NetBIOS name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.computerName.name",
+      "definition": "computerNameTarget",
+      "schemaPointer": "#/$defs/computerNameTarget/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Computer name",
+      "description": "The computer name, kept as typed with any wildcard such as KIOSK-*, compared exactly with no directory check.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "hostname",
+        "wildcard",
+        "computer name pattern"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.computerName.nameType",
+      "definition": "computerNameTarget",
+      "schemaPointer": "#/$defs/computerNameTarget/properties/nameType",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Name type",
+      "description": "Whether the name is a NetBIOS name or a DNS name. GPMC's picker offers only the NetBIOS name; a DNS name is typed.",
+      "values": [
+        {
+          "value": "netbios",
+          "label": "NetBIOS",
+          "meaning": "The name is the computer's NetBIOS name."
+        },
+        {
+          "value": "dns",
+          "label": "DNS",
+          "meaning": "The name is the computer's DNS name."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "NetBIOS",
+        "DNS name",
+        "FQDN"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.user",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/user",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "User",
+      "description": "True when the processing user is the given account, as { sid, name } when picked or { name } alone when typed. Plan refuses a SID that resolves to no account.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a user condition; it holds exactly one kind."
+      },
+      "checkedAtPlan": "Plan refuses a SID that resolves to no account.",
+      "keywords": [
+        "specific user",
+        "logged-on user",
+        "account"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.user.sid",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/sid",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "SID",
+      "description": "a SID such as S-1-5-32-544",
+      "pattern": "^S-1-[0-9]+(-[0-9]+)+$",
+      "whenLeftOut": {
+        "means": "The user was typed by name, not in the domain; it is written without a SID."
+      },
+      "keywords": [
+        "SID",
+        "security identifier"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.user.name",
+      "definition": "templatePrincipal",
+      "schemaPointer": "#/$defs/templatePrincipal/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "User name",
+      "description": "The user's NT name, DOMAIN\\name, or the name as typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "checkedAtPlan": "With a sid, plan checks the name still matches the SID in Active Directory.",
+      "keywords": [
+        "user name",
+        "DOMAIN\\name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.site",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/site",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Site",
+      "description": "True when the processing computer is in the named Active Directory site. Plan refuses a site the domain does not hold.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "means": "The targeting item is not a site condition; it holds exactly one kind."
+      },
+      "freeText": true,
+      "checkedAtPlan": "Plan refuses a site the domain does not hold.",
+      "keywords": [
+        "AD site",
+        "Default-First-Site-Name",
+        "subnet site"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/ipAddressRange",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "IP Address Range",
+      "description": "True when the processing computer has an address in the range: startAddress and endAddress for IPv4, or ipv6Address and prefixLength for IPv6.",
+      "whenLeftOut": {
+        "means": "The targeting item is not an IP address range condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "subnet",
+        "IP address",
+        "network range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.startAddress",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/startAddress",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Start address",
+      "description": "The first IPv4 address of the range, four dotted parts. The range is IPv4 when this and endAddress are given; the start may not be after the end.",
+      "whenLeftOut": {
+        "means": "An IPv6 range: give ipv6Address and prefixLength instead. A range with neither form is refused."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv4 range",
+        "from address",
+        "subnet start"
+      ],
+      "rules": [
+        "item-level-targeting.ipv4-range-whole",
+        "item-level-targeting.one-range-form",
+        "item-level-targeting.range-needed"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.endAddress",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/endAddress",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "End address",
+      "description": "The last IPv4 address of the range, four dotted parts.",
+      "whenLeftOut": {
+        "means": "An IPv6 range: give ipv6Address and prefixLength instead."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv4 range",
+        "to address",
+        "subnet end"
+      ],
+      "rules": [
+        "item-level-targeting.ipv4-range-whole"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.ipv6Address",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/ipv6Address",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "IPv6 address",
+      "description": "The IPv6 address that begins the range, shortened forms accepted. With prefixLength it makes an IPv6 range.",
+      "whenLeftOut": {
+        "means": "An IPv4 range: give startAddress and endAddress instead."
+      },
+      "freeText": true,
+      "keywords": [
+        "IPv6 range",
+        "IPv6 prefix"
+      ],
+      "rules": [
+        "item-level-targeting.ipv6-range-whole",
+        "item-level-targeting.one-range-form",
+        "item-level-targeting.range-needed"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange.prefixLength",
+      "definition": "ipAddressRangeTarget",
+      "schemaPointer": "#/$defs/ipAddressRangeTarget/properties/prefixLength",
+      "type": "integer",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Prefix length",
+      "description": "The number of leading bits of the IPv6 address that the range fixes.",
+      "minimum": 0,
+      "maximum": 128,
+      "unit": "bits",
+      "whenLeftOut": {
+        "means": "An IPv4 range: it takes no prefix length."
+      },
+      "keywords": [
+        "prefix",
+        "CIDR",
+        "IPv6 prefix length"
+      ],
+      "rules": [
+        "item-level-targeting.ipv6-range-whole"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.wmiQuery",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/wmiQuery",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "WMI Query",
+      "description": "True when a WMI query returns a result on the processing computer. The query is kept as typed and not checked.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a WMI query condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "WMI",
+        "WQL",
+        "hardware model",
+        "Win32_ComputerSystem"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.query",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/query",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Query",
+      "description": "The WQL query, kept as typed. The target is true when it returns a result.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "WQL",
+        "SELECT",
+        "Win32_ComputerSystem"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.namespace",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/namespace",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Namespace",
+      "description": "The WMI namespace the query runs in, Root\\cimv2 by default in GPMC.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "WMI namespace",
+        "root cimv2"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.property",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/property",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Property",
+      "description": "A property of the query's result to store in an environment variable. Given together with environmentVariable.",
+      "whenLeftOut": {
+        "means": "No property is stored."
+      },
+      "freeText": true,
+      "keywords": [
+        "WMI property",
+        "store result"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.wmiQuery.environmentVariable",
+      "definition": "wmiQueryTarget",
+      "schemaPointer": "#/$defs/wmiQueryTarget/properties/environmentVariable",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Environment variable name",
+      "description": "The environment variable that receives the property. Given together with property.",
+      "whenLeftOut": {
+        "means": "No variable is set."
+      },
+      "freeText": true,
+      "keywords": [
+        "set variable",
+        "WMI result variable"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/registryMatch",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Registry Match",
+      "description": "True when a registry key or value on the processing computer matches. Which fields it takes follows its match and comparison.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a registry match condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "registry key exists",
+        "registry value",
+        "registry condition"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.match",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Match type",
+      "description": "What is tested: that a key exists, that a value exists, that a value's data matches, or a value read into an environment variable.",
+      "values": [
+        {
+          "value": "keyExists",
+          "label": "Key exists",
+          "meaning": "The key exists; takes hive and key."
+        },
+        {
+          "value": "valueExists",
+          "label": "Value exists",
+          "meaning": "The value exists; also takes valueName and valueType."
+        },
+        {
+          "value": "valueData",
+          "label": "Value data",
+          "meaning": "The value's data matches, by comparison; also takes valueName and valueType, and valueData or a version range."
+        },
+        {
+          "value": "getValue",
+          "label": "Get value",
+          "meaning": "Reads the value into environmentVariable; takes hive, key, valueName, valueType and environmentVariable."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "key exists",
+        "value exists",
+        "registry value data",
+        "get value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.comparison",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/comparison",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Comparison",
+      "description": "For a valueData match: any (equal), substring, or version (a range from minimumVersion and maximumVersion, no valueData).",
+      "whenLeftOut": {
+        "means": "Taken only by a valueData match; it is any when left out there."
+      },
+      "freeText": true,
+      "keywords": [
+        "substring match",
+        "version match",
+        "compare"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.hive",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/hive",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Hive",
+      "description": "The registry hive the key is in.",
+      "values": [
+        {
+          "value": "HKEY_LOCAL_MACHINE",
+          "label": "HKEY_LOCAL_MACHINE",
+          "meaning": "Settings for the computer."
+        },
+        {
+          "value": "HKEY_CLASSES_ROOT",
+          "label": "HKEY_CLASSES_ROOT",
+          "meaning": "An alias for HKEY_LOCAL_MACHINE\\Software\\Classes."
+        },
+        {
+          "value": "HKEY_CURRENT_USER",
+          "label": "HKEY_CURRENT_USER",
+          "meaning": "The logged-on user's hive."
+        },
+        {
+          "value": "HKEY_CURRENT_CONFIG",
+          "label": "HKEY_CURRENT_CONFIG",
+          "meaning": "An alias for the current hardware profile."
+        },
+        {
+          "value": "HKEY_USERS",
+          "label": "HKEY_USERS",
+          "meaning": "The loaded user hives."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "HKLM",
+        "HKCU",
+        "registry root"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.key",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/key",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Key path",
+      "description": "The key's path below the hive, in the case typed and without a leading or trailing backslash.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "registry key",
+        "SOFTWARE path"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueName",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueName",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Value name",
+      "description": "The value tested. Taken by every match but keyExists.",
+      "whenLeftOut": {
+        "means": "A keyExists match, which tests no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "registry value name"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueType",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueType",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Value type",
+      "description": "The value's type: REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ, REG_DWORD or REG_BINARY. Taken by every match but keyExists.",
+      "whenLeftOut": {
+        "means": "A keyExists match, which tests no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "REG_SZ",
+        "REG_DWORD",
+        "registry type"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.valueData",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/valueData",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Value data",
+      "description": "The data to match, for a valueData match with comparison any or substring.",
+      "whenLeftOut": {
+        "means": "A match that compares no data."
+      },
+      "freeText": true,
+      "keywords": [
+        "registry data",
+        "expected value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.environmentVariable",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/environmentVariable",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Environment variable",
+      "description": "The variable that receives the value, for a getValue match.",
+      "whenLeftOut": {
+        "means": "A match that reads no value."
+      },
+      "freeText": true,
+      "keywords": [
+        "set variable",
+        "store registry value"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.minimumVersion",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/minimumVersion",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Minimum version",
+      "description": "The lower end of a version range, four dotted numbers such as 1.0.0.0. Taken by a valueData match with comparison version.",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at least version"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.maximumVersion",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/maximumVersion",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Maximum version",
+      "description": "The upper end of a version range, four dotted numbers. The minimum may not be above it.",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at most version"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.includeMinimum",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/includeMinimum",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Version range, lower operator",
+      "description": "Whether a value equal to minimumVersion matches (>= when true, > when false).",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "keywords": [
+        "greater or equal",
+        "inclusive minimum"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch.includeMaximum",
+      "definition": "registryMatchTarget",
+      "schemaPointer": "#/$defs/registryMatchTarget/properties/includeMaximum",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Version range, upper operator",
+      "description": "Whether a value equal to maximumVersion matches (<= when true, < when false).",
+      "whenLeftOut": {
+        "means": "A match that compares no version range."
+      },
+      "keywords": [
+        "less or equal",
+        "inclusive maximum"
+      ],
+      "rules": [
+        "item-level-targeting.registry-fields-by-match",
+        "item-level-targeting.registry-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/fileMatch",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "File Match",
+      "description": "True when a file or folder exists on the processing computer, or a file's version is in a range.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a file match condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "file exists",
+        "folder exists",
+        "file version"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.match",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Match type",
+      "description": "What is tested: that a file exists, that a folder exists, or that a file's version is in a range.",
+      "values": [
+        {
+          "value": "fileExists",
+          "label": "File exists",
+          "meaning": "The path names an existing file."
+        },
+        {
+          "value": "folderExists",
+          "label": "Folder exists",
+          "meaning": "The path names an existing folder."
+        },
+        {
+          "value": "fileVersion",
+          "label": "Version range",
+          "meaning": "The file's version is in the range given by the four version fields."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "file exists",
+        "folder exists",
+        "file version range"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.path",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/path",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Path",
+      "description": "The file or folder, from the client's view, kept in the case typed.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "file path",
+        "folder path"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.minimumVersion",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/minimumVersion",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Minimum version",
+      "description": "The lower end of the version range, four dotted numbers such as 1.0.0.0. Taken by a fileVersion match, which needs all four version fields.",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at least version"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.maximumVersion",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/maximumVersion",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Maximum version",
+      "description": "The upper end of the version range, four dotted numbers. The minimum may not be above it.",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "freeText": true,
+      "keywords": [
+        "version range",
+        "at most version"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.includeMinimum",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/includeMinimum",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Version range, lower operator",
+      "description": "Whether a version equal to minimumVersion matches (>= when true, > when false).",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "keywords": [
+        "greater or equal",
+        "inclusive minimum"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch.includeMaximum",
+      "definition": "fileMatchTarget",
+      "schemaPointer": "#/$defs/fileMatchTarget/properties/includeMaximum",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Version range, upper operator",
+      "description": "Whether a version equal to maximumVersion matches (<= when true, < when false).",
+      "whenLeftOut": {
+        "means": "An exists match, which compares no version."
+      },
+      "keywords": [
+        "less or equal",
+        "inclusive maximum"
+      ],
+      "rules": [
+        "item-level-targeting.file-version-range"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession",
+      "definition": "preferenceTarget",
+      "schemaPointer": "#/$defs/preferenceTarget/properties/terminalSession",
+      "type": "object",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Terminal Session",
+      "description": "True when the processing session is a Remote Desktop Services session, optionally with a given client name, program, session name, directory or client address.",
+      "whenLeftOut": {
+        "means": "The targeting item is not a terminal session condition; it holds exactly one kind."
+      },
+      "keywords": [
+        "RDS session",
+        "remote desktop",
+        "terminal services",
+        "client name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession.sessionType",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/sessionType",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Terminal session type",
+      "description": "Whether the target tests a Remote Desktop Services session or any session.",
+      "values": [
+        {
+          "value": "remoteDesktopServices",
+          "label": "Remote Desktop Services",
+          "meaning": "True in a Remote Desktop Services session, narrowed by match."
+        },
+        {
+          "value": "all",
+          "label": "All",
+          "meaning": "True in any session; match, if given, narrows it, and match any is refused."
+        }
+      ],
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "RDS",
+        "remote desktop session",
+        "console session"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession.match",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/match",
+      "type": "choice",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Option",
+      "description": "What the session is tested on. Client name is the one measured on a live GPMC; the others are paired by meaning with MS-GPPREF.",
+      "values": [
+        {
+          "value": "any",
+          "label": "Any",
+          "meaning": "Any Remote Desktop Services session."
+        },
+        {
+          "value": "applicationName",
+          "label": "Application name",
+          "meaning": "The session's application name equals value."
+        },
+        {
+          "value": "clientName",
+          "label": "Client name",
+          "meaning": "The connecting client's name equals value."
+        },
+        {
+          "value": "initialProgram",
+          "label": "Initial program",
+          "meaning": "The session's initial program equals value."
+        },
+        {
+          "value": "sessionName",
+          "label": "Session name",
+          "meaning": "The session's name equals value."
+        },
+        {
+          "value": "workingDirectory",
+          "label": "Working directory",
+          "meaning": "The session's working directory equals value."
+        },
+        {
+          "value": "clientTcpIpAddress",
+          "label": "Client TCP/IP address",
+          "meaning": "The client's IPv4 address is in the range startAddress to endAddress."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "With sessionType all, any session; with remoteDesktopServices, the match is required."
+      },
+      "keywords": [
+        "client name",
+        "application name",
+        "initial program",
+        "session name"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession.value",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/value",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Value",
+      "description": "The text the option must equal. Taken by every option but any and clientTcpIpAddress.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no text."
+      },
+      "freeText": true,
+      "keywords": [
+        "client name value",
+        "program name"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession.startAddress",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/startAddress",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Start address",
+      "description": "The first IPv4 address of the client range. Taken by the clientTcpIpAddress option.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no address range."
+      },
+      "freeText": true,
+      "keywords": [
+        "client IP",
+        "from address"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession.endAddress",
+      "definition": "terminalSessionTarget",
+      "schemaPointer": "#/$defs/terminalSessionTarget/properties/endAddress",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "End address",
+      "description": "The last IPv4 address of the client range. Taken by the clientTcpIpAddress option.",
+      "whenLeftOut": {
+        "means": "A target whose option takes no address range."
+      },
+      "freeText": true,
+      "keywords": [
+        "client IP",
+        "to address"
+      ],
+      "rules": [
+        "item-level-targeting.session-fields-by-match"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.registryCollections[*].targets",
+      "definition": "registryCollection",
+      "schemaPointer": "#/$defs/registryCollection/properties/targets",
+      "type": "string",
+      "described": true,
+      "node": "user.preferences.windows.registry-collections",
+      "label": "Item-level targeting",
+      "description": "Which of the collection's targeting items decide whether it applies: their names joined by -and, -or, -not and parentheses, such as 'hrStaff -and -not laptops'. Mixing -and with -or at one level needs parentheses.",
+      "whenLeftOut": {
+        "means": "Empty text: no item-level targeting, so the collection applies wherever the GPO does."
       },
       "freeText": true,
       "keywords": [
@@ -105126,6 +108554,7 @@
       "kind": "requiresAll",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105144,6 +108573,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105172,6 +108602,7 @@
       "kind": "requiresAll",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105190,6 +108621,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105218,6 +108650,7 @@
       "kind": "excludes",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105236,6 +108669,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105264,6 +108698,7 @@
       "kind": "requiresOneOf",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105282,6 +108717,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.registry[*].preferenceTargets.*.ipAddressRange",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.files[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.folders[*].preferenceTargets.*.ipAddressRange",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.ipAddressRange",
@@ -105310,6 +108746,7 @@
       "kind": "variant",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.registryMatch",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.files[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.folders[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.registryMatch",
@@ -105328,6 +108765,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.registry[*].preferenceTargets.*.registryMatch",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.files[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.folders[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.registryMatch",
@@ -105391,6 +108829,7 @@
       "kind": "variant",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.registryMatch",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.files[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.folders[*].preferenceTargets.*.registryMatch",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.registryMatch",
@@ -105409,6 +108848,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.registry[*].preferenceTargets.*.registryMatch",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.files[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.folders[*].preferenceTargets.*.registryMatch",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.registryMatch",
@@ -105456,6 +108896,7 @@
       "kind": "variant",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.fileMatch",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.fileMatch",
         "$.computer.preferences.files[*].preferenceTargets.*.fileMatch",
         "$.computer.preferences.folders[*].preferenceTargets.*.fileMatch",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.fileMatch",
@@ -105474,6 +108915,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.fileMatch",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.fileMatch",
         "$.user.preferences.registry[*].preferenceTargets.*.fileMatch",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.fileMatch",
         "$.user.preferences.files[*].preferenceTargets.*.fileMatch",
         "$.user.preferences.folders[*].preferenceTargets.*.fileMatch",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.fileMatch",
@@ -105512,6 +108954,7 @@
       "kind": "variant",
       "at": [
         "$.computer.preferences.registry[*].preferenceTargets.*.terminalSession",
+        "$.computer.preferences.registryCollections[*].preferenceTargets.*.terminalSession",
         "$.computer.preferences.files[*].preferenceTargets.*.terminalSession",
         "$.computer.preferences.folders[*].preferenceTargets.*.terminalSession",
         "$.computer.preferences.shortcuts[*].preferenceTargets.*.terminalSession",
@@ -105530,6 +108973,7 @@
         "$.computer.preferences.services[*].preferenceTargets.*.terminalSession",
         "$.user.preferences.driveMaps[*].preferenceTargets.*.terminalSession",
         "$.user.preferences.registry[*].preferenceTargets.*.terminalSession",
+        "$.user.preferences.registryCollections[*].preferenceTargets.*.terminalSession",
         "$.user.preferences.files[*].preferenceTargets.*.terminalSession",
         "$.user.preferences.folders[*].preferenceTargets.*.terminalSession",
         "$.user.preferences.shortcuts[*].preferenceTargets.*.terminalSession",

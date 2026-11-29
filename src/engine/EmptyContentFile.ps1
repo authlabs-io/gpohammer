@@ -121,8 +121,10 @@ $script:EmptyContentFileTest = {
         # GPMC leaves the header line alone when the last setting goes (PRD-0020).
         @($File.Row).Count -eq 0
     } elseif ($File.PSObject.TypeNames[0] -ceq 'GpoHammer.PreferenceFile') {
-        # GPMC deletes a preference file when its last item goes (Drive Maps probe).
-        @($File.Item).Count -eq 0
+        # GPMC deletes a preference file when its last item goes (Drive Maps probe), and keeps one
+        # that holds an empty registry collection (decision 529).
+        $held = $File.PSObject.Properties['Collection']
+        @($File.Item).Count -eq 0 -and ($null -eq $held -or @($held.Value).Count -eq 0)
     } elseif ($File.PSObject.TypeNames[0] -ceq 'GpoHammer.FdeployIni') {
         # GPMC leaves the preamble alone, or the bare header, when no folder is redirected.
         @($File.Folder).Count -eq 0
@@ -167,8 +169,13 @@ $script:EmptyContentFileDeclared = {
         '^Machine$' { @($Definition.MachineRegistryPol.Record).Count -gt 0 }
         '^User$' { @($Definition.UserRegistryPol.Record).Count -gt 0 }
         '^DriveMaps$' { @($Definition.UserPreferenceDriveMap).Count -gt 0 }
-        '^MachineXml$' { @($Definition.MachinePreferenceRegistryItem).Count -gt 0 }
-        '^UserXml$' { @($Definition.UserPreferenceRegistryItem).Count -gt 0 }
+        '^(Machine|User)Xml$' {
+            # Decision 529: a side's registry collections are its Registry.xml's settings too.
+            $xmlSide = $Matches[1]
+            $xmlItem = @($Definition."${xmlSide}PreferenceRegistryItem")
+            $xmlCollection = @($Definition."${xmlSide}PreferenceRegistryCollection")
+            ($xmlItem.Count + $xmlCollection.Count) -gt 0
+        }
         '^MachineFiles$' { @($Definition.MachinePreferenceManagedFile).Count -gt 0 }
         '^UserFiles$' { @($Definition.UserPreferenceManagedFile).Count -gt 0 }
         '^MachineFolders$' { @($Definition.MachinePreferenceManagedFolder).Count -gt 0 }

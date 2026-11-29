@@ -40,6 +40,7 @@ $script:SourceFile = @(
     'engine/PreferenceFile.ps1'
     'engine/PreferenceDriveMap.ps1'
     'engine/PreferenceRegistryItem.ps1'
+    'engine/PreferenceRegistryCollection.ps1'
     'engine/PreferenceManagedFile.ps1'
     'engine/PreferenceManagedFolder.ps1'
     'engine/PreferenceShortcut.ps1'

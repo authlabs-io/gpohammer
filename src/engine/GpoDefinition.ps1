@@ -759,11 +759,16 @@ $script:GpoDefinitionDriveMapContent = {
 $script:GpoDefinitionRegistryItemContent = {
     param ([object]$RegistryItem, [string]$Expression)
 
-    $entry = [ordered]@{
-        action  = $RegistryItem.Action
-        hive    = $RegistryItem.Hive
-        keyPath = $RegistryItem.KeyPath
+    $entry = [ordered]@{}
+
+    # Decision 529: the collection an item sits in, first, as the schema lists it; none at the top.
+    if (@($RegistryItem.Collection).Count -gt 0) {
+        $entry.collection = [string[]]@($RegistryItem.Collection)
     }
+
+    $entry.action = $RegistryItem.Action
+    $entry.hive = $RegistryItem.Hive
+    $entry.keyPath = $RegistryItem.KeyPath
 
     if ($null -ne $RegistryItem.ValueName) {
         $entry.valueName = $RegistryItem.ValueName
@@ -785,6 +790,43 @@ $script:GpoDefinitionRegistryItemContent = {
         applyOnce            = $RegistryItem.ApplyOnce
     }
     $entry.targets = $Expression
+    $entry
+}
+
+# One registry collection as its declaration (decision 529), fields in the schema's order, each but
+# its name only when not at GPMC's default (decision 210): disabled when disabled, the options ticked,
+# description when it has one, and targets when it has any.
+$script:GpoDefinitionRegistryCollectionContent = {
+    param ([object]$RegistryCollection, [string]$Expression)
+
+    $entry = [ordered]@{ name = $RegistryCollection.Name }
+
+    if ($RegistryCollection.Disabled) {
+        $entry.disabled = $true
+    }
+
+    $ticked = [ordered]@{}
+
+    if ($RegistryCollection.StopOnError) {
+        $ticked.stopOnError = $true
+    }
+
+    if ($RegistryCollection.RunAsUser) {
+        $ticked.runAsUser = $true
+    }
+
+    if ($ticked.Count -gt 0) {
+        $entry.options = $ticked
+    }
+
+    if ($null -ne $RegistryCollection.Description) {
+        $entry.description = $RegistryCollection.Description
+    }
+
+    if ($Expression.Length -gt 0) {
+        $entry.targets = $Expression
+    }
+
     $entry
 }
 
@@ -1264,8 +1306,9 @@ $script:GpoDefinitionScriptsContent = {
 }
 
 # A side's declared preferences (project decisions 124 and 486): each type's items in order, each
-# naming its own targets. Emits the side's drive maps, registry items, managed files, managed folders,
-# shortcuts, scheduled tasks, local groups, local users and preference settings, and Target: each
+# naming its own targets. Emits the side's drive maps, registry items and collections, managed files,
+# managed folders, shortcuts, scheduled tasks, local groups, local users and preference settings, and
+# Target: each
 # item's declared targets as { Part, Target }, for plan's directory checks. A side's own
 # preferenceTargets block is refused by its path (decision 486 item 6).
 $script:GpoDefinitionPreference = {
@@ -1273,6 +1316,7 @@ $script:GpoDefinitionPreference = {
 
     $driveMaps = @()
     $registryItems = @()
+    $registryCollections = @()
     $managedFiles = @()
     $managedFolders = @()
     $shortcuts = @()
@@ -1307,6 +1351,34 @@ $script:GpoDefinitionPreference = {
                     New-PreferenceRegistryItem -Content $entry -Position $position -Side $Side
                 }
             })
+        # Decision 529: the side's registry collections, each name once, each an item names declared.
+        $position = 0
+        $registryCollections = @(foreach ($entry in @($preferences['registryCollections'])) {
+                if ($null -ne $entry) {
+                    $position++
+                    New-PreferenceRegistryCollection -Content $entry -Position $position -Side $Side
+                }
+            })
+        $collectionNames = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($collection in $registryCollections) {
+            if ($collectionNames.Contains($collection.Name)) {
+                $text = "$Name.preferences.registryCollections[$($collection.Position)] has name" +
+                " '$($collection.Name)', which an earlier registry collection has"
+                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
+            }
+
+            $collectionNames.Add($collection.Name)
+        }
+
+        foreach ($item in $registryItems) {
+            if (@($item.Collection).Count -gt 0 -and -not $collectionNames.Contains($item.Collection[0])) {
+                $text = "$Name.preferences.registry[$($item.Position)] has collection '$($item.Collection[0])'," +
+                " which $Name.preferences.registryCollections does not declare"
+                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
+            }
+        }
+
         $position = 0
         $managedFiles = @(foreach ($entry in @($preferences['files'])) {
                 if ($null -ne $entry) {
@@ -1363,14 +1435,15 @@ $script:GpoDefinitionPreference = {
             })
 
         $typed = [ordered]@{
-            driveMaps      = $driveMaps
-            registry       = $registryItems
-            files          = $managedFiles
-            folders        = $managedFolders
-            shortcuts      = $shortcuts
-            scheduledTasks = $scheduledTasks
-            localGroups    = $localGroups
-            localUsers     = $localUsers
+            driveMaps           = $driveMaps
+            registry            = $registryItems
+            registryCollections = $registryCollections
+            files               = $managedFiles
+            folders             = $managedFolders
+            shortcuts           = $shortcuts
+            scheduledTasks      = $scheduledTasks
+            localGroups         = $localGroups
+            localUsers          = $localUsers
         }
 
         foreach ($row in $script:PreferenceSettingData.types) {
@@ -1399,16 +1472,17 @@ $script:GpoDefinitionPreference = {
     }
 
     [pscustomobject]@{
-        Target        = $itemTargets
-        DriveMap      = $driveMaps
-        RegistryItem  = $registryItems
-        ManagedFile   = $managedFiles
-        ManagedFolder = $managedFolders
-        Shortcut      = $shortcuts
-        ScheduledTask = $scheduledTasks
-        LocalGroup    = $localGroups
-        LocalUser     = $localUsers
-        Setting       = $settings
+        Target             = $itemTargets
+        DriveMap           = $driveMaps
+        RegistryItem       = $registryItems
+        RegistryCollection = $registryCollections
+        ManagedFile        = $managedFiles
+        ManagedFolder      = $managedFolders
+        Shortcut           = $shortcuts
+        ScheduledTask      = $scheduledTasks
+        LocalGroup         = $localGroups
+        LocalUser          = $localUsers
+        Setting            = $settings
     }
 }
 
@@ -1478,7 +1552,12 @@ function ConvertTo-GpoDefinition {
             user.preferences.registry, after the side's drive maps, each present only when its side
             holds any, in file order, in GPMC's words (decision 150): action, hive, keyPath, then
             valueName, valueType and valueData when it has them (decision 149), the value in its
-            type's natural form (decision 148), description when it has one, options and targets.
+            type's natural form (decision 148), description when it has one, options and targets;
+            an item in a registry collection names it first, as collection, a list of one name.
+            Registry collections (decision 529), as <side>.preferences.registryCollections, after
+            the side's registry items, each present only when its side holds any, in file order:
+            name, then disabled, options (stopOnError, runAsUser), description and targets, each
+            only when not at GPMC's default.
             Preference managed files and managed folders (PRD-0011), as <side>.preferences.files and
             <side>.preferences.folders, after the side's registry items, likewise (decisions 153,
             156); a path held with whitespace at an edge is written trimmed, and listed as a cleanup
@@ -1589,6 +1668,13 @@ function ConvertTo-GpoDefinition {
 
         .PARAMETER UserPreferenceRegistryItem
             The registry items of the GPO's User Registry preference file, likewise.
+
+        .PARAMETER MachinePreferenceRegistryCollection
+            The registry collections of the GPO's Machine Registry preference file, from
+            Get-PreferenceRegistryCollection.
+
+        .PARAMETER UserPreferenceRegistryCollection
+            The registry collections of the GPO's User Registry preference file, likewise.
 
         .PARAMETER MachinePreferenceManagedFile
             The managed files of the GPO's Machine Files preference file, from
@@ -1754,6 +1840,18 @@ function ConvertTo-GpoDefinition {
         [AllowEmptyCollection()]
         [PSTypeName('GpoHammer.PreferenceRegistryItem')]
         [object[]]$UserPreferenceRegistryItem,
+
+        # The Machine side's preference registry collections.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.PreferenceRegistryCollection')]
+        [object[]]$MachinePreferenceRegistryCollection,
+
+        # The User side's preference registry collections.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.PreferenceRegistryCollection')]
+        [object[]]$UserPreferenceRegistryCollection,
 
         # The Machine side's preference managed files.
         [Parameter(Mandatory)]
@@ -2181,32 +2279,35 @@ function ConvertTo-GpoDefinition {
 
         $sidePreferences = [ordered]@{
             computer = @{
-                DriveMap      = @()
-                RegistryItem  = $MachinePreferenceRegistryItem
-                ManagedFile   = $MachinePreferenceManagedFile
-                ManagedFolder = $MachinePreferenceManagedFolder
-                Shortcut      = $MachinePreferenceShortcut
-                ScheduledTask = $MachinePreferenceScheduledTask
-                LocalGroup    = $MachinePreferenceLocalGroup
-                LocalUser     = $MachinePreferenceLocalUser
-                Setting       = $MachinePreferenceSetting
+                DriveMap           = @()
+                RegistryItem       = $MachinePreferenceRegistryItem
+                RegistryCollection = $MachinePreferenceRegistryCollection
+                ManagedFile        = $MachinePreferenceManagedFile
+                ManagedFolder      = $MachinePreferenceManagedFolder
+                Shortcut           = $MachinePreferenceShortcut
+                ScheduledTask      = $MachinePreferenceScheduledTask
+                LocalGroup         = $MachinePreferenceLocalGroup
+                LocalUser          = $MachinePreferenceLocalUser
+                Setting            = $MachinePreferenceSetting
             }
             user     = @{
-                DriveMap      = $UserPreferenceDriveMap
-                RegistryItem  = $UserPreferenceRegistryItem
-                ManagedFile   = $UserPreferenceManagedFile
-                ManagedFolder = $UserPreferenceManagedFolder
-                Shortcut      = $UserPreferenceShortcut
-                ScheduledTask = $UserPreferenceScheduledTask
-                LocalGroup    = $UserPreferenceLocalGroup
-                LocalUser     = $UserPreferenceLocalUser
-                Setting       = $UserPreferenceSetting
+                DriveMap           = $UserPreferenceDriveMap
+                RegistryItem       = $UserPreferenceRegistryItem
+                RegistryCollection = $UserPreferenceRegistryCollection
+                ManagedFile        = $UserPreferenceManagedFile
+                ManagedFolder      = $UserPreferenceManagedFolder
+                Shortcut           = $UserPreferenceShortcut
+                ScheduledTask      = $UserPreferenceScheduledTask
+                LocalGroup         = $UserPreferenceLocalGroup
+                LocalUser          = $UserPreferenceLocalUser
+                Setting            = $UserPreferenceSetting
             }
         }
 
         foreach ($block in $sidePreferences.Keys) {
             $maps = @($sidePreferences[$block].DriveMap)
             $registryItems = @($sidePreferences[$block].RegistryItem)
+            $registryCollections = @($sidePreferences[$block].RegistryCollection)
             $files = @($sidePreferences[$block].ManagedFile)
             $folders = @($sidePreferences[$block].ManagedFolder)
             $shortcuts = @($sidePreferences[$block].Shortcut)
@@ -2216,8 +2317,8 @@ function ConvertTo-GpoDefinition {
             $sideSettings = @($sidePreferences[$block].Setting | Where-Object -FilterScript { $null -ne $_ })
 
             # Decision 486: each item names its own targets, the names unique within the item.
-            $items = @($maps) + @($registryItems) + @($files) + @($folders) + @($shortcuts) + @($tasks) +
-            @($groups) + @($users) + @($sideSettings)
+            $items = @($maps) + @($registryItems) + @($registryCollections) + @($files) + @($folders) +
+            @($shortcuts) + @($tasks) + @($groups) + @($users) + @($sideSettings)
             $converted = @(foreach ($item in $items) {
                     ConvertTo-PreferenceTarget -ItemTarget @($item.Target)
                 })
@@ -2244,6 +2345,15 @@ function ConvertTo-GpoDefinition {
                     & $withTargets -Entry $itemEntry -At ($before + $index)
                 })
             $before += $registryItems.Count
+            $collectionEntries = @(for ($index = 0; $index -lt $registryCollections.Count; $index++) {
+                    $collectionArgs = @{
+                        RegistryCollection = $registryCollections[$index]
+                        Expression         = $converted[$before + $index].Expression[0]
+                    }
+                    $itemEntry = & $script:GpoDefinitionRegistryCollectionContent @collectionArgs
+                    & $withTargets -Entry $itemEntry -At ($before + $index)
+                })
+            $before += $registryCollections.Count
             $fileEntries = @(for ($index = 0; $index -lt $files.Count; $index++) {
                     $fileArgs = @{
                         ManagedFile = $files[$index]
@@ -2320,9 +2430,9 @@ function ConvertTo-GpoDefinition {
                     $settingEntries[$row.key] = $typeEntries
                 }
             }
-            $entryCount = $driveMaps.Count + $registryEntries.Count + $fileEntries.Count + $folderEntries.Count +
-            $shortcutEntries.Count + $taskEntries.Count + $groupEntries.Count + $userEntries.Count +
-            $settingEntries.Count
+            $entryCount = $driveMaps.Count + $registryEntries.Count + $collectionEntries.Count +
+            $fileEntries.Count + $folderEntries.Count + $shortcutEntries.Count + $taskEntries.Count +
+            $groupEntries.Count + $userEntries.Count + $settingEntries.Count
 
             if ($entryCount -gt 0) {
                 $preferences = [ordered]@{}
@@ -2333,6 +2443,10 @@ function ConvertTo-GpoDefinition {
 
                 if ($registryEntries.Count -gt 0) {
                     $preferences.registry = $registryEntries
+                }
+
+                if ($collectionEntries.Count -gt 0) {
+                    $preferences.registryCollections = $collectionEntries
                 }
 
                 if ($fileEntries.Count -gt 0) {
@@ -2453,6 +2567,11 @@ function ConvertFrom-GpoDefinition {
             computer.preferences.registry and user.preferences.registry (PRD-0010), in order, each a
             GpoHammer.PreferenceRegistryItem built by New-PreferenceRegistryItem, which refuses what
             it does not accept; empty when none is declared.
+            MachinePreferenceRegistryCollection and UserPreferenceRegistryCollection hold
+            computer.preferences.registryCollections and user.preferences.registryCollections
+            (project decision 529), likewise, each a GpoHammer.PreferenceRegistryCollection built by
+            New-PreferenceRegistryCollection. Refused, Category Schema: two collections of one name
+            on a side, and a registry item whose collection its side does not declare.
             MachinePreferenceManagedFile and UserPreferenceManagedFile hold
             computer.preferences.files and user.preferences.files (PRD-0011), likewise, each a
             GpoHammer.PreferenceManagedFile built by New-PreferenceManagedFile.
@@ -2795,61 +2914,63 @@ function ConvertFrom-GpoDefinition {
         }
 
         [pscustomobject]@{
-            PSTypeName                     = 'GpoHammer.GpoDefinition'
-            DisplayName                    = [string]$Content['name']
-            Flags                          = $flags
-            WmiFilter                      = $filter
-            Comment                        = $comment
-            Permission                     = @($permissions)
-            SecurityTemplateSetting        = $settings
-            MachineAdmxPolicy              = $registry['Machine'].Policy
-            UserAdmxPolicy                 = $registry['User'].Policy
-            MachineRawRegistrySetting      = $registry['Machine'].Raw
-            UserRawRegistrySetting         = $registry['User'].Raw
-            MachineCertificate             = $registry['Machine'].Certificate
-            UserCertificate                = $registry['User'].Certificate
-            MachineCertificateRecord       = $registry['Machine'].CertificateRecord
-            UserCertificateRecord          = $registry['User'].CertificateRecord
-            MachineRegistryPol             = $registry['Machine'].File
-            UserRegistryPol                = $registry['User'].File
-            UserPreferenceDriveMap         = $userPreference.DriveMap
-            MachinePreferenceRegistryItem  = $machinePreference.RegistryItem
-            UserPreferenceRegistryItem     = $userPreference.RegistryItem
-            MachinePreferenceManagedFile   = $machinePreference.ManagedFile
-            UserPreferenceManagedFile      = $userPreference.ManagedFile
-            MachinePreferenceManagedFolder = $machinePreference.ManagedFolder
-            UserPreferenceManagedFolder    = $userPreference.ManagedFolder
-            MachinePreferenceShortcut      = $machinePreference.Shortcut
-            UserPreferenceShortcut         = $userPreference.Shortcut
-            MachinePreferenceScheduledTask = $machinePreference.ScheduledTask
-            UserPreferenceScheduledTask    = $userPreference.ScheduledTask
-            MachinePreferenceLocalGroup    = $machinePreference.LocalGroup
-            UserPreferenceLocalGroup       = $userPreference.LocalGroup
-            MachinePreferenceLocalUser     = $machinePreference.LocalUser
-            UserPreferenceLocalUser        = $userPreference.LocalUser
-            PreferenceTarget               = @($machinePreference.Target) + @($userPreference.Target)
-            AuditSubcategory               = $audit.AuditSubcategory
-            GlobalAuditEntry               = $audit.GlobalAuditEntry
-            MachinePreferenceSetting       = $machinePreference.Setting
-            UserPreferenceSetting          = $userPreference.Setting
-            MachineScriptsIni              = $scripts['Machine'].ScriptsIni
-            UserScriptsIni                 = $scripts['User'].ScriptsIni
-            MachinePsScriptsIni            = $scripts['Machine'].PsScriptsIni
-            UserPsScriptsIni               = $scripts['User'].PsScriptsIni
-            MachineStoredScript            = $scripts['Machine'].StoredScript
-            UserStoredScript               = $scripts['User'].StoredScript
-            UserRedirectedFolder           = @(& $script:RedirectedFolderDeclared -Content $Content)
-            FirewallProfile                = $firewall.Profile
-            FirewallRule                   = $firewall.Rule
-            FirewallIpsecSettings          = $firewall.IpsecSettings
-            FirewallConnectionSecurityRule = $firewall.ConnectionSecurityRule
-            FirewallRecord                 = $firewall.Record
-            AppLockerCollection            = $appLocker.Collection
-            AppLockerRecord                = $appLocker.Record
-            WiredPolicy                    = $wiredDeclared
-            WirelessPolicy                 = $wirelessDeclared
-            MachineDeployedPrinter         = $printerDeclared['Machine']
-            UserDeployedPrinter            = $printerDeclared['User']
+            PSTypeName                          = 'GpoHammer.GpoDefinition'
+            DisplayName                         = [string]$Content['name']
+            Flags                               = $flags
+            WmiFilter                           = $filter
+            Comment                             = $comment
+            Permission                          = @($permissions)
+            SecurityTemplateSetting             = $settings
+            MachineAdmxPolicy                   = $registry['Machine'].Policy
+            UserAdmxPolicy                      = $registry['User'].Policy
+            MachineRawRegistrySetting           = $registry['Machine'].Raw
+            UserRawRegistrySetting              = $registry['User'].Raw
+            MachineCertificate                  = $registry['Machine'].Certificate
+            UserCertificate                     = $registry['User'].Certificate
+            MachineCertificateRecord            = $registry['Machine'].CertificateRecord
+            UserCertificateRecord               = $registry['User'].CertificateRecord
+            MachineRegistryPol                  = $registry['Machine'].File
+            UserRegistryPol                     = $registry['User'].File
+            UserPreferenceDriveMap              = $userPreference.DriveMap
+            MachinePreferenceRegistryItem       = $machinePreference.RegistryItem
+            UserPreferenceRegistryItem          = $userPreference.RegistryItem
+            MachinePreferenceRegistryCollection = $machinePreference.RegistryCollection
+            UserPreferenceRegistryCollection    = $userPreference.RegistryCollection
+            MachinePreferenceManagedFile        = $machinePreference.ManagedFile
+            UserPreferenceManagedFile           = $userPreference.ManagedFile
+            MachinePreferenceManagedFolder      = $machinePreference.ManagedFolder
+            UserPreferenceManagedFolder         = $userPreference.ManagedFolder
+            MachinePreferenceShortcut           = $machinePreference.Shortcut
+            UserPreferenceShortcut              = $userPreference.Shortcut
+            MachinePreferenceScheduledTask      = $machinePreference.ScheduledTask
+            UserPreferenceScheduledTask         = $userPreference.ScheduledTask
+            MachinePreferenceLocalGroup         = $machinePreference.LocalGroup
+            UserPreferenceLocalGroup            = $userPreference.LocalGroup
+            MachinePreferenceLocalUser          = $machinePreference.LocalUser
+            UserPreferenceLocalUser             = $userPreference.LocalUser
+            PreferenceTarget                    = @($machinePreference.Target) + @($userPreference.Target)
+            AuditSubcategory                    = $audit.AuditSubcategory
+            GlobalAuditEntry                    = $audit.GlobalAuditEntry
+            MachinePreferenceSetting            = $machinePreference.Setting
+            UserPreferenceSetting               = $userPreference.Setting
+            MachineScriptsIni                   = $scripts['Machine'].ScriptsIni
+            UserScriptsIni                      = $scripts['User'].ScriptsIni
+            MachinePsScriptsIni                 = $scripts['Machine'].PsScriptsIni
+            UserPsScriptsIni                    = $scripts['User'].PsScriptsIni
+            MachineStoredScript                 = $scripts['Machine'].StoredScript
+            UserStoredScript                    = $scripts['User'].StoredScript
+            UserRedirectedFolder                = @(& $script:RedirectedFolderDeclared -Content $Content)
+            FirewallProfile                     = $firewall.Profile
+            FirewallRule                        = $firewall.Rule
+            FirewallIpsecSettings               = $firewall.IpsecSettings
+            FirewallConnectionSecurityRule      = $firewall.ConnectionSecurityRule
+            FirewallRecord                      = $firewall.Record
+            AppLockerCollection                 = $appLocker.Collection
+            AppLockerRecord                     = $appLocker.Record
+            WiredPolicy                         = $wiredDeclared
+            WirelessPolicy                      = $wirelessDeclared
+            MachineDeployedPrinter              = $printerDeclared['Machine']
+            UserDeployedPrinter                 = $printerDeclared['User']
         }
     }
 }

@@ -106,6 +106,7 @@ file leaves out is drift, and `apply` removes it (ADR-0003 rule 11).
 - [Files](computer.preferences.windows.files.md): Computer Configuration > Preferences > Windows Settings > Files
 - [Folders](computer.preferences.windows.folders.md): Computer Configuration > Preferences > Windows Settings > Folders
 - [Registry](computer.preferences.windows.registry.md): Computer Configuration > Preferences > Windows Settings > Registry
+- [Registry collections](computer.preferences.windows.registry-collections.md): Computer Configuration > Preferences > Windows Settings > Registry collections
 - [Shortcuts](computer.preferences.windows.shortcuts.md): Computer Configuration > Preferences > Windows Settings > Shortcuts
 - [Environment](computer.preferences.windows.environment.md): Computer Configuration > Preferences > Windows Settings > Environment
 - [Ini Files](computer.preferences.windows.ini-files.md): Computer Configuration > Preferences > Windows Settings > Ini Files
@@ -141,6 +142,7 @@ file leaves out is drift, and `apply` removes it (ADR-0003 rule 11).
 - [Files](user.preferences.windows.files.md): User Configuration > Preferences > Windows Settings > Files
 - [Folders](user.preferences.windows.folders.md): User Configuration > Preferences > Windows Settings > Folders
 - [Registry](user.preferences.windows.registry.md): User Configuration > Preferences > Windows Settings > Registry
+- [Registry collections](user.preferences.windows.registry-collections.md): User Configuration > Preferences > Windows Settings > Registry collections
 - [Shortcuts](user.preferences.windows.shortcuts.md): User Configuration > Preferences > Windows Settings > Shortcuts
 - [Environment](user.preferences.windows.environment.md): User Configuration > Preferences > Windows Settings > Environment
 - [Ini Files](user.preferences.windows.ini-files.md): User Configuration > Preferences > Windows Settings > Ini Files

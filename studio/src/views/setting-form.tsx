@@ -14,8 +14,9 @@ import { planChecks } from '@/policy/edit'
 import { checkGpoText } from '@/policy/draft'
 import type { TargetingWrite } from '@/policy/targeting'
 import { describeErrors } from '@/policy/load'
+import { collectionFieldSide, collectionNameSide, declaredCollections, itemsIn } from '@/policy/registry-collections'
 import { Muted, Note } from './common'
-import { BOX, BuiltInNamePicker, Field, Input } from './form-fields'
+import { BOX, BuiltInNamePicker, CollectionPicker, Field, Input } from './form-fields'
 import { FormContext } from './form-context'
 import {
   formApply,
@@ -92,12 +93,15 @@ export function SettingForm({
   // The Targeting Editor's OK, kept until the form's own (D487); Cancel on the form drops it.
   const [targeting, setTargeting] = useState<TargetingWrite>()
   const [targetingOpen, setTargetingOpen] = useState(false)
+  // A renamed registry collection takes the items that name it along, unless unticked.
+  const [renameItems, setRenameItems] = useState(true)
   const state = {
     raw,
     held,
     name,
     untarget: (targeted || !!targeting) && !ticked,
     targeting: ticked ? targeting : undefined,
+    renameItems,
   }
   // A field declared only with a sibling's value is hidden while the sibling holds another, and
   // left out; what it held comes back with the value.
@@ -126,6 +130,19 @@ export function SettingForm({
     )
   }
 
+  // A collection's name box holds another name than the one it had, and items name the old one.
+  const renamed = (f: CatalogEntry) => {
+    const was = (from?.item as { name?: unknown } | undefined)?.name
+    const side = collectionNameSide(f.id)
+    return (
+      editing &&
+      !!side &&
+      typeof was === 'string' &&
+      (raw[f.id] ?? '').trim() !== '' &&
+      raw[f.id].trim() !== was &&
+      itemsIn(text, side, was) > 0
+    )
+  }
   const tabs = formTabs(setting, visible)
   const preference = isPreferenceSetting(setting)
   // A heading wherever the fields move into a nested object, as the secure settings of a rule.
@@ -148,6 +165,24 @@ export function SettingForm({
                 value={raw[f.id]}
                 set={(v) => setRaw((r) => ({ ...r, [f.id]: v }))}
               />
+            </Field>
+          ) : collectionFieldSide(f.id) ? (
+            <Field f={f} block>
+              <CollectionPicker
+                names={declaredCollections(text, collectionFieldSide(f.id)!)}
+                value={raw[f.id]}
+                set={(v) => setRaw((r) => ({ ...r, [f.id]: v }))}
+              />
+            </Field>
+          ) : collectionNameSide(f.id) ? (
+            <Field f={f} required={isRequired(f) && parent === under}>
+              <Input f={f} value={raw[f.id]} set={(v) => setRaw((r) => ({ ...r, [f.id]: v }))} />
+              {renamed(f) && (
+                <label className="mt-1 flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={renameItems} onChange={(e) => setRenameItems(e.target.checked)} />
+                  Also rename it in the registry items that name it
+                </label>
+              )}
             </Field>
           ) : isLeft(f) ? (
             <Field f={f} required={isRequired(f) && parent === under} block checks={planChecks(setting.fields, f)}>

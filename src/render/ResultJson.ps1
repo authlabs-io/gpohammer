@@ -111,35 +111,36 @@ $script:ResultJsonCommon = {
 # derived from the engine's type name, so renaming an engine type cannot change the JSON. A spec
 # holds its keys to the projections'.
 $script:ResultJsonObject = [ordered]@{
-    'GpoHammer.GpoPermission'           = 'GpoPermission'
-    'GpoHammer.SecurityTemplateSetting' = 'SecurityTemplateSetting'
-    'GpoHammer.RegistryPolRecord'       = 'RegistryPolRecord'
-    'GpoHammer.RegistryPolFile'         = 'RegistryPolFile'
-    'GpoHammer.AdmxPolicy'              = 'AdmxPolicy'
-    'GpoHammer.Certificate'             = 'Certificate'
-    'GpoHammer.PreferenceDriveMap'      = 'PreferenceDriveMap'
-    'GpoHammer.PreferenceRegistryItem'  = 'PreferenceRegistryItem'
-    'GpoHammer.PreferenceManagedFile'   = 'PreferenceManagedFile'
-    'GpoHammer.PreferenceManagedFolder' = 'PreferenceManagedFolder'
-    'GpoHammer.PreferenceShortcut'      = 'PreferenceShortcut'
-    'GpoHammer.PreferenceScheduledTask' = 'PreferenceScheduledTask'
-    'GpoHammer.PreferenceLocalGroup'    = 'PreferenceLocalGroup'
-    'GpoHammer.PreferenceLocalUser'     = 'PreferenceLocalUser'
-    'GpoHammer.PreferenceSetting'       = 'PreferenceSetting'
-    'GpoHammer.EmptyContentFile'        = 'EmptyContentFile'
-    'GpoHammer.AuditSubcategory'        = 'AuditSubcategory'
-    'GpoHammer.GlobalAuditEntry'        = 'GlobalAuditEntry'
-    'GpoHammer.RedirectedFolder'        = 'RedirectedFolder'
-    'GpoHammer.FirewallRule'            = 'FirewallRule'
-    'GpoHammer.ConnectionSecurityRule'  = 'ConnectionSecurityRule'
-    'GpoHammer.AppLockerRule'           = 'AppLockerRule'
+    'GpoHammer.GpoPermission'                = 'GpoPermission'
+    'GpoHammer.SecurityTemplateSetting'      = 'SecurityTemplateSetting'
+    'GpoHammer.RegistryPolRecord'            = 'RegistryPolRecord'
+    'GpoHammer.RegistryPolFile'              = 'RegistryPolFile'
+    'GpoHammer.AdmxPolicy'                   = 'AdmxPolicy'
+    'GpoHammer.Certificate'                  = 'Certificate'
+    'GpoHammer.PreferenceDriveMap'           = 'PreferenceDriveMap'
+    'GpoHammer.PreferenceRegistryItem'       = 'PreferenceRegistryItem'
+    'GpoHammer.PreferenceRegistryCollection' = 'PreferenceRegistryCollection'
+    'GpoHammer.PreferenceManagedFile'        = 'PreferenceManagedFile'
+    'GpoHammer.PreferenceManagedFolder'      = 'PreferenceManagedFolder'
+    'GpoHammer.PreferenceShortcut'           = 'PreferenceShortcut'
+    'GpoHammer.PreferenceScheduledTask'      = 'PreferenceScheduledTask'
+    'GpoHammer.PreferenceLocalGroup'         = 'PreferenceLocalGroup'
+    'GpoHammer.PreferenceLocalUser'          = 'PreferenceLocalUser'
+    'GpoHammer.PreferenceSetting'            = 'PreferenceSetting'
+    'GpoHammer.EmptyContentFile'             = 'EmptyContentFile'
+    'GpoHammer.AuditSubcategory'             = 'AuditSubcategory'
+    'GpoHammer.GlobalAuditEntry'             = 'GlobalAuditEntry'
+    'GpoHammer.RedirectedFolder'             = 'RedirectedFolder'
+    'GpoHammer.FirewallRule'                 = 'FirewallRule'
+    'GpoHammer.ConnectionSecurityRule'       = 'ConnectionSecurityRule'
+    'GpoHammer.AppLockerRule'                = 'AppLockerRule'
 }
 
 # Each value type's projection (ADR-0012 rule 4), by type name: the fields it exposes, in order,
 # after its Object. Position and the raw item a read keeps are left out: they are where a value
 # was found, not what it is.
 $script:ResultJsonProjection = [ordered]@{
-    'GpoHammer.GpoPermission'           = {
+    'GpoHammer.GpoPermission'                = {
         param ([object]$Value)
 
         $custom = $null
@@ -157,7 +158,7 @@ $script:ResultJsonProjection = [ordered]@{
             Dead      = $Value.Dead
         }
     }
-    'GpoHammer.SecurityTemplateSetting' = {
+    'GpoHammer.SecurityTemplateSetting'      = {
         param ([object]$Value)
 
         # Its value by its kind: principals, a service's start mode and SDDL, or plain values.
@@ -185,7 +186,7 @@ $script:ResultJsonProjection = [ordered]@{
             Line         = [string]$Value.Line.Raw
         }
     }
-    'GpoHammer.RegistryPolRecord'       = {
+    'GpoHammer.RegistryPolRecord'            = {
         param ([object]$Value)
 
         [ordered]@{
@@ -196,7 +197,7 @@ $script:ResultJsonProjection = [ordered]@{
             Data     = [System.Convert]::ToHexString([byte[]]$Value.Data)
         }
     }
-    'GpoHammer.RegistryPolFile'         = {
+    'GpoHammer.RegistryPolFile'              = {
         param ([object]$Value)
 
         [ordered]@{
@@ -204,7 +205,7 @@ $script:ResultJsonProjection = [ordered]@{
             Record = & $script:ResultJsonList -Item $Value.Record -Each $script:ResultJsonValue
         }
     }
-    'GpoHammer.AdmxPolicy'              = {
+    'GpoHammer.AdmxPolicy'                   = {
         param ([object]$Value)
 
         # The ADMX definition is left out: it is the central store's, not the policy's value.
@@ -216,7 +217,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         [ordered]@{ Name = $Value.Name; Display = $Value.Display; State = $Value.State; Element = $element }
     }
-    'GpoHammer.Certificate'             = {
+    'GpoHammer.Certificate'                  = {
         param ([object]$Value)
 
         $provider = $null
@@ -237,7 +238,7 @@ $script:ResultJsonProjection = [ordered]@{
             Order       = $Value.Order
         }
     }
-    'GpoHammer.PreferenceDriveMap'      = {
+    'GpoHammer.PreferenceDriveMap'           = {
         param ([object]$Value)
 
         $field = [ordered]@{}
@@ -249,7 +250,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceRegistryItem'  = {
+    'GpoHammer.PreferenceRegistryItem'       = {
         param ([object]$Value)
 
         $field = [ordered]@{}
@@ -259,9 +260,27 @@ $script:ResultJsonProjection = [ordered]@{
         }
 
         $field['ValueData'] = & $script:ResultJsonValue -Value $Value.ValueData
+        # Decision 529: the registry collection the item sits in, empty at the top of the file.
+        $field['Collection'] = & $script:ResultJsonList -Item $Value.Collection -Each {
+            param ($Name)
+            [string]$Name
+        }
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceManagedFile'   = {
+    'GpoHammer.PreferenceRegistryCollection' = {
+        # Decision 529: a registry collection's own settings; its items are values of their own.
+        param ([object]$Value)
+
+        [ordered]@{
+            Name        = $Value.Name
+            Disabled    = $Value.Disabled
+            StopOnError = $Value.StopOnError
+            RunAsUser   = $Value.RunAsUser
+            Description = $Value.Description
+            Target      = & $script:ResultJsonTarget -ItemTarget $Value.Target
+        }
+    }
+    'GpoHammer.PreferenceManagedFile'        = {
         param ([object]$Value)
 
         $field = [ordered]@{}
@@ -273,7 +292,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceManagedFolder' = {
+    'GpoHammer.PreferenceManagedFolder'      = {
         param ([object]$Value)
 
         $field = [ordered]@{}
@@ -286,7 +305,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceShortcut'      = {
+    'GpoHammer.PreferenceShortcut'           = {
         param ([object]$Value)
 
         $field = [ordered]@{}
@@ -298,7 +317,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceScheduledTask' = {
+    'GpoHammer.PreferenceScheduledTask'      = {
         # The task as declared (PRD-0012); its Author is stamped, never compared (decision 177).
         param ([object]$Value)
 
@@ -311,7 +330,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceLocalGroup'    = {
+    'GpoHammer.PreferenceLocalGroup'         = {
         # The group as declared (PRD-0013); the members a read stripped are a cleanup, not a value.
         param ([object]$Value)
 
@@ -324,7 +343,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceLocalUser'     = {
+    'GpoHammer.PreferenceLocalUser'          = {
         param ([object]$Value)
 
         $field = [ordered]@{
@@ -336,7 +355,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.PreferenceSetting'       = {
+    'GpoHammer.PreferenceSetting'            = {
         # A preference setting as declared (decision 205): its type's table names the properties.
         param ([object]$Value)
 
@@ -351,7 +370,7 @@ $script:ResultJsonProjection = [ordered]@{
 
         & $script:ResultJsonCommon -Field $field -Preference $Value
     }
-    'GpoHammer.EmptyContentFile'        = {
+    'GpoHammer.EmptyContentFile'             = {
         param ([object]$Value)
 
         [ordered]@{
@@ -361,7 +380,7 @@ $script:ResultJsonProjection = [ordered]@{
             Reason      = $Value.Reason
         }
     }
-    'GpoHammer.AuditSubcategory'        = {
+    'GpoHammer.AuditSubcategory'             = {
         param ([object]$Value)
 
         [ordered]@{
@@ -370,7 +389,7 @@ $script:ResultJsonProjection = [ordered]@{
             Inclusion = $Value.Inclusion
         }
     }
-    'GpoHammer.GlobalAuditEntry'        = {
+    'GpoHammer.GlobalAuditEntry'             = {
         param ([object]$Value)
 
         # A machine-relative principal (decision 216) is its word, never a SID.
@@ -389,7 +408,7 @@ $script:ResultJsonProjection = [ordered]@{
             Dead      = $Value.Dead
         }
     }
-    'GpoHammer.RedirectedFolder'        = {
+    'GpoHammer.RedirectedFolder'             = {
         param ([object]$Value)
 
         $targetOf = {
@@ -415,7 +434,7 @@ $script:ResultJsonProjection = [ordered]@{
             PolicyRemoval                   = $Value.PolicyRemoval
         }
     }
-    'GpoHammer.FirewallRule'            = {
+    'GpoHammer.FirewallRule'                 = {
         param ([object]$Value)
 
         # PRD-0017: the rule as declared; Id and Version are the GPO's (null for a rule not yet held).
@@ -429,7 +448,7 @@ $script:ResultJsonProjection = [ordered]@{
             DeadSid   = & $script:ResultJsonList -Item $Value.DeadSid -Each { param ($Sid) [string]$Sid }
         }
     }
-    'GpoHammer.ConnectionSecurityRule'  = {
+    'GpoHammer.ConnectionSecurityRule'       = {
         param ([object]$Value)
 
         # PRD-0018: the rule as declared; Id and Version are the GPO's (null for a rule not yet held).
@@ -440,7 +459,7 @@ $script:ResultJsonProjection = [ordered]@{
             Rule    = & $script:ResultJsonValue -Value $Value.Rule
         }
     }
-    'GpoHammer.AppLockerRule'           = {
+    'GpoHammer.AppLockerRule'                = {
         param ([object]$Value)
 
         # PRD-0023: the rule as declared, in its collection; the stored text is not what it is.
@@ -458,7 +477,7 @@ $script:ResultJsonProjection = [ordered]@{
 $script:ResultJsonNotValue = @(
     'GpoHammer.PreferenceFile', 'GpoHammer.PreferenceItem', 'GpoHammer.PreferenceNode',
     'GpoHammer.PreferenceAttribute', 'GpoHammer.PreferenceTarget', 'GpoHammer.PreferenceTargetTerm',
-    'GpoHammer.PreferenceItemTarget', 'GpoHammer.PreferenceTargetContent'
+    'GpoHammer.PreferenceItemTarget', 'GpoHammer.PreferenceTargetContent', 'GpoHammer.PreferenceCollection'
 )
 
 # An ADMX policy's element IDs in ADMX order; none for a policy that holds no elements.

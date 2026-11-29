@@ -398,6 +398,14 @@ function New-PreferenceFile {
         .PARAMETER Side
             The side the registry items, or local groups and users, are on, Machine or User.
 
+        .PARAMETER RegistryCollection
+            The same side's registry collections, from New-PreferenceRegistryCollection (project
+            decision 529). The file holds the items at its top first, in order, then each
+            collection in order with its items in order. A held collection of the same name that
+            means the same is kept as it is, node, uid and changed time; any other is a new
+            Collection, stamped as an item is. The file is written when it holds an item or a
+            collection.
+
         .PARAMETER ManagedFile
             One side's managed files, from New-PreferenceManagedFile.
 
@@ -474,6 +482,12 @@ function New-PreferenceFile {
         [Parameter(Mandatory, ParameterSetName = 'LocalGroup')]
         [ValidateSet('Machine', 'User')]
         [string]$Side,
+
+        # The same side's registry collections.
+        [Parameter(ParameterSetName = 'RegistryItem')]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.PreferenceRegistryCollection')]
+        [object[]]$RegistryCollection = @(),
 
         # One side's managed files.
         [Parameter(Mandatory, ParameterSetName = 'ManagedFile')]
@@ -553,8 +567,27 @@ function New-PreferenceFile {
                 'LocalGroup' { @($LocalGroup) + @($LocalUser) }
                 'PreferenceSetting' { $PreferenceSetting }
             })
+        $wantedCollection = @($RegistryCollection)
 
-        if ($wanted.Count -gt 0) {
+        if ($wantedCollection.Count -gt 0) {
+            # Decision 529: the file's order, the top-level items first, then each collection's.
+            $collectionNames = @($wantedCollection | ForEach-Object -Process { $_.Name })
+            $wanted = @(
+                $wanted | Where-Object -FilterScript { @($_.Collection).Count -eq 0 }
+
+                foreach ($collectionName in $collectionNames) {
+                    $wanted | Where-Object -FilterScript {
+                        @($_.Collection).Count -gt 0 -and $_.Collection[0] -ceq $collectionName
+                    }
+                }
+
+                $wanted | Where-Object -FilterScript {
+                    @($_.Collection).Count -gt 0 -and $_.Collection[0] -cnotin $collectionNames
+                }
+            )
+        }
+
+        if ($wanted.Count -gt 0 -or $wantedCollection.Count -gt 0) {
             $typeName = switch ($set) {
                 'DriveMap' { $script:PreferenceDriveMapType }
                 'RegistryItem' { $script:PreferenceRegistryItemType }
@@ -661,6 +694,23 @@ function New-PreferenceFile {
                 }
             }
 
+            # Decision 529: collections pair by name; one that means the same keeps its node.
+            $heldCollection = @(if ($null -ne $Held -and $wantedCollection.Count -gt 0) {
+                    Get-PreferenceRegistryCollection -PreferenceFile $Held -Side $Side
+                })
+            $collections = foreach ($one in $wantedCollection) {
+                $same = @($heldCollection | Where-Object -FilterScript { $_.Name -ceq $one.Name })
+                $collectionMeaning = $script:PreferenceRegistryCollectionMeaning
+                $wantedText = & $collectionMeaning -RegistryCollection $one
+
+                if ($same.Count -gt 0 -and (& $collectionMeaning -RegistryCollection $same[0]) -ceq $wantedText) {
+                    $same[0].Collection
+                } else {
+                    $uid = '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}'
+                    & $script:PreferenceRegistryCollectionNode -RegistryCollection $one -Uid $uid -Changed $stamp
+                }
+            }
+
             $attributes = @([pscustomobject]@{
                     PSTypeName = 'GpoHammer.PreferenceAttribute'
                     Name       = 'clsid'
@@ -683,6 +733,7 @@ function New-PreferenceFile {
                 Attribute  = $attributes
                 Comment    = $comments
                 Item       = @($items)
+                Collection = @($collections)
             }
         }
     }

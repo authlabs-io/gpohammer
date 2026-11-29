@@ -13,6 +13,7 @@
       "type": "Registry",
       "root": "RegistrySettings",
       "clsid": "{A3CCFC41-DFDB-43a5-8D26-0FE8B954DA51}",
+      "collection": { "element": "Collection", "clsid": "{53B533F5-224C-47e3-B01B-CA3B3F3FF4BF}" },
       "items": [
         { "element": "Registry", "clsid": "{9CD4B2F4-923D-47f5-A062-E897DD1DAD50}" }
       ]

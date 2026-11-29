@@ -62,7 +62,8 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
     - Windows Settings
       - [Files](computer.preferences.windows.files.md) (77 settings)
       - [Folders](computer.preferences.windows.folders.md) (78 settings)
-      - [Registry](computer.preferences.windows.registry.md) (74 settings)
+      - [Registry](computer.preferences.windows.registry.md) (75 settings)
+      - [Registry collections](computer.preferences.windows.registry-collections.md) (68 settings)
       - [Shortcuts](computer.preferences.windows.shortcuts.md) (79 settings)
       - [Environment](computer.preferences.windows.environment.md) (80 settings)
       - [Ini Files](computer.preferences.windows.ini-files.md) (80 settings)
@@ -107,7 +108,8 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
       - [Drive Maps](user.preferences.windows.drive-maps.md) (76 settings)
       - [Files](user.preferences.windows.files.md) (77 settings)
       - [Folders](user.preferences.windows.folders.md) (78 settings)
-      - [Registry](user.preferences.windows.registry.md) (74 settings)
+      - [Registry](user.preferences.windows.registry.md) (75 settings)
+      - [Registry collections](user.preferences.windows.registry-collections.md) (68 settings)
       - [Shortcuts](user.preferences.windows.shortcuts.md) (79 settings)
       - [Environment](user.preferences.windows.environment.md) (80 settings)
       - [Ini Files](user.preferences.windows.ini-files.md) (80 settings)
@@ -134,7 +136,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
 
 | Kind | Entries | Described |
 |---|---|---|
-| `gpo` | 4050 | 4050 |
+| `gpo` | 4188 | 4188 |
 | `wmi-filter` | 6 | 6 |
 | `link-order` | 9 | 9 |
 | `bindings` | 4 | 4 |

@@ -69,14 +69,14 @@ $script:GroupPolicyTemplateContent = @(
         File = 'Machine\Preferences\Registry\Registry.xml'
         Side = 'Machine'
         Half = 'Computer'
-        Part = @('computer.preferences.registry')
+        Part = @('computer.preferences.registry', 'computer.preferences.registryCollections')
         Held = 'MachineRegistryXml'
     }
     [pscustomobject]@{
         File = 'User\Preferences\Registry\Registry.xml'
         Side = 'User'
         Half = 'User'
-        Part = @('user.preferences.registry')
+        Part = @('user.preferences.registry', 'user.preferences.registryCollections')
         Held = 'UserRegistryXml'
     }
     [pscustomobject]@{
@@ -286,7 +286,7 @@ function New-GroupPolicyTemplate {
                 computer.securityTemplate, Machine\Microsoft\Windows NT\Audit\audit.csv for
                 computer.advancedAuditPolicy, User\Preferences\Drives\Drives.xml for
                 user.preferences.driveMaps, each side's Preferences\Registry\Registry.xml for
-                computer.preferences.registry or user.preferences.registry, each side's
+                each side's preferences.registry or preferences.registryCollections, each side's
                 Preferences\Files\Files.xml for computer.preferences.files or user.preferences.files,
                 each side's Preferences\Folders\Folders.xml for computer.preferences.folders or
                 user.preferences.folders, each side's Preferences\Shortcuts\Shortcuts.xml for
@@ -552,8 +552,11 @@ function New-GroupPolicyTemplate {
                     }
                     New-PreferenceFile @groupArgs -Held $heldFile
                 } else {
+                    # Decision 529: the side's registry collections, each holding its items.
                     $items = @($Declared."$($content.Side)PreferenceRegistryItem")
-                    New-PreferenceFile -RegistryItem $items -Side $content.Side -Held $heldFile
+                    $collections = @($Declared."$($content.Side)PreferenceRegistryCollection")
+                    $fileArgs = @{ RegistryItem = $items; RegistryCollection = $collections; Side = $content.Side }
+                    New-PreferenceFile @fileArgs -Held $heldFile
                 }
 
                 if ($null -ne $nextFile) {
@@ -707,7 +710,8 @@ function New-GroupPolicyTemplate {
             $accounts = @($Declared."${side}PreferenceLocalGroup") + @($Declared."${side}PreferenceLocalUser")
             $types = @(
                 if ($side -eq 'User' -and @($Declared.UserPreferenceDriveMap).Count -gt 0) { 'Drives' }
-                if (@($Declared."${side}PreferenceRegistryItem").Count -gt 0) { 'Registry' }
+                if (@($Declared."${side}PreferenceRegistryItem").Count -gt 0 -or
+                    @($Declared."${side}PreferenceRegistryCollection").Count -gt 0) { 'Registry' }
                 if (@($Declared."${side}PreferenceManagedFile").Count -gt 0) { 'Files' }
                 if (@($Declared."${side}PreferenceManagedFolder").Count -gt 0) { 'Folders' }
                 if (@($Declared."${side}PreferenceShortcut").Count -gt 0) { 'Shortcuts' }

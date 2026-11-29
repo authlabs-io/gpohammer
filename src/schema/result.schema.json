@@ -87,7 +87,8 @@
           "type": "object",
           "not": { "required": ["Object"] },
           "additionalProperties": { "$ref": "#/$defs/value" }
-        }
+        },
+        { "$ref": "#/$defs/preferenceRegistryCollection" }
       ]
     },
     "gpoPermission": {
@@ -324,11 +325,31 @@
             { "type": "array", "items": { "type": "string" } }
           ]
         },
+        "Collection": {
+          "description": "The registry collection the item sits in, as a list of one name; empty at the top of the file; a result written before registry collections leaves it out (project decision 529).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "Description": { "$ref": "#/$defs/text" },
         "StopOnError": { "type": ["boolean", "null"] },
         "RunAsUser": { "type": ["boolean", "null"] },
         "RemoveWhenNotApplied": { "type": ["boolean", "null"] },
         "ApplyOnce": { "type": ["boolean", "null"] },
+        "Target": { "$ref": "#/$defs/preferenceTarget" }
+      }
+    },
+    "preferenceRegistryCollection": {
+      "description": "A registry collection's own settings (project decision 529); its items are values of their own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Name", "Disabled", "StopOnError", "RunAsUser", "Description", "Target"],
+      "properties": {
+        "Object": { "const": "PreferenceRegistryCollection" },
+        "Name": { "$ref": "#/$defs/text" },
+        "Disabled": { "type": ["boolean", "null"] },
+        "StopOnError": { "type": ["boolean", "null"] },
+        "RunAsUser": { "type": ["boolean", "null"] },
+        "Description": { "$ref": "#/$defs/text" },
         "Target": { "$ref": "#/$defs/preferenceTarget" }
       }
     },

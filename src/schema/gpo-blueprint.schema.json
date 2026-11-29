@@ -1197,7 +1197,7 @@
           "$comment": "PRD-0010.",
           "x-node": "user.preferences.windows.registry",
           "x-label": "Registry",
-          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; collections are refused.",
+          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
           "x-means": "The GPO holds no registry preference item; apply removes any it has.",
           "x-keywords": [
             "registry preference",
@@ -1209,6 +1209,25 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/registryItem"
+          }
+        },
+        "registryCollections": {
+          "$comment": "Project decision 529.",
+          "x-node": "user.preferences.windows.registry-collections",
+          "x-label": "Registry collections",
+          "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+          "x-means": "The GPO holds no registry collection; apply removes any it has.",
+          "x-keywords": [
+            "registry collection",
+            "group registry items",
+            "registry folder"
+          ],
+          "x-unique": [
+            "name"
+          ],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/registryCollection"
           }
         },
         "files": {
@@ -1637,7 +1656,7 @@
           "$comment": "PRD-0010.",
           "x-node": "computer.preferences.windows.registry",
           "x-label": "Registry",
-          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; collections are refused.",
+          "description": "The registry values and keys the GPO sets, in GPMC's order. An item manages one value, a key's default value, or a key on its own; it may name one collection of the side's registryCollections to sit in (one level only).",
           "x-means": "The GPO holds no registry preference item; apply removes any it has.",
           "x-keywords": [
             "registry preference",
@@ -1649,6 +1668,25 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/registryItem"
+          }
+        },
+        "registryCollections": {
+          "$comment": "Project decision 529.",
+          "x-node": "computer.preferences.windows.registry-collections",
+          "x-label": "Registry collections",
+          "description": "The registry collections the GPO holds, one level deep: a named folder of registry items with its own options, description and item-level targeting. An item sits in one by naming it in its collection field. A collection inside a collection is refused.",
+          "x-means": "The GPO holds no registry collection; apply removes any it has.",
+          "x-keywords": [
+            "registry collection",
+            "group registry items",
+            "registry folder"
+          ],
+          "x-unique": [
+            "name"
+          ],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/registryCollection"
           }
         },
         "files": {
@@ -3339,6 +3377,105 @@
         }
       }
     },
+    "collectionOptions": {
+      "$comment": "The Common tab options of a registry collection (project decision 529): only these two.",
+      "x-label": "Common options",
+      "description": "The options on GPMC's Common tab that a registry collection has: error handling and, on the user side, security context.",
+      "x-means": "Every option at its default, as each option says.",
+      "x-keywords": [
+        "common tab",
+        "collection options"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stopOnError": {
+          "x-label": "Stop processing items in this extension if an error occurs on this item",
+          "description": "Ticked, a failure of this collection stops the remaining items of the same preference type in this GPO. The default lets the others process.",
+          "x-means": "Unticked.",
+          "x-keywords": [
+            "continue on error",
+            "error handling",
+            "bypass errors"
+          ],
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "x-label": "Run in logged-on user's security context (user policy option)",
+          "description": "Ticked, the collection is processed as the logged-on user rather than as SYSTEM. Refused on the computer side, where GPMC greys it out.",
+          "x-means": "Unticked.",
+          "x-keywords": [
+            "security context",
+            "run as user",
+            "SYSTEM account"
+          ],
+          "type": "boolean"
+        }
+      }
+    },
+    "registryCollection": {
+      "$comment": "Project decision 529.",
+      "description": "One registry collection: a name, with optional disabled, options, description and item-level targeting. Its items are the registry items that name it in their collection field.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "x-label": "Name",
+          "description": "The collection's name, which registry items name in their collection field. Unique within the side.",
+          "x-means": "Required: a collection has no meaning without a name.",
+          "x-keywords": [
+            "collection name",
+            "folder name"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "disabled": {
+          "x-label": "Disabled",
+          "description": "Ticked, the collection and its items are not applied.",
+          "x-means": "Unticked: the collection applies.",
+          "x-keywords": [
+            "disable collection",
+            "turn off items"
+          ],
+          "type": "boolean"
+        },
+        "options": {
+          "$ref": "#/$defs/collectionOptions"
+        },
+        "description": {
+          "x-label": "Description",
+          "description": "The Common tab's Description: free text kept with the collection, such as a change reference.",
+          "x-means": "No description.",
+          "x-keywords": [
+            "comment",
+            "change reference",
+            "notes"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "preferenceTargets": {
+          "$ref": "#/$defs/preferenceTargets"
+        },
+        "targets": {
+          "x-label": "Item-level targeting",
+          "description": "Which of the collection's targeting items decide whether it applies: their names joined by -and, -or, -not and parentheses, such as 'hrStaff -and -not laptops'. Mixing -and with -or at one level needs parentheses.",
+          "x-means": "Empty text: no item-level targeting, so the collection applies wherever the GPO does.",
+          "x-keywords": [
+            "targeting expression",
+            "apply only to",
+            "filter by group"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        }
+      }
+    },
     "registryItem": {
       "$comment": "Project decisions 147-151, 210.",
       "description": "One preference registry item: a value, a key's default value (valueName (Default)) or a key on its own (no valueName); valueType and valueData unless it is a key on its own or a delete. valueData is in its type's natural form: text, a list of text for REG_MULTI_SZ, a number unquoted in decimal or in hex with 0x, binary as hex in quotes; the engine checks it against valueType.",
@@ -3350,6 +3487,25 @@
         "keyPath"
       ],
       "properties": {
+        "collection": {
+          "$comment": "Project decision 529.",
+          "x-label": "Collection",
+          "description": "The name of the side's registry collection the item sits in, as a list of one name. More than one name (a nested collection) is refused.",
+          "x-means": "The item is not in a collection.",
+          "x-keywords": [
+            "registry collection",
+            "group",
+            "folder"
+          ],
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "action": {
           "x-label": "Action",
           "description": "What the item does to the registry value or key.",

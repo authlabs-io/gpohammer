@@ -438,14 +438,17 @@ $script:ImportContentGpo = {
 
         $parts["${side}Certificate"] = $certificates
         $registryItems = @()
+        $registryCollections = @()
         $xml = $Template."${side}RegistryXml"
 
         if ($null -ne $xml) {
             $itemArgs = @{ PreferenceFile = $xml; Side = $side; NtAccountName = $Snapshot.NtAccountName }
             $registryItems = @(Get-PreferenceRegistryItem @itemArgs)
+            $registryCollections = @(Get-PreferenceRegistryCollection @itemArgs)
         }
 
         $parts["${side}PreferenceRegistryItem"] = $registryItems
+        $parts["${side}PreferenceRegistryCollection"] = $registryCollections
         $managedFiles = @()
         $xml = $Template."${side}FilesXml"
 

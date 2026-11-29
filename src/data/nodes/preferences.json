@@ -48,13 +48,26 @@
     "parent": "user.preferences.windows",
     "label": "Registry",
     "page": true,
-    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. An item may sit in one registry collection of its side by naming it in collection; a collection inside a collection is refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.registry",
       "value": [
         { "action": "update", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\App", "valueName": "Theme", "valueType": "REG_SZ", "valueData": "dark" },
         { "action": "create", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\App", "valueName": "Level", "valueType": "REG_DWORD", "valueData": 5 },
         { "action": "delete", "hive": "HKEY_CURRENT_USER", "keyPath": "Software\\Example\\Old" }
+      ]
+    }
+  },
+  {
+    "id": "user.preferences.windows.registry-collections",
+    "parent": "user.preferences.windows",
+    "label": "Registry collections",
+    "page": true,
+    "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+    "example": {
+      "at": "$.user.preferences.registryCollections",
+      "value": [
+        { "name": "Example settings", "description": "Registry items for the example application." }
       ]
     }
   },
@@ -193,13 +206,26 @@
     "parent": "computer.preferences.windows",
     "label": "Registry",
     "page": true,
-    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. Collections, which the Registry Wizard and the New menu can make, are refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item manages one registry value, a key's default value (valueName (Default)) or a key on its own (no valueName). A key on its own and a delete state no valueType or valueData. An item may sit in one registry collection of its side by naming it in collection; a collection inside a collection is refused. Registry items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.registry",
       "value": [
         { "action": "update", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\App", "valueName": "Mode", "valueType": "REG_SZ", "valueData": "managed" },
         { "action": "create", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\App", "valueName": "Level", "valueType": "REG_DWORD", "valueData": 5 },
         { "action": "delete", "hive": "HKEY_LOCAL_MACHINE", "keyPath": "SOFTWARE\\Example\\Old" }
+      ]
+    }
+  },
+  {
+    "id": "computer.preferences.windows.registry-collections",
+    "parent": "computer.preferences.windows",
+    "label": "Registry collections",
+    "page": true,
+    "note": "A collection is a named folder of registry items with its own options, description and item-level targeting, one level deep. An item sits in one by naming it in its collection field; a name the side does not declare is refused. A collection that the file leaves out is drift, and apply removes it.",
+    "example": {
+      "at": "$.computer.preferences.registryCollections",
+      "value": [
+        { "name": "Example settings", "description": "Registry items for the example application." }
       ]
     }
   },

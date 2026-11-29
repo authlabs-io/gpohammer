@@ -36,7 +36,8 @@ $script:GpoHammerExitCode = @{
 $script:GpoHammerContentPart = [string[]]@(
     'computer.policies', 'computer.registry', 'computer.certificates', 'user.policies', 'user.registry',
     'user.certificates', 'computer.securityTemplate', 'user.preferences.driveMaps',
-    'computer.preferences.registry', 'user.preferences.registry', 'computer.preferences.files',
+    'computer.preferences.registry', 'user.preferences.registry', 'computer.preferences.registryCollections',
+    'user.preferences.registryCollections', 'computer.preferences.files',
     'user.preferences.files', 'computer.preferences.folders', 'user.preferences.folders',
     'computer.preferences.shortcuts', 'user.preferences.shortcuts', 'computer.preferences.scheduledTasks',
     'user.preferences.scheduledTasks', 'computer.preferences.localGroups', 'user.preferences.localGroups',

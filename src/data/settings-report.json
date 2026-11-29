@@ -243,6 +243,7 @@
     { "at": "registry", "name": "{key}\\{value}", "order": false },
     { "at": "preferences.driveMaps", "kind": "Drive Map (Drive: {letter})", "name": "{letter}:" },
     { "at": "preferences.registry", "name": "{valueName}" },
+    { "at": "preferences.registryCollections", "name": "{name}" },
     { "at": "preferences.files", "kind": "File (Target Path: {destinationFile})", "name": "{destinationFile:leaf}" },
     { "at": "preferences.folders", "kind": "Folder (Path: {path})", "name": "{path:leaf}" },
     { "at": "preferences.shortcuts", "kind": "Shortcut (Path: {shortcutPath})", "name": "{shortcutPath:leaf}" },
