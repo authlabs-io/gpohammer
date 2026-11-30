@@ -97,6 +97,16 @@ $script:GroupPolicyTemplateShare = {
     "\\$Server\SYSVOL"
 }
 
+# Refuses when the server's SYSVOL Policies folder does not answer. Get-DomainSnapshot asks it too.
+$script:GroupPolicyTemplateReach = {
+    param ([string]$Policies, [string]$Server)
+
+    if (-not (Test-Path -LiteralPath $Policies -PathType Container)) {
+        $text = "Cannot reach '$Policies' on '$Server' over SMB (TCP 445)"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
+    }
+}
+
 # One GPT file through its codec, or null when the file is absent. A codec refusal keeps its category
 # and gains the GPO and the file; any other failure is a Precondition refusal with the cause.
 $script:GroupPolicyTemplateFile = {
@@ -315,11 +325,7 @@ function Get-GroupPolicyTemplate {
             $policies = $share + '\' + $found.Groups['domain'].Value + '\Policies'
 
             if (-not $reached.Contains($policies)) {
-                if (-not (Test-Path -LiteralPath $policies -PathType Container)) {
-                    $text = "Cannot reach '$policies' on '$Server' over SMB (TCP 445)"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
-                }
-
+                & $script:GroupPolicyTemplateReach -Policies $policies -Server $Server
                 $null = $reached.Add($policies)
             }
 

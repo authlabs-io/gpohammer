@@ -68,8 +68,33 @@ $script:CertificateDerId = 32
 # The properties derived from the certificate, which a blob may hold in any order and subset
 # (decision 118 item 9).
 $script:CertificateDerivedId = @(3, 4, 15, 20, 25, 92)
-$script:CertificateSha256Rsa = '1.2.840.113549.1.1.11'
+# Per key algorithm, the signature algorithms supported in a trust store and the hash property 15
+# takes for each: RSA with SHA-1 and SHA-256 are seen in GPOs (decisions 118, 538), the others
+# measured from crypt32.dll alone (decision 539).
 $script:CertificateRsa = '1.2.840.113549.1.1.1'
+$script:CertificateEc = '1.2.840.10045.2.1'
+$script:CertificateSignatureHash = @{
+    $script:CertificateRsa = @{
+        '1.2.840.113549.1.1.5'  = 'SHA1'
+        '1.2.840.113549.1.1.11' = 'SHA256'
+        '1.2.840.113549.1.1.12' = 'SHA384'
+        '1.2.840.113549.1.1.13' = 'SHA512'
+    }
+    $script:CertificateEc  = @{
+        '1.2.840.10045.4.3.2' = 'SHA256'
+        '1.2.840.10045.4.3.3' = 'SHA384'
+        '1.2.840.10045.4.3.4' = 'SHA512'
+    }
+}
+# The key length of each curve supported (decision 539), by the key's parameters, in hex: the DER
+# of the curve's name. P-256, P-384 and P-521.
+$script:CertificateCurveBit = @{
+    '06082A8648CE3D030107' = 256
+    '06052B81040022'       = 384
+    '06052B81040023'       = 521
+}
+$script:CertificateSupported = 'an RSA key signed with SHA-1, SHA-256, SHA-384 or SHA-512, or a P-256, ' +
+'P-384 or P-521 key signed with ECDSA and SHA-256, SHA-384 or SHA-512'
 
 # A store's name as the definition spells it, from any case; null for a store not on the side.
 $script:CertificateStoreName = {
@@ -110,9 +135,10 @@ $script:CertificateX509 = {
 }
 
 # The values of the derived properties (decision 118 items 1 and 9), by ID: 3 SHA-1 of the
-# certificate, 4 MD5 of it, 15 SHA-256 of its signed part, 20 its subject key identifier or else the
-# SHA-1 of its SubjectPublicKeyInfo, 25 MD5 of the public key's bits, 92 the key length in bits.
-# 15 and 92 are $null outside the captured shape, an RSA key signed with SHA-256.
+# certificate, 4 MD5 of it, 15 its signed part under its signature's hash, 20 its subject key
+# identifier or else the SHA-1 of its SubjectPublicKeyInfo, 25 MD5 of the public key's bits, 92 the
+# key length in bits. Both 15 and 92 are $null for a key that is neither RSA nor on a supported
+# curve, and 15 also for a signature not in CertificateSignatureHash for the key (decision 539).
 $script:CertificateDerived = {
     param ([byte[]]$Der)
 
@@ -124,14 +150,25 @@ $script:CertificateDerived = {
     $values[92] = $null
     $reader = [System.Formats.Asn1.AsnReader]::new($Der, [System.Formats.Asn1.AsnEncodingRules]::DER)
     $signed = $reader.ReadSequence().ReadEncodedValue().ToArray()
-    $isRsa = $x509.PublicKey.Oid.Value -eq $script:CertificateRsa
+    $keyOid = $x509.PublicKey.Oid.Value
+    $bits = $null
 
-    if ($x509.SignatureAlgorithm.Value -eq $script:CertificateSha256Rsa -and $isRsa) {
-        $values[15] = [System.Security.Cryptography.SHA256]::HashData($signed)
+    if ($keyOid -eq $script:CertificateRsa) {
+        $bits = $x509.PublicKey.GetRSAPublicKey().KeySize
+    } elseif ($keyOid -eq $script:CertificateEc) {
+        $curve = [System.Convert]::ToHexString($x509.PublicKey.EncodedParameters.RawData)
+        $bits = $script:CertificateCurveBit[$curve]
     }
 
-    if ($isRsa) {
-        $values[92] = [System.BitConverter]::GetBytes([uint32]$x509.PublicKey.GetRSAPublicKey().KeySize)
+    if ($null -ne $bits) {
+        $values[92] = [System.BitConverter]::GetBytes([uint32]$bits)
+        $hash = $script:CertificateSignatureHash[$keyOid][$x509.SignatureAlgorithm.Value]
+
+        if ($null -ne $hash) {
+            $hasher = [System.Security.Cryptography.IncrementalHash]::CreateHash($hash)
+            $hasher.AppendData($signed)
+            $values[15] = $hasher.GetHashAndReset()
+        }
     }
 
     $identifier = $null
@@ -615,8 +652,7 @@ $script:CertificateBlobCheck = {
         }
 
         if ($null -eq $derived[$id]) {
-            & $refuse ("holds property $id, which GPMC is seen writing only for an RSA key signed with " +
-                'SHA-256')
+            & $refuse "holds property $id, which is supported only for $($script:CertificateSupported)"
         }
 
         if (-not [System.Linq.Enumerable]::SequenceEqual($derived[$id], $byId[$id])) {
@@ -902,8 +938,8 @@ function New-Certificate {
             Emits one GpoHammer.Certificate (see Get-Certificate) for a definition's entry. Refused,
             Category Schema (ADR-0008 rule 15, project decision 118): a store the side does not
             take; a file that is not one X.509 certificate; a thumbprint that is not the file's;
-            owner or keyProvider outside EFS; and a certificate in a store whose blob GPMC is seen
-            writing only for an RSA key signed with SHA-256, when it is not one (build choice 5).
+            owner or keyProvider outside EFS; and, in a store whose blob holds property 15 or 92, a
+            certificate whose key or signature is not supported (project decision 539).
 
         .PARAMETER Side
             Machine or User.
@@ -1009,8 +1045,7 @@ function New-Certificate {
 
         foreach ($id in $script:CertificateProperty[$Store]) {
             if ($script:CertificateDerivedId -contains $id -and $null -eq $derived[$id]) {
-                & $refuse ("is not an RSA key signed with SHA-256; GPMC is seen writing $Store certificates " +
-                    'only for those')
+                & $refuse ("is not supported in $Store, which takes only " + $script:CertificateSupported)
             }
         }
 

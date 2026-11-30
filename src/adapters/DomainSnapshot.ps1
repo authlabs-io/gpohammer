@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 # The domain snapshot - every domain read import and plan share, made once from the PDC emulator
 # (ADR-0005 rule 1). It composes the adapters that read each part; each refuses as its own help
-# says, and those refusals pass through unchanged.
+# says. Those refusals pass through, but for a GPO's own when import collects them (decision 540).
 
 $script:DomainSnapshotAdr = 'docs/adr/0005-sysvol-write-model.md'
 
@@ -90,7 +90,16 @@ $script:DomainSnapshotPolicyObject = {
             })
     }
 
-    foreach ($one in $item) {
+    , $item
+}
+
+# Refuses an object of that search the account cannot read, and a Windows XP wireless policy.
+$script:DomainSnapshotPolicyCheck = {
+    param ([string]$Server, [object[]]$Item)
+
+    $adr = $script:WiredPolicyAdr
+
+    foreach ($one in $Item) {
         if ([string]$one.ObjectClass -eq '') {
             $text = "Cannot read '$($one.DistinguishedName)' on '$Server': the account running GPOHammer"
             $text += ' needs Read on every object below CN=Policies,CN=System'
@@ -104,8 +113,6 @@ $script:DomainSnapshotPolicyObject = {
             throw [GpoHammerException]::new($text, 'Precondition', $adr)
         }
     }
-
-    , $item
 }
 
 # Each container's index in the snapshot, by GPO GUID.
@@ -315,6 +322,214 @@ $script:DomainSnapshotDeployedPrinter = {
 }
 
 
+# The search's objects checked and read: Wired, Wireless and Printer, each in the containers' order.
+$script:DomainSnapshotPolicy = {
+    param ([string]$Server, [string]$Policies, [object[]]$Item, [object[]]$Container)
+
+    & $script:DomainSnapshotPolicyCheck -Server $Server -Item $Item
+    $objectArgs = @{ Policies = $Policies; Item = $Item; Container = $Container }
+
+    [pscustomobject]@{
+        Wired    = & $script:DomainSnapshotNetworkPolicy @objectArgs -Kind $script:DomainSnapshotWiredKind
+        Wireless = & $script:DomainSnapshotNetworkPolicy @objectArgs -Kind $script:DomainSnapshotWirelessKind
+        Printer  = & $script:DomainSnapshotDeployedPrinter @objectArgs
+    }
+}
+
+# DomainSnapshotPolicy's result with each refusal kept in Refusal (decision 540): each GPO is read
+# with its own objects alone, and one already refused is not read, so its objects are not called
+# misplaced. Every object below no GPO the snapshot holds is checked by itself, for no GPO.
+$script:DomainSnapshotPolicyKept = {
+    param ([string]$Server, [string]$Policies, [object[]]$Item, [object[]]$Container, [object]$Refusal)
+
+    $at = & $script:DomainSnapshotIndex -Container $Container
+    $own = @{}
+    $stray = [System.Collections.Generic.List[object]]::new()
+    $tail = '(?:^|,)CN=(?<gpo>\{[0-9A-Fa-f-]{36}\}),' + [regex]::Escape($Policies) + '$'
+    $read = [pscustomobject]@{
+        Wired    = [object[]]::new($Container.Count)
+        Wireless = [object[]]::new($Container.Count)
+        Printer  = [object[]]::new($Container.Count)
+    }
+
+    foreach ($gpoId in $at.Keys) {
+        $own[$gpoId] = [System.Collections.Generic.List[object]]::new()
+    }
+
+    foreach ($one in $Item) {
+        $where = [regex]::Match([string]$one.DistinguishedName, $tail, 'IgnoreCase')
+        $gpoId = [guid]::Empty
+
+        if ($where.Success -and [guid]::TryParse($where.Groups['gpo'].Value, [ref]$gpoId) -and
+            $own.ContainsKey($gpoId)) {
+            $own[$gpoId].Add($one)
+        } else {
+            $stray.Add($one)
+        }
+    }
+
+    for ($index = 0; $index -lt $Container.Count; $index++) {
+        $gpoId = [guid]$Container[$index].Id
+
+        if (& $script:ImportContentRefused -Refusal $Refusal -Id $gpoId) {
+            continue
+        }
+
+        $keptArgs = @{
+            Refusal  = $Refusal
+            Id       = $gpoId
+            Step     = $script:DomainSnapshotPolicy
+            Argument = @{
+                Server    = $Server
+                Policies  = $Policies
+                Item      = $own[$gpoId].ToArray()
+                Container = @($Container[$index])
+            }
+        }
+        $found = & $script:ImportContentKept @keptArgs
+
+        if ($null -ne $found) {
+            $read.Wired[$index] = $found.Wired[0]
+            $read.Wireless[$index] = $found.Wireless[0]
+            $read.Printer[$index] = $found.Printer[0]
+        }
+    }
+
+    foreach ($one in $stray) {
+        $keptArgs = @{
+            Refusal  = $Refusal
+            Id       = $null
+            Step     = $script:DomainSnapshotPolicy
+            Argument = @{ Server = $Server; Policies = $Policies; Item = @($one); Container = @() }
+        }
+        $null = & $script:ImportContentKept @keptArgs
+    }
+
+    $read
+}
+
+# Each container's GPT, in order, null for one refused, its refusal, naming the GPO, kept in Refusal
+# (decision 540). After a refusal the server's SYSVOL must still answer, or the run stops there:
+# otherwise every GPO would be listed for one fault.
+$script:DomainSnapshotTemplateKept = {
+    param ([string]$Server, [string]$Domain, [object[]]$Container, [object]$Refusal)
+
+    $held = [object[]]::new($Container.Count)
+    $share = & $script:GroupPolicyTemplateShare -Server $Server
+    $policiesPath = '{0}\{1}\Policies' -f $share, $Domain
+    $readOne = {
+        param ([object]$One, [string]$From)
+
+        $One | Get-GroupPolicyTemplate -Server $From
+    }
+
+    for ($index = 0; $index -lt $Container.Count; $index++) {
+        $keptArgs = @{
+            Refusal  = $Refusal
+            Id       = [guid]$Container[$index].Id
+            Step     = $script:ImportContentNamed
+            Argument = @{
+                Container = $Container[$index]
+                Name      = $Container[$index].DisplayName
+                Step      = $readOne
+                Argument  = @{ One = $Container[$index]; From = $Server }
+            }
+        }
+        $template = & $script:ImportContentKept @keptArgs
+
+        # A step that emits nothing emits AutomationNull, which an array would lose when piped.
+        if ($null -ne $template) {
+            $held[$index] = $template
+        }
+
+        if (& $script:ImportContentRefused -Refusal $Refusal -Id $Container[$index].Id) {
+            & $script:GroupPolicyTemplateReach -Policies $policiesPath -Server $Server
+        }
+    }
+
+    , $held
+}
+
+# Adds to Found every SID one GPO's permissions and content hold, and to Place each OU and site its
+# preference targets name. Run through ImportContentNamed, so a refusal names the GPO.
+$script:DomainSnapshotFound = {
+    param ([object]$Container, [object]$Template, [string]$DomainSid, [object]$Found, [object]$Place)
+
+    $Found.AddRange([string[]]@(& $script:DomainSnapshotSid -Sddl $Container.AccessList))
+    $Found.AddRange([string[]]@(& $script:DomainSnapshotSid -Sddl $Template.AccessList))
+
+    if ($null -ne $Template.SecurityTemplate) {
+        $principals = @(Get-Principal -SecurityTemplate $Template.SecurityTemplate)
+        $Found.AddRange([string[]]@($principals | ForEach-Object -Process { $_.Sid }))
+    }
+
+    # A preference target's group (project decision 145), OU and site (decision 295), in
+    # every preference file, settings' included (decision 205).
+    foreach ($xml in @(& $script:PreferenceTargetFile -Template $Template)) {
+        foreach ($item in @($xml.Item)) {
+            $Found.AddRange([string[]]@(& $script:PreferenceTargetSid -Node $item.Node))
+            $Place.AddRange([object[]]@(& $script:PreferenceTargetScope -Node $item.Node))
+        }
+    }
+
+    # A local group member (ADR-0009 rule 4, PRD-0013).
+    foreach ($xml in @($Template.MachineGroupsXml, $Template.UserGroupsXml)) {
+        foreach ($item in @(if ($null -ne $xml) { $xml.Item })) {
+            $Found.AddRange([string[]]@(& $script:PreferenceLocalGroupSid -Node $item.Node))
+        }
+    }
+
+    # A global audit entry's trustee (PRD-0020), a domain alias as the domain's SID.
+    foreach ($row in @(if ($null -ne $Template.AdvancedAuditPolicy) {
+                $Template.AdvancedAuditPolicy.Row
+            })) {
+        if ($row.SettingValue.StartsWith('S:', [System.StringComparison]::Ordinal)) {
+            $descriptorArgs = @{ Text = $row.SettingValue; DomainSid = $DomainSid }
+            $sacl = (Get-SecurityDescriptor @descriptorArgs).Sacl
+            $Found.AddRange([string[]]@($sacl.Entry | Where-Object -FilterScript { $null -ne $_.Sid } |
+                        ForEach-Object -MemberName Sid))
+        }
+    }
+
+    # An EFS agent's owner (project decision 118 item 4). A malformed EFSBlob gives none
+    # here; the certificate reader refuses it by name.
+    foreach ($pol in @($Template.MachineRegistryPol, $Template.UserRegistryPol)) {
+        foreach ($record in @(if ($null -ne $pol) { $pol.Record })) {
+            if ($record.Value -eq $script:CertificateEfsValue -and $record.Type -eq 3) {
+                $agents = & $script:CertificateEfsRead -Data $record.Data
+
+                foreach ($agent in @(if ($null -ne $agents) { $agents })) {
+                    if ($null -ne $agent.Sid) {
+                        $Found.Add($agent.Sid)
+                    }
+                }
+            }
+        }
+    }
+
+    # Each principal a firewall rule or IPsec tunnel list names (PRD-0017, PRD-0018), so
+    # import and plan name it.
+    $machinePol = $Template.MachineRegistryPol
+    $firewallRecords = @(if ($null -ne $machinePol) { $machinePol.Record })
+    $sidArgs = @{ Record = $firewallRecords; DomainSid = $DomainSid }
+    $Found.AddRange([string[]]@(& $script:FirewallRecordSid @sidArgs))
+    # Each user an AppLocker rule names (PRD-0023).
+    $Found.AddRange([string[]]@(& $script:RuleCollectionRecordSid -Record $firewallRecords))
+
+    # Each redirection group a fdeploy1.ini holds (PRD-0016), written lower-case; Everyone,
+    # a basic folder's, is not a group to name.
+    $fdeploy = $Template.FdeployIni
+
+    foreach ($folder in @(if ($null -ne $fdeploy) { $fdeploy.Folder })) {
+        foreach ($section in @($folder.Section)) {
+            if ($section.Sid -cne $script:RedirectedFolderEveryone.ToLowerInvariant()) {
+                $Found.Add($section.Sid.ToUpperInvariant())
+            }
+        }
+    }
+}
+
+
 function Get-DomainSnapshot {
     <#
         .SYNOPSIS
@@ -361,10 +576,13 @@ function Get-DomainSnapshot {
                 in any GPO names and in -TargetScope (project decision 295);
               - Unreadable, each GPO the account cannot read, as { Id, DistinguishedName } in GUID
                 order: empty unless -SkipUnreadable (PRD-0038). Such a GPO, and every object below
-                it, is in no other property.
+                it, is in no other property;
+              - Refused, each refusal -CollectRefusal kept, as { Id, Exception }, at most one for each
+                GPO: Id is the GPO's, or null for an object below no GPO; empty without the switch.
 
-            Refused as each adapter it calls refuses; nothing is caught here. Without
-            -SkipUnreadable, a GPO the account cannot read is refused (project decision 40).
+            Refused as each adapter it calls refuses; without -CollectRefusal, nothing is caught
+            here. Without -SkipUnreadable, a GPO the account cannot read is refused (project
+            decision 40).
 
         .PARAMETER Server
             The PDC emulator, from Get-PdcEmulator (ADR-0005 rule 1).
@@ -390,6 +608,15 @@ function Get-DomainSnapshot {
             Leaves out each GPO the account cannot read, and everything below it, listing it in
             Unreadable rather than refusing: a mirror's run (PRD-0038). A domain import and plan
             leave it out.
+
+        .PARAMETER CollectRefusal
+            Keeps the refusal of a GPO's template, of its objects or of its SIDs in Refused, and
+            reads the other GPOs, for ConvertTo-DeclarationSet to refuse them all together (project
+            decision 540): a domain import and a mirror's run. A refused GPO stays in
+            GroupPolicyContainer, with null for its template, policies and printers. What is not
+            one GPO's content still stops the read: the directory search, the containers, WMI
+            filters and scopes, the central store, the name lookups, and a SYSVOL share that no
+            longer answers. Plan and one GPO's import leave it out.
 
         .EXAMPLE
             $snapshot = Get-DomainSnapshot -Server $pdc.Name
@@ -436,7 +663,11 @@ function Get-DomainSnapshot {
 
         # Leave out each GPO the account cannot read, listing it in Unreadable.
         [Parameter()]
-        [switch]$SkipUnreadable
+        [switch]$SkipUnreadable,
+
+        # Keep each GPO's refusal in Refused and read the others.
+        [Parameter()]
+        [switch]$CollectRefusal
     )
 
     process {
@@ -456,15 +687,33 @@ function Get-DomainSnapshot {
                 ForEach-Object -Process {
                     [pscustomobject]@{ Id = $_.Id; DistinguishedName = $_.DistinguishedName }
                 })
-        $templates = @($containers | Get-GroupPolicyTemplate -Server $Server)
+        $refusals = $null
+
+        if ($CollectRefusal) {
+            $refusals = [System.Collections.Generic.List[object]]::new()
+            $templateArgs = @{
+                Server    = $Server
+                Domain    = $domain.DNSRoot
+                Container = $containers
+                Refusal   = $refusals
+            }
+            $templates = & $script:DomainSnapshotTemplateKept @templateArgs
+        } else {
+            $templates = @($containers | Get-GroupPolicyTemplate -Server $Server)
+        }
+
         $filters = @(Get-WmiFilter -Server $Server)
         $policies = "CN=Policies,CN=System,$($domain.DistinguishedName)"
         $objectSkip = [string[]]@($unreadable | ForEach-Object -MemberName 'DistinguishedName')
         $policyObject = & $script:DomainSnapshotPolicyObject -Server $Server -Policies $policies -Skip $objectSkip
-        $objectArgs = @{ Policies = $policies; Item = $policyObject; Container = $containers }
-        $wired = & $script:DomainSnapshotNetworkPolicy @objectArgs -Kind $script:DomainSnapshotWiredKind
-        $wireless = & $script:DomainSnapshotNetworkPolicy @objectArgs -Kind $script:DomainSnapshotWirelessKind
-        $printers = & $script:DomainSnapshotDeployedPrinter @objectArgs
+        $objectArgs = @{ Server = $Server; Policies = $policies; Item = $policyObject; Container = $containers }
+
+        if ($CollectRefusal) {
+            $policyRead = & $script:DomainSnapshotPolicyKept @objectArgs -Refusal $refusals
+        } else {
+            $policyRead = & $script:DomainSnapshotPolicy @objectArgs
+        }
+
         $scopes = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
 
         if ($PSCmdlet.ParameterSetName -eq 'Named') {
@@ -491,78 +740,29 @@ function Get-DomainSnapshot {
         $places = [System.Collections.Generic.List[object]]::new()
 
         for ($index = 0; $index -lt $containers.Count; $index++) {
-            $found.AddRange([string[]]@(& $script:DomainSnapshotSid -Sddl $containers[$index].AccessList))
-            $found.AddRange([string[]]@(& $script:DomainSnapshotSid -Sddl $templates[$index].AccessList))
-
-            if ($null -ne $templates[$index].SecurityTemplate) {
-                $principals = @(Get-Principal -SecurityTemplate $templates[$index].SecurityTemplate)
-                $found.AddRange([string[]]@($principals | ForEach-Object -Process { $_.Sid }))
+            if (& $script:ImportContentRefused -Refusal $refusals -Id $containers[$index].Id) {
+                continue
             }
 
-            # A preference target's group (project decision 145), OU and site (decision 295), in
-            # every preference file, settings' included (decision 205).
-            foreach ($xml in @(& $script:PreferenceTargetFile -Template $templates[$index])) {
-                foreach ($item in @($xml.Item)) {
-                    $found.AddRange([string[]]@(& $script:PreferenceTargetSid -Node $item.Node))
-                    $places.AddRange([object[]]@(& $script:PreferenceTargetScope -Node $item.Node))
+            $namedArgs = @{
+                Container = $containers[$index]
+                Name      = $containers[$index].DisplayName
+                Step      = $script:DomainSnapshotFound
+                Argument  = @{
+                    Container = $containers[$index]
+                    Template  = $templates[$index]
+                    DomainSid = $domain.DomainSID.Value
+                    Found     = $found
+                    Place     = $places
                 }
             }
-
-            # A local group member (ADR-0009 rule 4, PRD-0013).
-            foreach ($xml in @($templates[$index].MachineGroupsXml, $templates[$index].UserGroupsXml)) {
-                foreach ($item in @(if ($null -ne $xml) { $xml.Item })) {
-                    $found.AddRange([string[]]@(& $script:PreferenceLocalGroupSid -Node $item.Node))
-                }
+            $keptArgs = @{
+                Refusal  = $refusals
+                Id       = [guid]$containers[$index].Id
+                Step     = $script:ImportContentNamed
+                Argument = $namedArgs
             }
-
-            # A global audit entry's trustee (PRD-0020), a domain alias as the domain's SID.
-            foreach ($row in @(if ($null -ne $templates[$index].AdvancedAuditPolicy) {
-                        $templates[$index].AdvancedAuditPolicy.Row
-                    })) {
-                if ($row.SettingValue.StartsWith('S:', [System.StringComparison]::Ordinal)) {
-                    $descriptorArgs = @{ Text = $row.SettingValue; DomainSid = $domain.DomainSID.Value }
-                    $sacl = (Get-SecurityDescriptor @descriptorArgs).Sacl
-                    $found.AddRange([string[]]@($sacl.Entry | Where-Object -FilterScript { $null -ne $_.Sid } |
-                                ForEach-Object -MemberName Sid))
-                }
-            }
-
-            # An EFS agent's owner (project decision 118 item 4). A malformed EFSBlob gives none
-            # here; the certificate reader refuses it by name.
-            foreach ($pol in @($templates[$index].MachineRegistryPol, $templates[$index].UserRegistryPol)) {
-                foreach ($record in @(if ($null -ne $pol) { $pol.Record })) {
-                    if ($record.Value -eq $script:CertificateEfsValue -and $record.Type -eq 3) {
-                        $agents = & $script:CertificateEfsRead -Data $record.Data
-
-                        foreach ($agent in @(if ($null -ne $agents) { $agents })) {
-                            if ($null -ne $agent.Sid) {
-                                $found.Add($agent.Sid)
-                            }
-                        }
-                    }
-                }
-            }
-
-            # Each principal a firewall rule or IPsec tunnel list names (PRD-0017, PRD-0018), so
-            # import and plan name it.
-            $machinePol = $templates[$index].MachineRegistryPol
-            $firewallRecords = @(if ($null -ne $machinePol) { $machinePol.Record })
-            $sidArgs = @{ Record = $firewallRecords; DomainSid = $domain.DomainSID.Value }
-            $found.AddRange([string[]]@(& $script:FirewallRecordSid @sidArgs))
-            # Each user an AppLocker rule names (PRD-0023).
-            $found.AddRange([string[]]@(& $script:RuleCollectionRecordSid -Record $firewallRecords))
-
-            # Each redirection group a fdeploy1.ini holds (PRD-0016), written lower-case; Everyone,
-            # a basic folder's, is not a group to name.
-            $fdeploy = $templates[$index].FdeployIni
-
-            foreach ($folder in @(if ($null -ne $fdeploy) { $fdeploy.Folder })) {
-                foreach ($section in @($folder.Section)) {
-                    if ($section.Sid -cne $script:RedirectedFolderEveryone.ToLowerInvariant()) {
-                        $found.Add($section.Sid.ToUpperInvariant())
-                    }
-                }
-            }
+            & $script:ImportContentKept @keptArgs
         }
 
         $found.AddRange($Sid)
@@ -630,15 +830,16 @@ function Get-DomainSnapshot {
             GroupPolicyContainer = $containers
             GroupPolicyTemplate  = $templates
             WmiFilter            = $filters
-            WiredPolicy          = $wired
-            WirelessPolicy       = $wireless
-            DeployedPrinter      = $printers
+            WiredPolicy          = $policyRead.Wired
+            WirelessPolicy       = $policyRead.Wireless
+            DeployedPrinter      = $policyRead.Printer
             Scope                = $scopes
             CentralStore         = $store
             NtAccountName        = $names
             NtAccountSid         = $accounts
             ScopePresence        = $presence
             Unreadable           = $unreadable
+            Refused              = [object[]]@(if ($null -ne $refusals) { $refusals })
         }
     }
 }

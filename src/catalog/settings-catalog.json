@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.8",
+  "catalogVersion": "0.9.9",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",

@@ -733,8 +733,9 @@ function Invoke-Mirror {
             line, "The settings reports were not all written", and the run stays Mirrored.
 
             A refusal from any step is returned on the result, with no files listed when it comes
-            before policy/ is changed, and writes no error record. Any other exception is a bug and
-            passes through.
+            before policy/ is changed, and writes no error record. A readable GPO that cannot be
+            mirrored does not stop the run from checking the others: one refusal lists them all,
+            each GPO once with its first error. Any other exception is a bug and passes through.
 
             Every run that got past the role check, refused or not, then writes the file
             last-mirror.json in the .gpohammer folder beside policy/ (not in policy/): its time,
@@ -829,7 +830,7 @@ function Invoke-Mirror {
                 $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
                 $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
                 $null = Test-Prerequisite -Server $server
-                $snapshot = Get-DomainSnapshot -Server $server -SkipUnreadable
+                $snapshot = Get-DomainSnapshot -Server $server -SkipUnreadable -CollectRefusal
                 $skipped = @($snapshot.Unreadable)
                 $existing = $null
                 $kept = @{}

@@ -112,10 +112,12 @@ function Import-DeclarationSet {
             run; Refusal, null or the refusal record.
 
             Writes only into a folder that does not exist or holds no file.
-            A GpoHammerException from any step is a refusal: the import stops there and returns a
-            Refused result with no files and no cleanups, and writes no error record. A refusal
-            before the write leaves the folder as it was. Any other exception is a bug and passes
-            through.
+            A GpoHammerException from any step is a refusal: the import returns a Refused result
+            with no files and no cleanups, and writes no error record. A GPO that cannot be imported
+            does not stop the import from checking the others: one refusal lists them all, each GPO
+            once with its first error, so a GPO with several needs another run. A failure to read
+            the domain itself stops the import there. A refusal before the write leaves the folder
+            as it was. Any other exception is a bug and passes through.
 
             With -Gpo or -Name, imports one GPO into the existing policy/:
             Mode Gpo. It reads policy/ (Get-DeclarationSet), the domain with the link orders'
@@ -321,7 +323,7 @@ function Import-DeclarationSet {
                     $applyGroup = (Get-SettingsFile -Path $settingsPath).ApplyGroup
                 }
 
-                $snapshot = Get-DomainSnapshot -Server $server
+                $snapshot = Get-DomainSnapshot -Server $server -CollectRefusal
                 $contentArgs = @{ DomainSnapshot = $snapshot; Expanded = $Expanded; ApplyGroup = $applyGroup }
                 $content = ConvertTo-DeclarationSet @contentArgs
 

@@ -70,19 +70,101 @@ $script:ImportContentNamed = {
     }
 }
 
-# Names each object, and an error line for each name a later object makes again. Emits one object:
-# Name (each object's ID to its name) and Errors.
+# Whether Refusal, a list of { Id, Exception } or null, holds one for the GPO with this ID.
+$script:ImportContentRefused = {
+    param ([object]$Refusal, [guid]$Id)
+
+    $null -ne $Refusal -and @($Refusal | Where-Object -FilterScript { $_.Id -eq $Id }).Count -gt 0
+}
+
+# Runs one step of a domain import. Project decision 540: its refusal goes into Refusal, with the ID
+# of the GPO it is about (null for none), and the import goes on to the next GPO; a GPO already
+# there is not added again. With no list, the refusal passes through. A step emits nothing when it
+# is refused part way only if it emits at its end, so a caller asks ImportContentRefused.
+$script:ImportContentKept = {
+    param ([object]$Refusal, [object]$Id, [scriptblock]$Step, [hashtable]$Argument)
+
+    try {
+        & $Step @Argument
+    } catch [GpoHammerException] {
+        if ($null -eq $Refusal) {
+            throw
+        }
+
+        if ($null -eq $Id -or -not (& $script:ImportContentRefused -Refusal $Refusal -Id $Id)) {
+            $Refusal.Add([pscustomobject]@{ Id = $Id; Exception = $_.Exception })
+        }
+    }
+}
+
+# Refuses a domain import for what Refusal holds, if anything (project decision 540): one refusal
+# unchanged; several as one refusal listing each, its category theirs when they share one.
+$script:ImportContentRefuse = {
+    param ([object]$Refusal)
+
+    $all = @($Refusal | ForEach-Object -MemberName Exception)
+
+    if ($all.Count -eq 1) {
+        throw $all[0]
+    }
+
+    if ($all.Count -gt 1) {
+        $text = "Import cannot take the domain as it is ($($all.Count) errors; a GPO is listed once, with " +
+        'its first error):'
+
+        foreach ($one in $all) {
+            $text += "`n  " + $one.Message.Replace("`n", "`n    ")
+        }
+
+        $categories = @($all | ForEach-Object -MemberName Category | Select-Object -Unique)
+        $category = 'Precondition'
+
+        if ($categories.Count -eq 1) {
+            $category = $categories[0]
+        }
+
+        throw [GpoHammerException]::new($text, $category, $all[0].Adr, $all[0])
+    }
+}
+
+# A WMI filter's definition content. A refusal names the filter, as ImportContentNamed does a GPO.
+$script:ImportContentFilter = {
+    param ([object]$WmiFilter)
+
+    try {
+        (ConvertTo-WmiFilterDefinition -WmiFilter $WmiFilter).Content
+    } catch [GpoHammerException] {
+        $refused = $_.Exception
+        $text = "WMI filter '$($WmiFilter.Name)' $(& $script:ImportContentBraced -Id $WmiFilter.Id): "
+        $text += $refused.Message
+        throw [GpoHammerException]::new($text, $refused.Category, $refused.Adr, $refused)
+    }
+}
+
+# Names each object, and an error line for each name a later object makes again. A name refused goes
+# into Refusal, with the object's ID when it is a GPO, and that object gets no name. Emits one
+# object: Name (each object to its name) and Errors.
 $script:ImportContentName = {
     param ([object[]]$Object, [scriptblock]$NameOf, [scriptblock]$Describe, [string]$Plural, [string]$What,
-        [string]$Fix)
+        [string]$Fix, [object]$Refusal, [bool]$IsGpo = $false)
 
     $nameById = @{}
     $firstByName = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
     $errors = [System.Collections.Generic.List[string]]::new()
 
     foreach ($one in $Object) {
-        $name = & $NameOf $one
+        $keptArgs = @{ Refusal = $Refusal; Id = $null; Step = $NameOf; Argument = @{ One = $one } }
+
+        if ($IsGpo) {
+            $keptArgs.Id = [guid]$one.Id
+        }
+
+        $name = & $script:ImportContentKept @keptArgs
         $earlier = $null
+
+        if ($null -eq $name) {
+            continue
+        }
 
         if ($firstByName.TryGetValue($name, [ref]$earlier)) {
             $both = "$(& $Describe $earlier) and $(& $Describe $one)"
@@ -849,9 +931,9 @@ $script:ImportContentOne = {
                 & $script:ImportContentTaken @takenArgs
             }
 
-            $filterContent[$filterName] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter[0]).Content
+            $filterContent[$filterName] = & $script:ImportContentFilter -WmiFilter $filter[0]
         } elseif ($orphanFilter.Contains($filterId)) {
-            $filterContent[$filterName] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter[0]).Content
+            $filterContent[$filterName] = & $script:ImportContentFilter -WmiFilter $filter[0]
         }
 
         $filterBinding[$filterName] = $filterId
@@ -863,9 +945,14 @@ $script:ImportContentOne = {
     $held = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoring)
 
     foreach ($side in 'Machine', 'User') {
-        $readArgs = @{ Snapshot = $Snapshot; Template = $template; Side = $side }
+        $namedArgs = @{
+            Container = $container
+            Name      = $name
+            Step      = $script:ImportContentCertificate
+            Argument  = @{ Snapshot = $Snapshot; Template = $template; Side = $side }
+        }
 
-        foreach ($one in @(& $script:ImportContentCertificate @readArgs)) {
+        foreach ($one in @(& $script:ImportContentNamed @namedArgs)) {
             $held[$one.Thumbprint] = $one.Der
         }
     }
@@ -991,13 +1078,18 @@ function ConvertTo-DeclarationSet {
             each side's records (none for a side with no Registry.pol), with its WMI filter by the
             definition name import gives that filter.
 
-            Refused with a GpoHammerException, Category Precondition, before anything is mapped:
+            A domain import is refused with a GpoHammerException once everything is mapped, for all
+            it finds (project decision 540) and all the snapshot's Refused holds, so a snapshot
+            holding a refusal never makes content. One refusal is thrown unchanged; several as one,
+            listing each, Category theirs when they share one, else Precondition. A GPO is listed
+            once, with its first refusal, and its later steps are skipped. Refused:
               - every clash, listed together (ADR-0004 rule 10, decision 69): two GPOs, or two WMI
                 filters, making one definition name, and two scopes making one link order file
                 name, naming both sides;
               - what New-DefinitionName and New-LinkOrderFileName refuse of one name;
-              - a GPO whose WMI filter reference points at a filter the domain does not hold.
-            What the mappings and reads refuse passes through.
+              - a GPO whose WMI filter reference points at a filter the domain does not hold;
+              - what the mappings and reads refuse, naming the GPO or the WMI filter.
+            Any other exception passes through at once.
 
             Note: none for a domain import.
 
@@ -1150,7 +1242,13 @@ function ConvertTo-DeclarationSet {
                     $DomainSnapshot.DomainSid -ceq $DomainSnapshot.ForestRootSid
                 })
 
+            # Decision 540: every refusal is kept here, and thrown together at the end.
+            $refusals = [System.Collections.Generic.List[object]]::new()
+            $refusals.AddRange([object[]]@($DomainSnapshot.Refused))
+
             $gpoArgs = @{
+                Refusal  = $refusals
+                IsGpo    = $true
                 Object   = $containers
                 Plural   = 'GPOs'
                 What     = 'definition name'
@@ -1160,6 +1258,7 @@ function ConvertTo-DeclarationSet {
             }
             $gpoNames = & $script:ImportContentName @gpoArgs
             $filterArgs = @{
+                Refusal  = $refusals
                 Object   = $filters
                 Plural   = 'WMI filters'
                 What     = 'definition name'
@@ -1169,6 +1268,7 @@ function ConvertTo-DeclarationSet {
             }
             $filterNames = & $script:ImportContentName @filterArgs
             $scopeArgs = @{
+                Refusal  = $refusals
                 Object   = $scopes
                 Plural   = 'Scopes'
                 What     = 'link order file name'
@@ -1187,7 +1287,8 @@ function ConvertTo-DeclarationSet {
                     $text += "`n  " + $line
                 }
 
-                throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+                $clash = [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+                $refusals.Add([pscustomobject]@{ Id = $null; Exception = $clash })
             }
 
             $gpoContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
@@ -1202,9 +1303,22 @@ function ConvertTo-DeclarationSet {
 
             foreach ($filter in $filters) {
                 $name = $filterNames.Name[$filter]
+
+                # A filter with no name is refused already; its ID stands in, so a GPO using it is not
+                # refused for pointing at a filter the domain does not hold.
+                if ($null -eq $name) {
+                    $name = ([guid]$filter.Id).ToString()
+                }
+
                 $filterNameById[[guid]$filter.Id] = $name
                 $filterBinding[$name] = [guid]$filter.Id
-                $filterContent[$name] = (ConvertTo-WmiFilterDefinition -WmiFilter $filter).Content
+                $keptArgs = @{
+                    Refusal  = $refusals
+                    Id       = $null
+                    Step     = $script:ImportContentFilter
+                    Argument = @{ WmiFilter = $filter }
+                }
+                $filterContent[$name] = & $script:ImportContentKept @keptArgs
             }
 
             $templateById = @{}
@@ -1212,23 +1326,65 @@ function ConvertTo-DeclarationSet {
                 [System.StringComparer]::OrdinalIgnoreCase)
 
             foreach ($template in @($DomainSnapshot.GroupPolicyTemplate)) {
-                $templateById[[guid]$template.Id] = $template
+                # Null for a GPO the snapshot refused.
+                if ($null -ne $template) {
+                    $templateById[[guid]$template.Id] = $template
+                }
+            }
 
+            foreach ($container in $containers) {
                 foreach ($side in 'Machine', 'User') {
-                    $readArgs = @{ Snapshot = $DomainSnapshot; Template = $template; Side = $side }
+                    if (& $script:ImportContentRefused -Refusal $refusals -Id $container.Id) {
+                        continue
+                    }
 
-                    foreach ($one in @(& $script:ImportContentCertificate @readArgs)) {
+                    $template = $templateById[[guid]$container.Id]
+                    $namedArgs = @{
+                        Container = $container
+                        Name      = $gpoNames.Name[$container]
+                        Step      = $script:ImportContentCertificate
+                        Argument  = @{ Snapshot = $DomainSnapshot; Template = $template; Side = $side }
+                    }
+                    $keptArgs = @{
+                        Refusal  = $refusals
+                        Id       = [guid]$container.Id
+                        Step     = $script:ImportContentNamed
+                        Argument = $namedArgs
+                    }
+
+                    foreach ($one in @(& $script:ImportContentKept @keptArgs)) {
                         $held[$one.Thumbprint] = $one.Der
                     }
                 }
             }
 
-            $named = & $script:ImportContentCertificateName -Certificate $held -Existing @{}
+            $keptArgs = @{
+                Refusal  = $refusals
+                Id       = $null
+                Step     = $script:ImportContentCertificateName
+                Argument = @{ Certificate = $held; Existing = @{} }
+            }
+            $named = & $script:ImportContentKept @keptArgs
+
+            # Refused already; each certificate's thumbprint stands in, so no GPO is refused for it.
+            if ($null -eq $named) {
+                $named = [pscustomobject]@{ Name = @{}; File = @{} }
+
+                foreach ($pair in $held.GetEnumerator()) {
+                    $named.Name[$pair.Key] = "$($pair.Key).cer"
+                    $named.File["$($pair.Key).cer"] = $pair.Value
+                }
+            }
+
             $scriptTaken = [System.Collections.Generic.Dictionary[string, byte[]]]::new(
                 [System.StringComparer]::OrdinalIgnoreCase)
             $scriptAdded = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new($ordinal)
 
             foreach ($container in $containers) {
+                if (& $script:ImportContentRefused -Refusal $refusals -Id $container.Id) {
+                    continue
+                }
+
                 $name = $gpoNames.Name[$container]
                 $gpoNameById[[guid]$container.Id] = $name
                 $gpoBinding[$name] = [guid]$container.Id
@@ -1237,7 +1393,14 @@ function ConvertTo-DeclarationSet {
 
                 if ($null -ne $filterId) {
                     if (-not $filterNameById.Contains($filterId)) {
-                        & $script:ImportContentNoFilter -Container $container -FilterId $filterId
+                        $keptArgs = @{
+                            Refusal  = $refusals
+                            Id       = [guid]$container.Id
+                            Step     = $script:ImportContentNoFilter
+                            Argument = @{ Container = $container; FilterId = $filterId }
+                        }
+                        & $script:ImportContentKept @keptArgs
+                        continue
                     }
 
                     $filterName = $filterNameById[$filterId]
@@ -1262,9 +1425,18 @@ function ConvertTo-DeclarationSet {
                     Step      = $script:ImportContentGpo
                     Argument  = $gpoArgs
                 }
-                $mapped = & $script:ImportContentNamed @namedArgs
-                $gpoContent[$name] = $mapped.Content
-                $gpoCleanup[$name] = $mapped.Cleanup
+                $keptArgs = @{
+                    Refusal  = $refusals
+                    Id       = [guid]$container.Id
+                    Step     = $script:ImportContentNamed
+                    Argument = $namedArgs
+                }
+                $mapped = & $script:ImportContentKept @keptArgs
+
+                if ($null -ne $mapped) {
+                    $gpoContent[$name] = $mapped.Content
+                    $gpoCleanup[$name] = $mapped.Cleanup
+                }
             }
 
             # PRD-0038 key decision 4: a link to a skipped GPO that policy/ holds keeps its place, named by
@@ -1281,12 +1453,25 @@ function ConvertTo-DeclarationSet {
 
             foreach ($held in $scopes) {
                 $name = $scopeNames.Name[$held]
-                $linkOrder = ConvertTo-LinkOrder -Scope $held -DefinitionName $linkNameById
-                $linkContent[$name] = $linkOrder.Content
-                $linkCleanup[$name] = @(@($linkOrder.Cleanup) | ForEach-Object -Process {
-                        & $script:ImportContentCleanup -Kind 'link-order' -Definition $name -Item $_
-                    })
+                $keptArgs = @{
+                    Refusal  = $refusals
+                    Id       = $null
+                    Step     = { param ($Scope, $DefinitionName) ConvertTo-LinkOrder @PSBoundParameters }
+                    Argument = @{ Scope = $held; DefinitionName = $linkNameById }
+                }
+                $linkOrder = & $script:ImportContentKept @keptArgs
+
+                # Null when its name, or its link order, is refused.
+                if ($null -ne $name -and $null -ne $linkOrder) {
+                    $linkContent[$name] = $linkOrder.Content
+                    $linkCleanup[$name] = @(@($linkOrder.Cleanup) | ForEach-Object -Process {
+                            & $script:ImportContentCleanup -Kind 'link-order' -Definition $name -Item $_
+                        })
+                }
             }
+
+            # Decision 540: nothing is emitted, so nothing can be written, when anything was refused.
+            & $script:ImportContentRefuse -Refusal $refusals
 
             $result = [ordered]@{
                 PSTypeName       = 'GpoHammer.DeclarationSetContent'
