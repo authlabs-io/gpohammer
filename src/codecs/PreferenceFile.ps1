@@ -192,11 +192,12 @@ $script:PreferenceFileNoSetting = {
 
 # One item element as a GpoHammer.PreferenceItem, or a refusal naming what is wrong with it.
 # Collection is the key path of the collection it sits in, or an empty list at the top of the file.
-# An item in a collection may have no uid or changed time: the Registry Wizard writes neither
-# (decision 531).
+# Unstamped says the item may have no uid or changed time: any in a Registry file may, in a
+# collection or not, as the Registry Wizard writes neither (decisions 531, 537).
 $script:PreferenceFileItem = {
     param (
-        [object]$Child, [int]$Position, [string]$At, [object]$Kind, [string[]]$Before, [string[]]$InCollection
+        [object]$Child, [int]$Position, [string]$At, [object]$Kind, [string[]]$Before,
+        [string[]]$InCollection, [bool]$Unstamped
     )
 
     $itemClsid = & $script:PreferenceFileAttribute -Node $Child -Name 'clsid'
@@ -212,17 +213,16 @@ $script:PreferenceFileItem = {
         throw [GpoHammerException]::new("$At has no name", 'Codec', $script:PreferenceFileAdr)
     }
 
-    $inside = @($InCollection).Count -gt 0
     $uid = & $script:PreferenceFileAttribute -Node $Child -Name 'uid'
 
-    if (-not ($inside -and $null -eq $uid) -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
+    if (-not ($Unstamped -and $null -eq $uid) -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
         $message = "$At has uid '$uid', which is not a GUID in braces"
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
 
     $changed = & $script:PreferenceFileAttribute -Node $Child -Name 'changed'
 
-    if (-not ($inside -and $null -eq $changed) -and $changed -cnotmatch $script:PreferenceFileChangedPattern) {
+    if (-not ($Unstamped -and $null -eq $changed) -and $changed -cnotmatch $script:PreferenceFileChangedPattern) {
         $message = "$At has changed '$changed', which is not a time written yyyy-MM-dd HH:mm:ss"
         throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
     }
@@ -411,6 +411,7 @@ $script:PreferenceFileCollection = {
                 Kind         = $kind[0]
                 Before       = @()
                 InCollection = $own
+                Unstamped    = $true
             }
             $State.Item.Add((& $script:PreferenceFileItem @itemArgs))
         }
@@ -583,6 +584,7 @@ $script:PreferenceFileParse = {
             Kind         = $kind[0]
             Before       = @($before.ToArray())
             InCollection = @()
+            Unstamped    = $reads
         }
         $state.Item.Add((& $script:PreferenceFileItem @itemArgs))
         $before.Clear()
@@ -758,9 +760,9 @@ function Get-PreferenceFile {
             and any key already given. Path is the key path of the collection it sits in, as a
             string array, empty at the top; Position is its place among its siblings. Their items
             are in Item, in document order, each with Collection, the key path of the collection
-            it sits in, or an empty list at the top of the file. An item in a collection may have
-            no uid or changed time, as the Registry Wizard writes it. Collection is empty in every
-            other file.
+            it sits in, or an empty list at the top of the file. An item in a Registry file may
+            have no uid or changed time, as the Registry Wizard writes it. Collection is empty in
+            every other file.
 
             A file read by path that holds nothing but blank space (no bytes included) reads as
             its type's file with no item, the type taken from the file name (Drives.xml: Drives).
@@ -773,9 +775,10 @@ function Get-PreferenceFile {
             collection in a type without them, an item after a collection at any level, a
             collection without a name, a clsid that is not its type's or kind's, text in the root
             or beside child elements, an item without a name, a uid that is not a GUID in braces
-            (or none, outside a collection), a changed time not written yyyy-MM-dd
-            HH:mm:ss, and a cpassword (MS14-025) anywhere but an empty one on a Groups file's User
-            item's Properties, as GPMC writes it (project decision 191).
+            (or none, outside a Registry file), a changed time not written yyyy-MM-dd
+            HH:mm:ss (or none, outside a Registry file), and a cpassword (MS14-025) anywhere but an
+            empty one on a Groups file's User item's Properties, as GPMC writes it (project
+            decision 191).
 
         .PARAMETER Byte
             The file's bytes, which is how the engine reads a file it fetched from SYSVOL.
