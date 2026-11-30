@@ -359,6 +359,8 @@ $script:PreferenceScheduledTaskNew = {
         $task[$key] = $Field[$key]
     }
 
+    # Why a Windows XP item's read differs from what the file holds (decision 534); null for any other.
+    $task['Converted'] = $Field['Converted']
     $task['Item'] = $Item
     [pscustomobject]$task
 }
@@ -2098,6 +2100,648 @@ $script:PreferenceScheduledTaskAccountCheck = {
     }
 }
 
+# Windows XP forms (decision 534): a Task or ImmediateTask item is read as the Windows 7 task it
+# converts to, disabled, under a name of its own. Each element's captured attributes, and the words
+# GPMC's XP dialog stores, are here.
+$script:PreferenceScheduledTaskXpPrefix = 'Migrated XP - '
+$script:PreferenceScheduledTaskXpAccount = '%LogonDomain%\%LogonUser%'
+$script:PreferenceScheduledTaskXpIdleDuration = 'PT5M'
+$script:PreferenceScheduledTaskXpProperty = @(
+    'action', 'name', 'appName', 'args', 'startIn', 'comment', 'enabled', 'deleteWhenDone', 'maxRunTime',
+    'startOnlyIfIdle', 'idleMinutes', 'deadlineMinutes', 'stopOnIdleEnd', 'noStartIfOnBatteries',
+    'stopIfGoingOnBatteries', 'systemRequired'
+)
+# What an immediate task's Properties does not have: no action, no enabled, no delete when done.
+$script:PreferenceScheduledTaskXpImmediateAbsent = @('action', 'enabled', 'deleteWhenDone')
+$script:PreferenceScheduledTaskXpTriggerAttribute = @(
+    'type', 'startHour', 'startMinutes', 'beginYear', 'beginMonth', 'beginDay', 'hasEndDate', 'endYear',
+    'endMonth', 'endDay', 'repeatTask', 'minutesInterval', 'repeatUnit', 'minutesDuration',
+    'killAtDurationEnd', 'interval', 'days', 'months', 'week', 'idleMinute'
+)
+# A trigger's type as stored, and the declared kind it converts to (MONTHLY with a week is monthlyDOW).
+$script:PreferenceScheduledTaskXpType = [ordered]@{
+    DAILY = 'daily'; WEEKLY = 'weekly'; MONTHLY = 'monthly'; ONCE = 'time'; STARTUP = 'boot'; LOGON = 'logon'
+    IDLE = 'idle'
+}
+# The bits of a weekly schedule's days, from Sunday = 1; the months' bits run from January = 1.
+$script:PreferenceScheduledTaskXpDayBit = @(
+    'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
+)
+# A monthly schedule's week words captured: FIRST and LAST (the weeks, as Task Scheduler's numbers).
+$script:PreferenceScheduledTaskXpWeek = @('FIRST', 'LAST')
+$script:PreferenceScheduledTaskXpRepeatUnit = @('MINUTES', 'HOURS')
+# The hidden OS filter an XP Immediate Task carries: the three Windows versions it runs on.
+$script:PreferenceScheduledTaskXpHiddenVersion = @('XP', '2K3', '2K3R2')
+
+# A whole number attribute from Low to High, written as digits (leading zeros allowed: GPMC pads), or
+# $null when it is absent and not Needed.
+$script:PreferenceScheduledTaskXpWhole = {
+    param ([object]$Node, [string]$Path, [string]$Field, [long]$Low, [long]$High, [bool]$Needed,
+        [scriptblock]$Refuse)
+
+    $held = & $script:PreferenceScheduledTaskValue -Node $Node -Name $Field
+
+    if ($null -eq $held -and $Needed) {
+        & $Refuse -Text "has $Path with no $Field, which every Windows XP item captured has"
+    }
+
+    if ($null -ne $held) {
+        if ($held -cnotmatch '^[0-9]{1,10}$' -or [long]$held -lt $Low -or [long]$held -gt $High) {
+            & $Refuse -Text "has $Path $Field '$held', which is not a whole number from $Low to $High"
+        }
+
+        [long]$held
+    }
+}
+
+# A 0-or-1 attribute as true or false; absent is Default.
+$script:PreferenceScheduledTaskXpFlag = {
+    param ([object]$Node, [string]$Path, [string]$Field, [bool]$Default, [scriptblock]$Refuse)
+
+    $held = & $script:PreferenceScheduledTaskValue -Node $Node -Name $Field
+
+    if ($null -ne $held -and $held -cnotin '0', '1') {
+        & $Refuse -Text "has $Path $Field '$held', which is not 0 or 1"
+    }
+
+    if ($null -eq $held) {
+        $Default
+    } else {
+        $held -ceq '1'
+    }
+}
+
+# A length in seconds as a Task Scheduler duration, in days, hours, minutes and seconds (PT10M, PT1H,
+# PT7H45M, P1D), as a GPMC-written value reads.
+$script:PreferenceScheduledTaskXpDuration = {
+    param ([long]$Seconds)
+
+    $days = [long][math]::Floor($Seconds / 86400)
+    $rest = $Seconds - $days * 86400
+    $hours = [long][math]::Floor($rest / 3600)
+    $minutes = [long][math]::Floor(($rest - $hours * 3600) / 60)
+    $left = $rest - $hours * 3600 - $minutes * 60
+    $text = 'P'
+
+    if ($days -gt 0) {
+        $text += "$($days)D"
+    }
+
+    if ($rest -gt 0) {
+        $text += 'T'
+
+        if ($hours -gt 0) {
+            $text += "$($hours)H"
+        }
+
+        if ($minutes -gt 0) {
+            $text += "$($minutes)M"
+        }
+
+        if ($left -gt 0) {
+            $text += "$($left)S"
+        }
+    } elseif ($days -eq 0) {
+        $text = 'PT0S'
+    }
+
+    $text
+}
+
+# The names whose bit is set in a mask, in the order of the bits.
+$script:PreferenceScheduledTaskXpBitName = {
+    param ([long]$Mask, [string[]]$Order)
+
+    $names = @(for ($bit = 0; $bit -lt $Order.Count; $bit++) {
+            if (($Mask -shr $bit) -band 1) {
+                $Order[$bit]
+            }
+        })
+    Write-Output -InputObject $names -NoEnumerate
+}
+
+# One XP trigger as its Windows 7 declaration (decision 534 item 3). Only the attributes its type
+# uses are read: GPMC's dialog leaves the previous schedule's on the next. Emits the trigger, whether it
+# has an end, and an IDLE trigger's idle minutes (dropped, item 7).
+$script:PreferenceScheduledTaskXpTrigger = {
+    param ([object]$Node, [int]$Index, [scriptblock]$Refuse)
+
+    $path = "Properties/Triggers/Trigger[$Index]"
+    $shapeArgs = @{
+        Node      = $Node
+        Path      = $path
+        Required  = @()
+        Optional  = @()
+        Attribute = $script:PreferenceScheduledTaskXpTriggerAttribute
+        Refuse    = $Refuse
+    }
+    $null = & $script:PreferenceScheduledTaskChildren @shapeArgs
+    $word = & $script:PreferenceScheduledTaskValue -Node $Node -Name 'type'
+    $kind = $null
+
+    foreach ($stored in $script:PreferenceScheduledTaskXpType.get_Keys()) {
+        if ($stored -ceq $word) {
+            $kind = $script:PreferenceScheduledTaskXpType[$stored]
+        }
+    }
+
+    if ($null -eq $kind) {
+        & $Refuse -Text (
+            "has $path type '$word', which is not DAILY, WEEKLY, MONTHLY, ONCE, STARTUP, LOGON or IDLE")
+    }
+
+    $whole = {
+        param ([string]$Field, [long]$Low, [long]$High)
+
+        $wholeArgs = @{ Node = $Node; Path = $path; Field = $Field; Low = $Low; High = $High; Refuse = $Refuse }
+        & $script:PreferenceScheduledTaskXpWhole @wholeArgs -Needed $true
+    }
+    $flag = {
+        param ([string]$Field)
+
+        $flagArgs = @{ Node = $Node; Path = $path; Field = $Field; Default = $false; Refuse = $Refuse }
+        & $script:PreferenceScheduledTaskXpFlag @flagArgs
+    }
+    $stamp = {
+        param ([string]$Clock)
+
+        $year = & $whole -Field "$($Clock)Year" -Low 1601 -High 9999
+        $month = & $whole -Field "$($Clock)Month" -Low 1 -High 12
+        $day = & $whole -Field "$($Clock)Day" -Low 1 -High 31
+        $time = '23:59:59'
+
+        if ($Clock -ceq 'begin') {
+            $hour = & $whole -Field 'startHour' -Low 0 -High 23
+            $minute = & $whole -Field 'startMinutes' -Low 0 -High 59
+            $time = '{0:D2}:{1:D2}:00' -f $hour, $minute
+        }
+
+        $text = '{0:D4}-{1:D2}-{2:D2}T{3}' -f $year, $month, $day, $time
+        $problem = & $script:PreferenceScheduledTaskTimeProblem -Time $text -Zone $false
+
+        if ($null -ne $problem) {
+            & $Refuse -Text "has $path $Clock date '$text', $problem"
+        }
+
+        $text
+    }
+
+    $start = & $stamp -Clock 'begin'
+    $hasEnd = & $flag -Field 'hasEndDate'
+    $end = ''
+
+    if ($hasEnd) {
+        $end = & $stamp -Clock 'end'
+    }
+
+    $repetition = ''
+
+    if (& $flag -Field 'repeatTask') {
+        $unit = & $script:PreferenceScheduledTaskValue -Node $Node -Name 'repeatUnit'
+
+        if ($unit -cnotin $script:PreferenceScheduledTaskXpRepeatUnit) {
+            & $Refuse -Text "has $path repeatUnit '$unit', which is not MINUTES or HOURS"
+        }
+
+        # Intervals and durations are in minutes whatever repeatUnit says (probe stage 4).
+        $every = & $whole -Field 'minutesInterval' -Low 1 -High 99999999
+        $lasts = & $whole -Field 'minutesDuration' -Low 1 -High 99999999
+        $repetition = [ordered]@{
+            interval          = & $script:PreferenceScheduledTaskXpDuration -Seconds ($every * 60)
+            duration          = & $script:PreferenceScheduledTaskXpDuration -Seconds ($lasts * 60)
+            stopAtDurationEnd = & $flag -Field 'killAtDurationEnd'
+        }
+
+        foreach ($field in 'interval', 'duration') {
+            $problem = & $script:PreferenceScheduledTaskDurationProblem -Duration $repetition[$field] -Name $field
+
+            if ($null -ne $problem) {
+                & $Refuse -Text "has $path repeat $field '$($repetition[$field])', $problem"
+            }
+        }
+    }
+
+    $more = @{}
+    $idle = $null
+
+    if ($kind -ceq 'daily') {
+        $more['daysInterval'] = [int](& $whole -Field 'interval' -Low 1 -High 365)
+    } elseif ($kind -ceq 'weekly') {
+        $more['weeksInterval'] = [int](& $whole -Field 'interval' -Low 1 -High 52)
+        $mask = & $whole -Field 'days' -Low 1 -High 127
+        $more['daysOfWeek'] = & $script:PreferenceScheduledTaskXpBitName -Mask $mask -Order (
+            $script:PreferenceScheduledTaskXpDayBit)
+    } elseif ($kind -ceq 'monthly') {
+        $monthMask = & $whole -Field 'months' -Low 1 -High 4095
+        $more['monthOfYear'] = & $script:PreferenceScheduledTaskXpBitName -Mask $monthMask -Order (
+            @($script:PreferenceScheduledTaskMonth.get_Keys()))
+        $week = & $script:PreferenceScheduledTaskValue -Node $Node -Name 'week'
+
+        if ($null -ne $week) {
+            # Monthly on a weekday: week FIRST or LAST, and days names the weekday.
+            $kind = 'monthlyDOW'
+
+            if ($week -cnotin $script:PreferenceScheduledTaskXpWeek) {
+                & $Refuse -Text "has $path week '$week', which is not FIRST or LAST"
+            }
+
+            $dayName = [string](& $script:PreferenceScheduledTaskValue -Node $Node -Name 'days')
+
+            if ($dayName -cnotmatch '^[A-Z]+$' -or $dayName.ToLowerInvariant() -cnotin
+                $script:PreferenceScheduledTaskXpDayBit) {
+                & $Refuse -Text "has $path days '$dayName', which is not a day name such as MONDAY"
+            }
+
+            $more['daysOfWeek'] = [object[]]@($dayName.ToLowerInvariant())
+            $more['weeksOfMonth'] = [object[]]@(if ($week -ceq 'FIRST') { 1 })
+            $more['runOnLastWeekOfMonth'] = $week -ceq 'LAST'
+        } else {
+            $dayMask = & $whole -Field 'days' -Low 1 -High 2147483647
+            $more['daysOfMonth'] = [object[]]@(for ($day = 1; $day -le 31; $day++) {
+                    if (($dayMask -shr ($day - 1)) -band 1) {
+                        $day
+                    }
+                })
+            $more['runOnLastDayOfMonth'] = $false
+        }
+    } elseif ($kind -ceq 'idle') {
+        $idleArgs = @{ Node = $Node; Path = $path; Field = 'idleMinute'; Low = 1; High = 99999999 }
+        $idle = & $script:PreferenceScheduledTaskXpWhole @idleArgs -Needed $false -Refuse $Refuse
+    }
+
+    $trigger = [ordered]@{ type = $kind; startBoundary = $start; endBoundary = $end }
+
+    foreach ($field in $script:PreferenceScheduledTaskTrigger[$kind].Field) {
+        if ($more.ContainsKey($field)) {
+            $trigger[$field] = $more[$field]
+        } else {
+            $trigger[$field] = ''
+        }
+    }
+
+    $trigger['executionTimeLimit'] = ''
+    $trigger['repetition'] = $repetition
+    $trigger['enabled'] = $true
+
+    [pscustomobject]@{ Trigger = $trigger; HasEnd = $hasEnd; IdleMinute = $idle }
+}
+
+# The Settings tab of an XP item, laid over the Windows 7 defaults in Settings (decision 534 items 3, 6
+# and 7): the task is disabled, no limit unless maxRunTime says, a battery flag absent is 1 and every
+# other absent flag 0. Emits what the conversion drops, as the text of its note.
+$script:PreferenceScheduledTaskXpSettings = {
+    param ([object]$Node, [System.Collections.IDictionary]$Settings, [bool]$Immediate, [bool]$HasEnd,
+        [scriptblock]$Refuse)
+
+    $path = 'Properties'
+    $flag = {
+        param ([string]$Field, [bool]$Default)
+
+        $flagArgs = @{ Node = $Node; Path = $path; Field = $Field; Default = $Default; Refuse = $Refuse }
+        & $script:PreferenceScheduledTaskXpFlag @flagArgs
+    }
+    # Minutes as a duration, or nothing when absent. One minute is Task Scheduler's least, so no range check.
+    $minutes = {
+        param ([string]$Field)
+
+        $wholeArgs = @{
+            Node = $Node; Path = $path; Field = $Field; Low = 1; High = 99999999; Needed = $false; Refuse = $Refuse
+        }
+        $held = & $script:PreferenceScheduledTaskXpWhole @wholeArgs
+
+        if ($null -ne $held) {
+            & $script:PreferenceScheduledTaskXpDuration -Seconds ($held * 60)
+        }
+    }
+
+    $Settings['enabled'] = $false
+    $Settings['executionTimeLimit'] = 'PT0S'
+    $limitArgs = @{
+        Node = $Node; Path = $path; Field = 'maxRunTime'; Low = 0; High = 9999999999; Needed = $false
+        Refuse = $Refuse
+    }
+    $limit = & $script:PreferenceScheduledTaskXpWhole @limitArgs
+
+    if ($null -ne $limit) {
+        if ($limit % 1000 -ne 0) {
+            & $Refuse -Text "has $path maxRunTime '$limit', which is not a whole number of seconds in milliseconds"
+        }
+
+        $Settings['executionTimeLimit'] = & $script:PreferenceScheduledTaskXpDuration -Seconds ($limit / 1000)
+    }
+
+    $Settings['runOnlyIfIdle'] = & $flag -Field 'startOnlyIfIdle' -Default $false
+    $idle = $Settings['idleSettings']
+    $duration = & $minutes -Field 'idleMinutes'
+
+    if ($null -ne $duration) {
+        $idle['idleDuration'] = $duration
+    }
+
+    $timeout = & $minutes -Field 'deadlineMinutes'
+
+    if ($null -ne $timeout) {
+        $idle['waitTimeout'] = $timeout
+    }
+
+    $idle['stopOnIdleEnd'] = & $flag -Field 'stopOnIdleEnd' -Default $false
+    $Settings['disallowStartIfOnBatteries'] = & $flag -Field 'noStartIfOnBatteries' -Default $true
+    $Settings['stopIfGoingOnBatteries'] = & $flag -Field 'stopIfGoingOnBatteries' -Default $true
+    $Settings['wakeToRun'] = & $flag -Field 'systemRequired' -Default $false
+
+    if (-not $Immediate -and (& $flag -Field 'deleteWhenDone' -Default $false)) {
+        if ($HasEnd) {
+            $Settings['deleteExpiredTaskAfter'] = 'PT0S'
+        } else {
+            'its delete-when-done is dropped: no schedule has an end date, and Task Scheduler 2.0 refuses one ' +
+            'without'
+        }
+    }
+}
+
+# Whether a node is the hidden FilterCollection an XP Immediate Task carries: hidden, AND, not off,
+# holding exactly the three FilterOs rows (NT; XP, 2K3, 2K3R2; the second and third OR).
+$script:PreferenceScheduledTaskXpHiddenFilterIs = {
+    param ([object]$Node)
+
+    $is = {
+        param ([object]$Of, [string]$Name, [System.Collections.IDictionary]$Expected)
+
+        $same = $Of.Name -ceq $Name -and @($Of.Attribute).Count -eq $Expected.Count
+
+        foreach ($key in $Expected.get_Keys()) {
+            if ((& $script:PreferenceScheduledTaskValue -Node $Of -Name $key) -cne $Expected[$key]) {
+                $same = $false
+            }
+        }
+
+        $same
+    }
+    $rows = @($Node.Child)
+    $versions = $script:PreferenceScheduledTaskXpHiddenVersion
+    $collection = @{ hidden = '1'; bool = 'AND'; not = '0' }
+    $same = (& $is -Of $Node -Name 'FilterCollection' -Expected $collection) -and $rows.Count -eq $versions.Count
+
+    for ($row = 0; $same -and $row -lt $versions.Count; $row++) {
+        $join = if ($row -eq 0) { 'AND' } else { 'OR' }
+        $expected = @{
+            hidden = '1'; not = '0'; bool = $join; class = 'NT'; version = $versions[$row]; type = 'NE'
+            edition = 'NE'; sp = 'NE'
+        }
+        $same = (& $is -Of $rows[$row] -Name 'FilterOs' -Expected $expected) -and @($rows[$row].Child).Count -eq 0
+    }
+
+    $same
+}
+
+# A Windows XP Task or ImmediateTask item, read as the Windows 7 task it converts to (decision 534):
+# refused by name for a Delete, a runAs, a cpassword and anything no capture holds; otherwise the
+# Windows 7 default of its side with the item's fields laid over it, settings.enabled false, and
+# Converted saying what the conversion changes. Emits the GpoHammer.PreferenceScheduledTask.
+$script:PreferenceScheduledTaskXpItem = {
+    param ([object]$Item, [string]$Side, [string]$Where, [scriptblock]$Refuse,
+        [System.Collections.IDictionary]$NtAccountName)
+
+    $node = $Item.Node
+    $immediate = $Item.Kind -ceq 'ImmediateTask'
+    $taskKind = if ($immediate) { 'immediate' } else { 'scheduled' }
+    $label = "$taskKind task"
+    $value = {
+        param ([object]$Of, [string]$Field)
+
+        & $script:PreferenceScheduledTaskValue -Node $Of -Name $Field
+    }
+
+    if ([string]::IsNullOrEmpty($Side)) {
+        & $Refuse -Text "is a Windows XP $label; reading it needs -Side, its account depends on the side"
+    }
+
+    foreach ($attribute in $node.Attribute) {
+        $known = $attribute.Name -cin $script:PreferenceScheduledTaskAttribute
+
+        if (-not $known -or ($immediate -and $attribute.Name -ceq 'image')) {
+            & $Refuse -Text "has attribute '$($attribute.Name)', which no Windows XP $label captured has"
+        }
+    }
+
+    if (-not $immediate -and $null -eq (& $value -Of $node -Field 'image')) {
+        & $Refuse -Text 'has no image; every Windows XP scheduled task captured has one'
+    }
+
+    foreach ($child in $node.Child) {
+        if ($child.Name -cnotin 'Properties', 'Filters') {
+            & $Refuse -Text "holds a '$($child.Name)', which no Windows XP $label captured has"
+        }
+    }
+
+    $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
+
+    if ($properties.Count -ne 1) {
+        & $Refuse -Text "has $($properties.Count) Properties elements; every Windows XP $label captured has one"
+    }
+
+    $held = $properties[0]
+
+    foreach ($field in 'runAs', 'cpassword') {
+        if ($null -ne (& $value -Of $held -Field $field)) {
+            & $Refuse -Text (
+                "has Properties $field; GPMC writes none for a Windows XP item and the account it ran as is " +
+                'unmeasured (a password is MS14-025): recreate it as a Windows 7 task')
+        }
+    }
+
+    if ($immediate) {
+        foreach ($field in $script:PreferenceScheduledTaskXpImmediateAbsent) {
+            if ($null -ne (& $value -Of $held -Field $field)) {
+                & $Refuse -Text "has Properties $field; a Windows XP immediate task has none"
+            }
+        }
+    }
+
+    $code = 'C'
+
+    if (-not $immediate) {
+        $code = & $value -Of $held -Field 'action'
+
+        if ($code -ceq 'D') {
+            & $Refuse -Text (
+                'is a Windows XP Delete: converted, it would delete tasks of that name on every targeted ' +
+                'machine. Delete it in GPMC, or recreate it as a Windows 7 Delete')
+        }
+    }
+
+    $action = @($script:PreferenceScheduledTaskAction | Where-Object -FilterScript { $_.Code -ceq $code })
+
+    if ($action.Count -eq 0) {
+        & $Refuse -Text "has action '$code', which is not C, R, U or D"
+    }
+
+    $action = $action[0]
+    $allowed = @($script:PreferenceScheduledTaskXpProperty | Where-Object -FilterScript {
+            -not ($immediate -and $_ -cin $script:PreferenceScheduledTaskXpImmediateAbsent)
+        })
+    $partsArgs = @{
+        Node      = $held
+        Path      = 'Properties'
+        Required  = @(if (-not $immediate) { 'Triggers' })
+        Optional  = @()
+        Attribute = $allowed
+        Refuse    = $Refuse
+    }
+    $parts = & $script:PreferenceScheduledTaskChildren @partsArgs
+    $name = & $value -Of $held -Field 'name'
+
+    if ($null -eq $name -or $name.Length -eq 0) {
+        & $Refuse -Text 'has no Properties name; every Windows XP item captured has one'
+    }
+
+    if ((& $value -Of $node -Field 'name') -cne $name) {
+        & $Refuse -Text "has name '$(& $value -Of $node -Field 'name')'; GPMC writes '$name', the Properties name"
+    }
+
+    $program = & $value -Of $held -Field 'appName'
+
+    if ($null -eq $program -or $program.Length -eq 0) {
+        & $Refuse -Text 'has no Properties appName; every Windows XP item captured has one'
+    }
+
+    if (-not $immediate) {
+        $enabledArgs = @{ Node = $held; Path = 'Properties'; Field = 'enabled'; Default = $true; Refuse = $Refuse }
+        $null = & $script:PreferenceScheduledTaskXpFlag @enabledArgs
+    }
+
+    $triggers = [System.Collections.Generic.List[object]]::new()
+    $dropped = [System.Collections.Generic.List[string]]::new()
+    $hasEnd = $false
+
+    if (-not $immediate) {
+        $triggersNode = $parts['Triggers']
+        $triggersArgs = @{
+            Node = $triggersNode; Path = 'Properties/Triggers'; Required = @(); Optional = @(); Attribute = @()
+            Refuse = $Refuse; Repeated = 'Trigger'
+        }
+        $null = & $script:PreferenceScheduledTaskChildren @triggersArgs
+
+        foreach ($child in $triggersNode.Child) {
+            $triggerArgs = @{ Node = $child; Index = $triggers.Count + 1; Refuse = $Refuse }
+            $read = & $script:PreferenceScheduledTaskXpTrigger @triggerArgs
+            $triggers.Add($read.Trigger)
+            $hasEnd = $hasEnd -or $read.HasEnd
+
+            if ($null -ne $read.IdleMinute) {
+                $dropped.Add(
+                    "schedule $($triggers.Count)'s idle minutes ($($read.IdleMinute)) are dropped: a Windows 7 " +
+                    'task has one idle duration')
+            }
+        }
+    }
+
+    $task = & $script:PreferenceScheduledTaskDeleteTask
+    $task['description'] = [string](& $value -Of $held -Field 'comment')
+
+    if ($Side -ceq 'User') {
+        $task['principal']['userId'] = $script:PreferenceScheduledTaskXpAccount
+    }
+
+    $task['actions'] = @(
+        [ordered]@{
+            type             = 'exec'
+            execute          = $program
+            arguments        = [string](& $value -Of $held -Field 'args')
+            workingDirectory = [string](& $value -Of $held -Field 'startIn')
+        }
+    )
+
+    if ($immediate) {
+        $task.Remove('triggers')
+        $task['settings'].Remove('deleteExpiredTaskAfter')
+        $task['settings'].Remove('startWhenAvailable')
+        $task['settings']['idleSettings']['idleDuration'] = $script:PreferenceScheduledTaskXpIdleDuration
+    } else {
+        $task['triggers'] = $triggers.ToArray()
+    }
+
+    $settingsArgs = @{
+        Node = $held; Settings = $task['settings']; Immediate = $immediate; HasEnd = $hasEnd; Refuse = $Refuse
+    }
+
+    $deleteNote = @(& $script:PreferenceScheduledTaskXpSettings @settingsArgs)
+
+    $newName = $script:PreferenceScheduledTaskXpPrefix + $name
+    $reason = @(
+        "a Windows XP $label, which Windows skips today; apply writes it as a Windows 7 one, disabled"
+        "renamed '$name' to '$newName' so it takes over no task of the old name"
+    ) + $deleteNote + @($dropped.ToArray())
+
+    # The hidden XP and 2003 OS filter is dropped: disabled does its job (decision 534 item 3).
+    $commonNode = $node
+    $filters = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Filters' })
+
+    if ($immediate -and $filters.Count -eq 1) {
+        $kept = [System.Collections.Generic.List[object]]::new()
+        $found = $false
+
+        foreach ($filter in $filters[0].Child) {
+            if (-not $found -and (& $script:PreferenceScheduledTaskXpHiddenFilterIs -Node $filter)) {
+                $found = $true
+            } else {
+                $kept.Add($filter)
+            }
+        }
+
+        if ($found) {
+            $others = @($node.Child | Where-Object -FilterScript { $_.Name -cne 'Filters' })
+
+            if ($kept.Count -gt 0) {
+                $others += [pscustomobject]@{
+                    PSTypeName = 'GpoHammer.PreferenceNode'
+                    Name       = 'Filters'
+                    Attribute  = $filters[0].Attribute
+                    Text       = $filters[0].Text
+                    Child      = @($kept.ToArray())
+                }
+            }
+
+            $commonNode = [pscustomobject]@{
+                PSTypeName = 'GpoHammer.PreferenceNode'
+                Name       = $node.Name
+                Attribute  = $node.Attribute
+                Text       = $node.Text
+                Child      = @($others)
+            }
+        }
+    }
+
+    $field = [ordered]@{
+        Type      = $taskKind
+        Name      = $newName
+        Action    = $action.Name
+        Task      = $task
+        Author    = $null
+        Converted = $reason -join '; '
+    }
+    $commonArgs = @{
+        Node    = $commonNode
+        Action  = $action.Name
+        Where   = $Where
+        Type    = 'ScheduledTasks'
+        Refuse  = $Refuse
+        ZeroOff = $true
+    }
+
+    if ($null -ne $NtAccountName) {
+        $commonArgs['NtAccountName'] = $NtAccountName
+    }
+
+    $common = & $script:PreferenceFileEngineHeldCommon @commonArgs
+
+    foreach ($key in $common.Keys) {
+        $field[$key] = $common[$key]
+    }
+
+    & $script:PreferenceScheduledTaskNew -Position $Item.Position -Field $field -Item $Item
+}
+
 
 function Get-PreferenceScheduledTask {
     <#
@@ -2105,20 +2749,35 @@ function Get-PreferenceScheduledTask {
             Reads the preference scheduled tasks a ScheduledTasks preference file holds.
 
         .DESCRIPTION
-            Emits one GpoHammer.PreferenceScheduledTask per TaskV2 or ImmediateTaskV2 item, in file
-            order: Position, Type (scheduled or immediate; decision 182), Name, Action (create,
-            replace, update or delete; decision 188), Image (the one GPMC writes for the action,
-            whatever the item holds; decision 167), Task (PowerShell's task object in its declared
-            shape, values as held, a delete's too, though no compare reads it; decisions 184 and
-            188), Author (the held one, never compared; decision 177), Description
+            Emits one GpoHammer.PreferenceScheduledTask per TaskV2, ImmediateTaskV2, Task or
+            ImmediateTask item, in file order: Position, Type (scheduled or immediate; decision 182),
+            Name, Action (create, replace, update or delete; decision 188), Image (the one GPMC
+            writes for the action, whatever the item holds; decision 167), Task (PowerShell's task
+            object in its declared shape, values as held, a delete's too, though no compare reads
+            it; decisions 184 and 188), Author (the held one, never compared; decision 177), Description
             (decision 151), StopOnError, RunAsUser, RemoveWhenNotApplied, ApplyOnce, Target (from
-            Get-PreferenceTarget) and Item, the GpoHammer.PreferenceItem it was read from. Elements
+            Get-PreferenceTarget), Converted (why a Windows XP item reads as it does; null for any
+            other) and Item, the GpoHammer.PreferenceItem it was read from. Elements
             are read by meaning, in any order (PRD-0012 note 5); a setting GPMC sometimes leaves out
             reads as false.
 
+            A Windows XP item (a Task or ImmediateTask, which Windows skips today; decision 534) is
+            read as the Windows 7 task it converts to, and needs -Side, because the account its
+            task runs as is the side's Windows 7 default: SYSTEM on the Machine side, the logged-on
+            user on the User side. Its Name is the stored name with the prefix 'Migrated XP - ', so
+            the converted task takes over no task of the old name; it is read disabled
+            (settings.enabled false); an absent maxRunTime is no limit; a battery flag absent is 1
+            and every other absent flag 0; an immediate task's hidden Windows XP and Server 2003 OS
+            filter is dropped; the start is the begin date and time, the end the last second of the
+            end date; delete-when-done is kept, as PT0S, only when a trigger has an end; an IDLE
+            trigger's idle minutes are dropped. Converted holds the reason, in words, and is null
+            for every other item.
+
             Only what the Scheduled Tasks probe and a test domain's files captured is read. Refused, Category
             Codec, naming the file, item and element: an attribute, element or text not captured,
-            and each element decision 178 lists; a Windows XP task (decision 170); what
+            and each element decision 178 lists; a Windows XP Delete, runAs or cpassword, a trigger
+            type, repeat unit or week no capture holds, a flag not 0 or 1, and an XP item read with
+            no -Side (decision 534); what
             Get-PreferenceTarget refuses; a hidden target (decision 143); an action not C, R, U or
             D, or any but create on an immediate task; a name not the Properties name; a wrapper runAs or
             logonType that does not match the principal (decision 175); a logon type that stores a
@@ -2139,8 +2798,11 @@ function Get-PreferenceScheduledTask {
             Category Precondition, never stripped (project decision 145). Left out, groups keep the
             names the file holds.
 
+        .PARAMETER Side
+            The side the file is on, Machine or User. Left out, a Windows XP item is refused.
+
         .EXAMPLE
-            $items = @(Get-PreferenceScheduledTask -PreferenceFile $gpt.MachineScheduledTasksXml)
+            $items = @(Get-PreferenceScheduledTask -PreferenceFile $gpt.MachineScheduledTasksXml -Side Machine)
 
             Reads the scheduled tasks a GPO's Computer side holds, in the order a client applies
             them.
@@ -2160,7 +2822,12 @@ function Get-PreferenceScheduledTask {
 
         # SID to name, from the adapter, for import.
         [Parameter()]
-        [System.Collections.IDictionary]$NtAccountName
+        [System.Collections.IDictionary]$NtAccountName,
+
+        # The side the file is on, for a Windows XP item's account.
+        [Parameter()]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side
     )
 
     process {
@@ -2193,10 +2860,21 @@ function Get-PreferenceScheduledTask {
             $table = $script:PreferenceScheduledTaskKind
             $kind = & $script:PreferenceScheduledTaskDeclared -Table $table -Stored $item.Kind
 
+            if ($null -eq $kind -and $item.Kind -cin 'Task', 'ImmediateTask') {
+                $xpArgs = @{ Item = $item; Side = $Side; Where = $taskWhere; Refuse = $refuse }
+
+                if ($PSBoundParameters.ContainsKey('NtAccountName')) {
+                    $xpArgs['NtAccountName'] = $NtAccountName
+                }
+
+                & $script:PreferenceScheduledTaskXpItem @xpArgs
+                continue
+            }
+
             if ($null -eq $kind) {
                 & $refuse -Text (
-                    "is a $($item.Kind), a Windows XP task GPOHammer does not manage; only TaskV2 and " +
-                    'ImmediateTaskV2 are built')
+                    "is a $($item.Kind), which GPOHammer does not manage; only Task, ImmediateTask, TaskV2 " +
+                    'and ImmediateTaskV2 are built')
             }
 
             foreach ($attribute in $node.Attribute) {
@@ -2492,9 +3170,11 @@ function Compare-PreferenceScheduledTask {
             user.preferences.scheduledTasks, for each task not paired, in the order of the merged
             list: Remove for a held one, Current the item, and Add for a declared one, Desired the
             item; and a Change for a pair whose held image GPMC would not write, with that cleanup
-            (decision 167). Subject is the task's name and its position in its own list. An Add of
-            an immediate task notes that it runs again on every targeted machine (decision 181); no
-            other item carries a note. A task changed in one field is one Remove and one Add.
+            (decision 167), and for a held Windows XP task, whose cleanup is the reason it reads as a
+            disabled Windows 7 task (apply writes it as one). Subject is the task's name and its position
+            in its own list. An Add of an immediate task notes that it runs again on every targeted
+            machine (decision 181); no other item carries a note. A task changed in one field is one
+            Remove and one Add.
 
         .PARAMETER Gpo
             The GPO definition's definition name.

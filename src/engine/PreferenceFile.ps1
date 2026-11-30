@@ -68,8 +68,13 @@ $script:PreferenceFileEngineCleanup = {
     $wanted = $null
     $written = $null
     $reasons = [System.Collections.Generic.List[string]]::new()
+    $converted = $Held.PSObject.Properties['Converted']
 
-    if ($null -ne $Held.PSObject.Properties['Image'] -and $null -ne $Held.PSObject.Properties['Item'] -and
+    # A Windows XP scheduled task (decision 534): the reason it is rewritten as a Windows 7 task, and no
+    # image reason beside it, since an XP immediate task has none.
+    if ($null -ne $converted -and -not [string]::IsNullOrEmpty($converted.Value)) {
+        $reasons.Add([string]$converted.Value)
+    } elseif ($null -ne $Held.PSObject.Properties['Image'] -and $null -ne $Held.PSObject.Properties['Item'] -and
         $null -ne $Held.Item) {
         $wanted = $Held.Image
 
@@ -396,7 +401,8 @@ function New-PreferenceFile {
             One side's registry items, from New-PreferenceRegistryItem.
 
         .PARAMETER Side
-            The side the registry items, or local groups and users, are on, Machine or User.
+            The side the registry items, scheduled tasks, or local groups and users, are on,
+            Machine or User. A Windows XP scheduled task is read by it.
 
         .PARAMETER RegistryCollection
             The same side's registry collections, from New-PreferenceRegistryCollection (project
@@ -477,8 +483,9 @@ function New-PreferenceFile {
         [PSTypeName('GpoHammer.PreferenceRegistryItem')]
         [object[]]$RegistryItem,
 
-        # The side the registry items are on.
+        # The side the registry items, scheduled tasks or local groups are on.
         [Parameter(Mandatory, ParameterSetName = 'RegistryItem')]
+        [Parameter(Mandatory, ParameterSetName = 'ScheduledTask')]
         [Parameter(Mandatory, ParameterSetName = 'LocalGroup')]
         [ValidateSet('Machine', 'User')]
         [string]$Side,
@@ -626,7 +633,7 @@ function New-PreferenceFile {
                         'ManagedFile' { Get-PreferenceManagedFile -PreferenceFile $Held }
                         'ManagedFolder' { Get-PreferenceManagedFolder -PreferenceFile $Held }
                         'Shortcut' { Get-PreferenceShortcut -PreferenceFile $Held }
-                        'ScheduledTask' { Get-PreferenceScheduledTask -PreferenceFile $Held }
+                        'ScheduledTask' { Get-PreferenceScheduledTask -PreferenceFile $Held -Side $Side }
                         'PreferenceSetting' { Get-PreferenceSetting -PreferenceFile $Held }
                         'LocalGroup' {
                             # Groups then users: the two never pair across kinds, so one pairing
@@ -668,8 +675,16 @@ function New-PreferenceFile {
             $stamp = $Changed.ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture)
             $type = @($script:PreferenceFileData.types | Where-Object -FilterScript { $_.type -ceq $typeName })[0]
             $items = for ($index = 0; $index -lt $wanted.Count; $index++) {
-                if ($pair[$index] -ge 0) {
-                    & $script:PreferenceFileEngineKept -Held $current[$pair[$index]]
+                $heldPair = if ($pair[$index] -ge 0) { $current[$pair[$index]] } else { $null }
+
+                if ($null -ne $heldPair -and $set -ceq 'ScheduledTask' -and
+                    -not [string]::IsNullOrEmpty($heldPair.Converted)) {
+                    # A Windows XP item (decision 534) is written as the Windows 7 task it reads as, in its
+                    # place: its uid kept, the declaration's content.
+                    $nodeArgs = @{ ScheduledTask = $wanted[$index]; Uid = $heldPair.Item.Uid; Changed = $stamp }
+                    & $script:PreferenceScheduledTaskNode @nodeArgs -Author $Author -Held $current
+                } elseif ($null -ne $heldPair) {
+                    & $script:PreferenceFileEngineKept -Held $heldPair
                 } else {
                     $uid = '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}'
 

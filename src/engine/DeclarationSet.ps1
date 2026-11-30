@@ -480,7 +480,7 @@ $script:ImportContentGpo = {
         $xml = $Template."${side}ScheduledTasksXml"
 
         if ($null -ne $xml) {
-            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName }
+            $itemArgs = @{ PreferenceFile = $xml; NtAccountName = $Snapshot.NtAccountName; Side = $side }
             $scheduledTasks = @(Get-PreferenceScheduledTask @itemArgs)
         }
 

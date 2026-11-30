@@ -358,7 +358,7 @@ $script:DriftGpo = {
         $xml = $Template."${side}ScheduledTasksXml"
 
         if ($null -ne $xml) {
-            $scheduledTasks = @(Get-PreferenceScheduledTask -PreferenceFile $xml)
+            $scheduledTasks = @(Get-PreferenceScheduledTask -PreferenceFile $xml -Side $side)
         }
 
         # Project decision 174: every account a declared task names resolves to an account.

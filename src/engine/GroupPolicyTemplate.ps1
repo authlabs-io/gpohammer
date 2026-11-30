@@ -541,7 +541,7 @@ function New-GroupPolicyTemplate {
 
                     # With no task to stamp, the Author New-PreferenceFile needs is never written.
                     $stamp = if ($Author.Length -gt 0) { $Author } else { '-' }
-                    New-PreferenceFile -ScheduledTask $items -Author $stamp -Held $heldFile
+                    New-PreferenceFile -ScheduledTask $items -Side $content.Side -Author $stamp -Held $heldFile
                 } elseif ($content.Held -clike '*GroupsXml') {
                     # PRD-0013: one file holds the side's local groups, then its local users.
                     $groupArgs = @{
