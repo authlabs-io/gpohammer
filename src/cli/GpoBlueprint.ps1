@@ -37,6 +37,7 @@ $script:BlueprintExportHint = @{
 
 # One file the export result lists, as the import result lists one.
 $script:BlueprintExportFile = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Kind)
 
     [pscustomobject]@{ PSTypeName = 'GpoHammer.ImportFile'; Path = $Path; Kind = $Kind; Action = 'Written' }
@@ -44,6 +45,7 @@ $script:BlueprintExportFile = {
 
 # Every principal a definition holds, { sid, name } or a bare { name }, in the order written.
 $script:BlueprintExportPrincipal = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -67,6 +69,7 @@ $script:BlueprintExportPrincipal = {
 # certificate slot is named without its placeholder: field. A script file's uses follow, each
 # '<file> line N' (decision 350).
 $script:BlueprintExportUse = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [System.Collections.IDictionary]$ScriptFile)
 
     $uses = [ordered]@{}
@@ -712,6 +715,7 @@ $script:BlueprintImportAdr = 'docs/adr/0003-declaration-model.md'
 
 # One failure the import result lists (decision 119 item 18).
 $script:BlueprintImportFailure = {
+    [CmdletBinding()]
     param ([string]$Placeholder, [object]$Value, [string]$Reason, [string[]]$Location)
 
     [pscustomobject]@{
@@ -725,6 +729,7 @@ $script:BlueprintImportFailure = {
 
 # One file the import result lists, as Import-DeclarationSet lists one.
 $script:BlueprintImportFile = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Kind, [string]$Action)
 
     [pscustomobject]@{ PSTypeName = 'GpoHammer.ImportFile'; Path = $Path; Kind = $Kind; Action = $Action }
@@ -732,6 +737,7 @@ $script:BlueprintImportFile = {
 
 # Each { domainRid } and { sid } principal the body holds, by RID or SID, to its locations.
 $script:BlueprintImportBuiltin = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $found = [ordered]@{ DomainRid = [ordered]@{}; Sid = [ordered]@{} }
@@ -763,6 +769,7 @@ $script:BlueprintImportBuiltin = {
 # A certificate placeholder's file read beside the blueprint (item 27.10): Der and Thumbprint, or
 # Reason why not.
 $script:BlueprintImportCertificate = {
+    [CmdletBinding()]
     param ([string]$Folder, [System.Collections.IDictionary]$Value)
 
     $file = [string]$Value['file']
@@ -802,6 +809,7 @@ $script:BlueprintImportCertificate = {
 # FromParameter, the names given; Failure, each name the header does not hold or value that does not fit
 # its prefix, in name order. A name is matched exactly, as the reader matches header names.
 $script:BlueprintImportGiven = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Header, [hashtable]$Given)
 
     $copy = [ordered]@{}
@@ -861,6 +869,7 @@ $script:BlueprintImportGiven = {
 # no GPO has the name. Two of the name, a GUID the domain does not hold, or a GPO linked anywhere is
 # refused, every link listed, a disabled one too.
 $script:BlueprintDirectTarget = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Domain, [object]$ByName, [object]$ById)
 
     $braced = { param ([guid]$Of) '{' + $Of.ToString().ToUpperInvariant() + '}' }
@@ -912,6 +921,7 @@ $script:BlueprintDirectTarget = {
 # Whether two WMI filters' queries, each a list of { namespace, query }, are the same: the same
 # count, and each one's namespace and query the same, in order (decision 474).
 $script:BlueprintSameQuery = {
+    [CmdletBinding()]
     param ([object[]]$HeldQuery, [object[]]$FilledQuery)
 
     $same = $HeldQuery.Count -eq $FilledQuery.Count
@@ -928,6 +938,7 @@ $script:BlueprintSameQuery = {
 # plan does (Get-Binding): its Name and Description when its queries are the blueprint's, else a
 # Reason to refuse. All three null when the domain has no filter of the name.
 $script:BlueprintDirectFilter = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Domain, [System.Collections.IDictionary]$Filled)
 
     $ignoringCase = [System.StringComparison]::OrdinalIgnoreCase
@@ -956,6 +967,7 @@ $script:BlueprintDirectFilter = {
 # A blueprint's content for a direct import: the parts -NoWmiFilter and -NoPermission skip left out,
 # and the target GPO's name in place of the blueprint's.
 $script:BlueprintDirectContent = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$GpoName, [string[]]$Skip = @())
 
     $trimmed = [ordered]@{}
@@ -973,6 +985,7 @@ $script:BlueprintDirectContent = {
 # An existing target's definition as the import makes it, in the schema's key order: its own WMI
 # filter and permissions where the import keeps them (decision 353), the blueprint's otherwise.
 $script:BlueprintDirectKeep = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Made, [System.Collections.IDictionary]$Current, [bool]$KeepWmiFilter,
         [bool]$KeepPermission)
 
@@ -998,6 +1011,7 @@ $script:BlueprintDirectKeep = {
 # domain's other GPOs. A refusal of the import's own, or plan's, makes the outcome Refused; apply's
 # outcome is the run's, PartialApply also when the target's own items remain.
 $script:BlueprintDirectResult = {
+    [CmdletBinding()]
     param ([object]$Run, [object]$Refusal, [string]$Source, [object]$Server, [string[]]$Definition = @())
 
     $ownNames = $Definition

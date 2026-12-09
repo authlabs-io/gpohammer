@@ -988,6 +988,339 @@ Rules:
 
 Search words: client IP, to address.
 
+### Domain
+
+`[*].preferenceTargets.*.domain`: a block of keys; optional.
+
+True when the processing user or computer is in the named domain.
+
+If left out: The targeting item is not a domain condition; it holds exactly one kind.
+
+Search words: domain name, NetBIOS domain, member of domain.
+
+### Domain name
+
+`[*].preferenceTargets.*.domain.name`: text, at least 1 character; required.
+
+The domain's name, kept as typed and not checked against the directory.
+
+Search words: NetBIOS domain, domain.
+
+### User in domain, Computer in domain
+
+`[*].preferenceTargets.*.domain.domainMemberObjectType`: one of the values below; required.
+
+Whether the domain is compared with the one the processing user or the processing computer is in.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `user` | User in domain | The domain is compared with the processing user's. |
+| `computer` | Computer in domain | The domain is compared with the processing computer's. |
+
+Search words: user domain, computer domain.
+
+### Language
+
+`[*].preferenceTargets.*.language`: a block of keys; optional.
+
+True when the user's default, the system's or the operating system's native language is the one named.
+
+If left out: The targeting item is not a language condition; it holds exactly one kind.
+
+Search words: UI language, locale, display language.
+
+### User, System, Native
+
+`[*].preferenceTargets.*.language.languageOf`: a list, no repeats; required.
+
+The dialog's tick boxes that are ticked, each once: user (User, which only a User-side item can tick), system (System) and native (Native). Written in that order. An empty list ticks none.
+
+Search words: default language, system language, native language.
+
+### Language ID
+
+`[*].preferenceTargets.*.language.language`: text, matching `^[0-9]+$`; required.
+
+The primary language number to match, as a number in text: 9 for English, 7 for German. The dialog's Language list sets it with the locale.
+
+Search words: language identifier, LANGID.
+
+### Locale ID
+
+`[*].preferenceTargets.*.language.locale`: text, at least 1 character; required.
+
+The sublanguage number to match, as a number in text: 2 for English (United Kingdom), 0 for a language with no country. Not an LCID.
+
+Search words: locale identifier, sublanguage.
+
+### Display name
+
+`[*].preferenceTargets.*.language.displayName`: text, at least 1 character; optional.
+
+The language's name as the dialog shows it; the client does not use it. Left out when none was written.
+
+If left out: The language target has no display name; none is written.
+
+Search words: language name.
+
+### Environment Variable
+
+`[*].preferenceTargets.*.variable`: a block of keys; optional.
+
+True when the named environment variable has the given value.
+
+If left out: The targeting item is not an environment variable condition; it holds exactly one kind.
+
+Search words: environment variable, variable value, set variable.
+
+### Variable name
+
+`[*].preferenceTargets.*.variable.variableName`: text, at least 1 character; required.
+
+The environment variable, in the user or system space, kept as typed.
+
+Search words: variable, environment.
+
+### Value
+
+`[*].preferenceTargets.*.variable.value`: text; required.
+
+The value the variable must have, kept as typed.
+
+Search words: variable value.
+
+### MAC Address Range
+
+`[*].preferenceTargets.*.macAddressRange`: a block of keys; optional.
+
+True when one of the processing computer's network adapters has a MAC address in the range.
+
+If left out: The targeting item is not a MAC address range condition; it holds exactly one kind.
+
+Search words: MAC address, network adapter address, hardware address.
+
+### From
+
+`[*].preferenceTargets.*.macAddressRange.startAddress`: text, matching `^[0-9A-F]{2}(-[0-9A-F]{2}){5}$`; required.
+
+The first MAC address of the range as GPMC writes it: six upper-case hex pairs joined by dashes, such as AC-13-AB-DE-34-16.
+
+Search words: MAC start, from address.
+
+### To
+
+`[*].preferenceTargets.*.macAddressRange.endAddress`: text, matching `^[0-9A-F]{2}(-[0-9A-F]{2}){5}$`; required.
+
+The last MAC address of the range as GPMC writes it: six upper-case hex pairs joined by dashes, such as AC-13-AB-DE-34-FF.
+
+Search words: MAC end, to address.
+
+### RAM
+
+`[*].preferenceTargets.*.ram`: a block of keys; optional.
+
+True when the processing computer has at least the given total RAM.
+
+If left out: The targeting item is not a RAM condition; it holds exactly one kind.
+
+Search words: memory, total RAM, installed memory.
+
+### Total RAM
+
+`[*].preferenceTargets.*.ram.totalMB`: a whole number, at least 0 MB, at most 4294967295 MB; required.
+
+The least total RAM, in megabytes as GPMC stores it; not converted.
+
+Search words: memory size, megabytes.
+
+### CPU Speed
+
+`[*].preferenceTargets.*.cpu`: a block of keys; optional.
+
+True when the processing computer's processor runs at least at the given speed.
+
+If left out: The targeting item is not a CPU speed condition; it holds exactly one kind.
+
+Search words: processor speed, clock speed, MHz.
+
+### Processor speed
+
+`[*].preferenceTargets.*.cpu.speedMHz`: a whole number, at least 0 MHz, at most 4294967295 MHz; required.
+
+The least processor speed, in megahertz as GPMC stores it; not converted.
+
+Search words: clock speed, megahertz.
+
+### Disk Space
+
+`[*].preferenceTargets.*.disk`: a block of keys; optional.
+
+True when the named drive has at least the given free space.
+
+If left out: The targeting item is not a disk space condition; it holds exactly one kind.
+
+Search words: free space, drive space, free disk space.
+
+### Free disk space
+
+`[*].preferenceTargets.*.disk.freeSpace`: a whole number, at least 0 GB, at most 4294967295 GB; required.
+
+The least free space on the drive, in gigabytes as the dialog counts it; not converted.
+
+Search words: free space, gigabytes.
+
+### Drive
+
+`[*].preferenceTargets.*.disk.drive`: text, at least 1 character; required.
+
+The drive to measure, kept as typed: %SystemDrive% for the system drive (the dialog's default), or a letter with a colon such as D:, as GPMC writes them.
+
+Search words: drive letter, system drive.
+
+### Battery Present
+
+`[*].preferenceTargets.*.battery`: a block of keys; optional.
+
+True when the processing computer has a battery; written as an empty map.
+
+If left out: The targeting item is not a battery condition; it holds exactly one kind.
+
+Search words: laptop, portable computer, battery present.
+
+### Portable Computer
+
+`[*].preferenceTargets.*.portable`: a block of keys; optional.
+
+True when the processing computer's docking state is the one named.
+
+If left out: The targeting item is not a portable computer condition; it holds exactly one kind.
+
+Search words: docking state, docked, laptop dock.
+
+### Docking state
+
+`[*].preferenceTargets.*.portable.dockingState`: one of the values below; required.
+
+The docking state the processing computer must be in.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `unknown` | Unknown | The docking state is not known. |
+| `docked` | Docked | The computer is docked. |
+| `undocked` | Undocked | The computer is not docked. |
+
+Search words: docked, undocked, laptop dock.
+
+### Processing Mode
+
+`[*].preferenceTargets.*.processingMode`: a block of keys; optional.
+
+True when the policy processing run is in one of the modes named.
+
+If left out: The targeting item is not a processing mode condition; it holds exactly one kind.
+
+Search words: policy processing mode, slow link, safe boot, background refresh.
+
+### Synchronous
+
+`[*].preferenceTargets.*.processingMode.synchronous`: true or false; optional.
+
+True to match when policy is processed synchronously in the foreground; stored as synchFore.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: synchronous foreground refresh.
+
+### Asynchronous
+
+`[*].preferenceTargets.*.processingMode.asynchronous`: true or false; optional.
+
+True to match when policy is processed asynchronously in the foreground; stored as asynchFore.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: asynchronous foreground refresh.
+
+### Background
+
+`[*].preferenceTargets.*.processingMode.background`: true or false; optional.
+
+True to match when policy is processed in a background refresh; stored as backRefr.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: background refresh.
+
+### Forced refresh
+
+`[*].preferenceTargets.*.processingMode.forcedRefresh`: true or false; optional.
+
+True to match when the refresh is forced; stored as forceRefr.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: forced refresh.
+
+### Link transition
+
+`[*].preferenceTargets.*.processingMode.linkTransition`: true or false; optional.
+
+True to match when processing follows a change in the network link; stored as linkTrns.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: link transition.
+
+### No changes
+
+`[*].preferenceTargets.*.processingMode.noChanges`: true or false; optional.
+
+True to match when no change was made since the last processing; stored as noChg.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: no changes.
+
+### RSoP transition
+
+`[*].preferenceTargets.*.processingMode.rsopTransition`: true or false; optional.
+
+True to match when processing is a Resultant Set of Policy transition; stored as rsopTrns.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: rsop transition.
+
+### Safe boot
+
+`[*].preferenceTargets.*.processingMode.safeBoot`: true or false; optional.
+
+True to match when the computer started in safe mode; stored as safeBoot.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: safe boot.
+
+### Slow link
+
+`[*].preferenceTargets.*.processingMode.slowLink`: true or false; optional.
+
+True to match when processing runs over a slow link; stored as slowLink.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: slow link.
+
+### Verbose logging
+
+`[*].preferenceTargets.*.processingMode.verboseLogging`: true or false; optional.
+
+True to match when verbose logging is on; stored as verbLog.
+
+If left out: The mode is left out, so the target does not require it.
+
+Search words: verbose logging.
+
 ### Item-level targeting
 
 `[*].targets`: text; optional.

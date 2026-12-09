@@ -41,6 +41,16 @@ $script:PreferenceTargetElement = [ordered]@{
     FilterRegistry = 'registryMatch'
     FilterFile     = 'fileMatch'
     FilterTerminal = 'terminalSession'
+    FilterDomain   = 'domain'
+    FilterLanguage = 'language'
+    FilterVariable = 'variable'
+    FilterMacRange = 'macAddressRange'
+    FilterRam      = 'ram'
+    FilterCpu      = 'cpu'
+    FilterDisk     = 'disk'
+    FilterBattery  = 'battery'
+    FilterPortable = 'portable'
+    FilterProcMode = 'processingMode'
 }
 $script:PreferenceTargetKind = @($script:PreferenceTargetElement.Values)
 $script:PreferenceTargetGroupField = @('group', 'groupMemberObjectType', 'mustBeObjectsPrimaryGroup')
@@ -55,6 +65,7 @@ $script:PreferenceTargetDead = 'a target is never removed, since that widens who
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceTargetValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $value = $null
@@ -70,6 +81,7 @@ $script:PreferenceTargetValue = {
 
 # A refusal of a held target, naming the file and item it is in.
 $script:PreferenceTargetHeldRefusal = {
+    [CmdletBinding()]
     param ([string]$Where, [string]$Text)
 
     throw [GpoHammerException]::new("$Where $Text", 'Codec', $script:PreferenceTargetAdr)
@@ -77,6 +89,7 @@ $script:PreferenceTargetHeldRefusal = {
 
 # A refusal of a declared target or expression, naming its place in the definition.
 $script:PreferenceTargetDeclaredRefusal = {
+    [CmdletBinding()]
     param ([string]$Where, [string]$Text)
 
     throw [GpoHammerException]::new("$Where $Text", 'Schema', $script:PreferenceTargetAdr)
@@ -84,6 +97,7 @@ $script:PreferenceTargetDeclaredRefusal = {
 
 # One named condition, as both reads give it; Name is null when read from a file.
 $script:PreferenceTargetNew = {
+    [CmdletBinding()]
     param ([object]$Name, [object]$Sid, [string]$Account, [string]$MemberType, [bool]$Primary)
 
     [pscustomobject]@{
@@ -98,6 +112,7 @@ $script:PreferenceTargetNew = {
 
 # One term of a list: a target (Join null, no items), or a collection (Target null).
 $script:PreferenceTargetTerm = {
+    [CmdletBinding()]
     param ([bool]$Not, [object]$Target, [object]$Join, [object[]]$Item)
 
     [pscustomobject]@{
@@ -111,6 +126,7 @@ $script:PreferenceTargetTerm = {
 
 # An item's targets: its top-level list, apply once and the hidden targets set aside.
 $script:PreferenceTargetItem = {
+    [CmdletBinding()]
     param ([string]$Join, [object[]]$Item, [bool]$ApplyOnce, [object[]]$Hidden)
 
     [pscustomobject]@{
@@ -124,6 +140,7 @@ $script:PreferenceTargetItem = {
 
 # What a target's condition means: its kind and fields, its group by SID, or by name with none.
 $script:PreferenceTargetCondition = {
+    [CmdletBinding()]
     param ([object]$Target)
 
     if ($Target.Kind -ceq 'securityGroup') {
@@ -150,6 +167,7 @@ $script:PreferenceTargetCondition = {
 
 # A list as text, each target given by Leaf: the meaning, import's expression and the table's.
 $script:PreferenceTargetText = {
+    [CmdletBinding()]
     param ([string]$Join, [object[]]$Item, [scriptblock]$Leaf)
 
     $parts = foreach ($term in $Item) {
@@ -168,6 +186,7 @@ $script:PreferenceTargetText = {
 # What an item's targets mean, apply once and hidden targets aside: two items' targets are equal
 # exactly when these are.
 $script:PreferenceTargetMeaning = {
+    [CmdletBinding()]
     param ([object]$ItemTarget)
 
     $leaf = { param ($Target) & $script:PreferenceTargetCondition -Target $Target }
@@ -176,6 +195,7 @@ $script:PreferenceTargetMeaning = {
 
 # Every target an item's list names, in order, collections walked.
 $script:PreferenceTargetLeaf = {
+    [CmdletBinding()]
     param ([object[]]$Item)
 
     foreach ($term in $Item) {
@@ -189,6 +209,7 @@ $script:PreferenceTargetLeaf = {
 
 # The targets as the result table shows them: each group by name, then what is not the default.
 $script:PreferenceTargetShown = {
+    [CmdletBinding()]
     param ([object]$ItemTarget)
 
     $leaf = {
@@ -221,6 +242,7 @@ $script:PreferenceTargetShown = {
 # A target of a kind other than a security group: its kind and Field, the value its kind's key
 # holds in a definition, in the schema's shape (PRD-0015); Name is null when read from a file.
 $script:PreferenceTargetKindNew = {
+    [CmdletBinding()]
     param ([object]$Name, [string]$Kind, [object]$Field)
 
     [pscustomobject]@{
@@ -233,6 +255,7 @@ $script:PreferenceTargetKindNew = {
 
 # A word's code in a table of the dialog's words, or $null; words match exactly (decision 206).
 $script:PreferenceTargetCodeOf = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Table, [object]$Word)
 
     $found = $null
@@ -248,6 +271,7 @@ $script:PreferenceTargetCodeOf = {
 
 # A code's word in such a table, or $null; codes match exactly.
 $script:PreferenceTargetWordOf = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Table, [object]$Code)
 
     $found = $null
@@ -261,11 +285,16 @@ $script:PreferenceTargetWordOf = {
     $found
 }
 
-$script:PreferenceTargetFlag = { param ([bool]$On) if ($On) { '1' } else { '0' } }
+$script:PreferenceTargetFlag = {
+    [CmdletBinding()]
+    param ([bool]$On)
+    if ($On) { '1' } else { '0' }
+}
 
 # A held target's attributes past bool and not, as a map; refused unless they are exactly those
 # named, and it holds no element.
 $script:PreferenceTargetHeldShape = {
+    [CmdletBinding()]
     param ([object]$Node, [string[]]$Name, [string]$Label, [string]$Where)
 
     $held = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
@@ -297,6 +326,7 @@ $script:PreferenceTargetHeldShape = {
 
 # A held 0 or 1 as true or false.
 $script:PreferenceTargetHeldFlag = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Held, [string]$Name, [string]$Label, [string]$Where)
 
     if ($Held[$Name] -cnotin '0', '1') {
@@ -309,6 +339,7 @@ $script:PreferenceTargetHeldFlag = {
 
 # A held attribute that must not be empty.
 $script:PreferenceTargetHeldText = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Held, [string]$Name, [string]$Label, [string]$Where)
 
     if ($Held[$Name].Length -eq 0) {
@@ -320,6 +351,7 @@ $script:PreferenceTargetHeldText = {
 
 # A held code's word in its table; a code with none is refused, naming it.
 $script:PreferenceTargetHeldWord = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Table, [string]$Code, [string]$Name, [string]$Label, [string]$Where)
 
     $word = & $script:PreferenceTargetWordOf -Table $Table -Code $Code
@@ -334,6 +366,7 @@ $script:PreferenceTargetHeldWord = {
 
 # A declared target's fields; refused unless a map holding exactly those named.
 $script:PreferenceTargetDeclaredShape = {
+    [CmdletBinding()]
     param ([object]$Value, [string[]]$Name, [string]$Kind, [string]$Where)
 
     if ($Value -isnot [System.Collections.IDictionary]) {
@@ -357,6 +390,7 @@ $script:PreferenceTargetDeclaredShape = {
 
 # A declared field that is text; empty only where allowed.
 $script:PreferenceTargetDeclaredText = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Value, [string]$Name, [string]$Kind, [string]$Where, [bool]$Empty)
 
     $text = $Value[$Name]
@@ -371,6 +405,7 @@ $script:PreferenceTargetDeclaredText = {
 
 # A declared field that is true or false.
 $script:PreferenceTargetDeclaredFlag = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Value, [string]$Name, [string]$Kind, [string]$Where)
 
     if ($Value[$Name] -isnot [bool]) {
@@ -383,6 +418,7 @@ $script:PreferenceTargetDeclaredFlag = {
 
 # A declared field's word, refused unless one in its table; its code.
 $script:PreferenceTargetDeclaredWord = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$Value, [string]$Name, [System.Collections.IDictionary]$Table,
         [string]$Kind, [string]$Where
@@ -401,6 +437,7 @@ $script:PreferenceTargetDeclaredWord = {
 # An IPv4 address of four dotted numbers in its canonical form, or $null. A leading zero is refused,
 # since .NET reads it as octal (decision 227).
 $script:PreferenceTargetIpv4 = {
+    [CmdletBinding()]
     param ([object]$Text)
 
     $parsed = $null
@@ -418,6 +455,7 @@ $script:PreferenceTargetIpv4 = {
 
 # An IPv4 address as a number, for order.
 $script:PreferenceTargetIpv4Number = {
+    [CmdletBinding()]
     param ([string]$Address)
 
     $bytes = [System.Net.IPAddress]::Parse($Address).GetAddressBytes()
@@ -427,6 +465,7 @@ $script:PreferenceTargetIpv4Number = {
 # An IPv6 address, shortened or not, as GPMC writes it: eight upper-case groups without leading
 # zeros (target kinds probe 01); $null when it is not one.
 $script:PreferenceTargetIpv6 = {
+    [CmdletBinding()]
     param ([object]$Text)
 
     $parsed = $null
@@ -447,6 +486,7 @@ $script:PreferenceTargetIpv6 = {
 
 # A version as GPMC writes one, four dotted numbers, as a [version]; $null when it is not one.
 $script:PreferenceTargetVersion = {
+    [CmdletBinding()]
     param ([object]$Text)
 
     $version = $null
@@ -543,6 +583,7 @@ $script:PreferenceTargetSessionMatch = [ordered]@{
 
 # A held or declared user principal, { sid, name } or { name }, in the schema's shape.
 $script:PreferenceTargetUserField = {
+    [CmdletBinding()]
     param ([object]$Sid, [string]$Account)
 
     if ([string]::IsNullOrEmpty($Sid)) {
@@ -554,6 +595,7 @@ $script:PreferenceTargetUserField = {
 
 # A held or declared IPv4 range, refused when its start is after its end.
 $script:PreferenceTargetRange = {
+    [CmdletBinding()]
     param ([object]$Start, [object]$End, [string]$Label, [bool]$Held, [string]$Where)
 
     $refusal = if ($Held) { $script:PreferenceTargetHeldRefusal } else { $script:PreferenceTargetDeclaredRefusal }
@@ -576,6 +618,125 @@ $script:PreferenceTargetRange = {
     [ordered]@{ startAddress = $from; endAddress = $to }
 }
 
+# The language target's tick boxes, User, System and Native, each by the flag GPMC writes for it, in
+# GPMC's order (decision 559).
+$script:PreferenceTargetLanguageOf = [ordered]@{ user = 'default'; system = 'system'; native = 'native' }
+
+# A declared languageOf: a list of the boxes, each once, in GPMC's order whatever order it was
+# declared in; empty when none is ticked.
+$script:PreferenceTargetLanguageList = {
+    [CmdletBinding()]
+    param ([object]$Value, [string]$Where)
+
+    $table = $script:PreferenceTargetLanguageOf
+
+    if ($Value -is [string] -or $Value -isnot [System.Collections.IEnumerable]) {
+        & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+            "has language languageOf '$Value', which is not a list of $(@($table.Keys) -join ', ')")
+    }
+
+    $seen = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($word in $Value) {
+        if ($word -isnot [string] -or $word -cnotin $table.Keys) {
+            & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                "has language languageOf '$word', which is not one of $(@($table.Keys) -join ', ')")
+        }
+
+        if ($seen.Contains($word)) {
+            & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                "has language languageOf '$word' more than once")
+        }
+
+        $seen.Add($word)
+    }
+
+    [string[]]$ordered = @(foreach ($word in $table.Keys) {
+            if ($seen.Contains($word)) {
+                $word
+            }
+        })
+    , $ordered
+}
+
+# A MAC address as GPMC writes it: six upper-case hex pairs joined by dashes (decision 559).
+$script:PreferenceTargetMacPattern = '^[0-9A-F]{2}(-[0-9A-F]{2}){5}$'
+
+# A held or declared MAC address range, each address in GPMC's form. A start after the end is kept:
+# GPMC writes it.
+$script:PreferenceTargetMacRange = {
+    [CmdletBinding()]
+    param ([object]$Start, [object]$End, [string]$Label, [bool]$Held, [string]$Where)
+
+    $refusal = if ($Held) { $script:PreferenceTargetHeldRefusal } else { $script:PreferenceTargetDeclaredRefusal }
+
+    foreach ($address in @($Start, $End)) {
+        if ($address -isnot [string] -or $address -cnotmatch $script:PreferenceTargetMacPattern) {
+            & $refusal -Where $Where -Text (
+                "has $Label with address '$address', which is not six upper-case hex pairs joined by" +
+                ' dashes, as GPMC writes it (AC-13-AB-DE-34-16)')
+        }
+    }
+
+    [ordered]@{ startAddress = $Start; endAddress = $End }
+}
+
+# The portable computer target's choices, each word by the attribute MS-GPPREF 2.2.1.22 gives it
+# (decision 548), and the processing mode target's tick boxes, each named after GPMC's label, in the
+# order GPMC writes their attributes (decision 559).
+$script:PreferenceTargetDockingOf = [ordered]@{ unknown = 'unknown'; docked = 'docked'; undocked = 'undocked' }
+$script:PreferenceTargetModeOf = [ordered]@{
+    synchronous    = 'synchFore'
+    asynchronous   = 'asynchFore'
+    background     = 'backRefr'
+    forcedRefresh  = 'forceRefr'
+    linkTransition = 'linkTrns'
+    noChanges      = 'noChg'
+    rsopTransition = 'rsopTrns'
+    safeBoot       = 'safeBoot'
+    slowLink       = 'slowLink'
+    verboseLogging = 'verbLog'
+}
+
+# The flag GPMC writes after the boxes, always 0: no box sets it.
+$script:PreferenceTargetModeFixed = 'rsopEnbl'
+
+# The hardware targets' numbers: whole, from 0 to a DWORD's largest, as GPMC's dialogs take them
+# (decision 559).
+$script:PreferenceTargetNumberMax = [long][uint32]::MaxValue
+
+# A held attribute that must be such a number.
+$script:PreferenceTargetHeldNumber = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Held, [string]$Name, [string]$Label, [string]$Where)
+
+    $text = $Held[$Name]
+    $max = $script:PreferenceTargetNumberMax
+
+    if ($text -cnotmatch '^[0-9]{1,10}$' -or [long]$text -gt $max) {
+        & $script:PreferenceTargetHeldRefusal -Where $Where -Text (
+            "has $Label with $Name '$text', which is not a whole number from 0 to $max")
+    }
+
+    [long]$text
+}
+
+# A declared field that must be such a number.
+$script:PreferenceTargetDeclaredNumber = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Value, [string]$Name, [string]$Kind, [string]$Where)
+
+    $number = $Value[$Name]
+    $whole = $number -is [int] -or $number -is [long]
+    $max = $script:PreferenceTargetNumberMax
+
+    if (-not $whole -or $number -lt 0 -or $number -gt $max) {
+        & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+            "has $Kind $Name '$number', which is not a whole number from 0 to $max")
+    }
+
+    [long]$number
+}
 # Each built kind but the security group (PRD-0015): Read turns a held element's attributes into the
 # kind's Field, Declare a definition's value into it, Write it into the attributes after bool and
 # not in GPMC's order, Shown it into the result table's text, and Base it into the name import
@@ -648,6 +809,496 @@ $script:PreferenceTargetRule = @{
             $first = ($dn -split '(?<!\\),')[0]
             $first.Substring($first.IndexOf('=') + 1)
         }
+    }
+    domain             = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a domain target'
+            $at = @{ Label = $label; Where = $Where }
+            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name 'name', 'userContext'
+            $user = & $script:PreferenceTargetHeldFlag @at -Held $held -Name 'userContext'
+            [ordered]@{
+                name                   = & $script:PreferenceTargetHeldText @at -Held $held -Name 'name'
+                domainMemberObjectType = if ($user) { 'user' } else { 'computer' }
+            }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'domain'
+            $names = @('name', 'domainMemberObjectType')
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name $names
+            $name = & $script:PreferenceTargetDeclaredText @at -Name $names[0]
+            $memberType = $Value['domainMemberObjectType']
+
+            if ($memberType -isnot [string] -or $memberType -cnotin 'user', 'computer') {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has domainMemberObjectType '$memberType', which is not user or computer")
+            }
+
+            [ordered]@{ name = $name; domainMemberObjectType = $memberType }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{
+                name        = $Field['name']
+                userContext = & $script:PreferenceTargetFlag -On ($Field['domainMemberObjectType'] -ceq 'user')
+            }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            $text = "domain $($Field['name'])"
+
+            if ($Field['domainMemberObjectType'] -ceq 'user') {
+                $text += ' (user)'
+            }
+
+            $text
+        }
+        Base    = { param ([object]$Field) [string]$Field['name'] }
+    }
+    language           = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a language target'
+            $at = @{ Label = $label; Where = $Where }
+            $names = @('language', 'locale')
+
+            foreach ($optional in 'default', 'system', 'native', 'displayName') {
+                if ($null -ne (& $script:PreferenceTargetValue -Node $Node -Name $optional)) {
+                    $names += $optional
+                }
+            }
+
+            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name $names
+            $table = $script:PreferenceTargetLanguageOf
+            $flagOf = $script:PreferenceTargetHeldFlag
+
+            # GPMC's tick boxes, each on its own: any of them, or none (decision 559).
+            [string[]]$chosen = @(foreach ($word in $table.Keys) {
+                    $flag = $table[$word]
+
+                    if ($held.ContainsKey($flag) -and (& $flagOf @at -Held $held -Name $flag)) {
+                        $word
+                    }
+                })
+
+            $language = & $script:PreferenceTargetHeldText @at -Held $held -Name 'language'
+
+            if ($language -cnotmatch '^[0-9]+$') {
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Text (
+                    "has $label with language '$language', which is not a number")
+            }
+
+            $field = [ordered]@{
+                languageOf = $chosen
+                language   = $language
+                locale     = & $script:PreferenceTargetHeldText @at -Held $held -Name 'locale'
+            }
+
+            if ($held.ContainsKey('displayName')) {
+                $field['displayName'] = & $script:PreferenceTargetHeldText @at -Held $held -Name 'displayName'
+            }
+
+            $field
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'language'
+            $names = @('languageOf', 'language', 'locale')
+
+            if ($Value -is [System.Collections.IDictionary] -and $Value.Contains('displayName')) {
+                $names += 'displayName'
+            }
+
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name $names
+            $chosen = & $script:PreferenceTargetLanguageList -Value $Value['languageOf'] -Where $Where
+            $language = & $script:PreferenceTargetDeclaredText @at -Name 'language'
+
+            if ($language -cnotmatch '^[0-9]+$') {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has language language '$language', which is not a number")
+            }
+
+            $field = [ordered]@{
+                languageOf = $chosen
+                language   = $language
+                locale     = & $script:PreferenceTargetDeclaredText @at -Name 'locale'
+            }
+
+            if ($names.Count -gt 3) {
+                $field['displayName'] = & $script:PreferenceTargetDeclaredText @at -Name 'displayName'
+            }
+
+            $field
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $table = $script:PreferenceTargetLanguageOf
+            $written = [ordered]@{}
+
+            foreach ($word in $table.Keys) {
+                $written[$table[$word]] = & $script:PreferenceTargetFlag -On ($word -cin $Field['languageOf'])
+            }
+
+            if ($Field.Contains('displayName')) {
+                $written['displayName'] = $Field['displayName']
+            }
+
+            $written['language'] = $Field['language']
+            $written['locale'] = $Field['locale']
+            $written
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            $boxes = @($Field['languageOf'])
+
+            if ($boxes.Count -gt 0) {
+                "language $($Field['language']) ($($boxes -join ', '))"
+            } else {
+                "language $($Field['language'])"
+            }
+        }
+        Base    = { 'language' }
+    }
+    variable           = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'an environment variable target'
+            $at = @{ Label = $label; Where = $Where }
+            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name 'variableName', 'value'
+            [ordered]@{
+                variableName = & $script:PreferenceTargetHeldText @at -Held $held -Name 'variableName'
+                value        = $held['value']
+            }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'variable'
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'variableName', 'value'
+            [ordered]@{
+                variableName = & $script:PreferenceTargetDeclaredText @at -Name 'variableName'
+                value        = & $script:PreferenceTargetDeclaredText @at -Name 'value' -Empty $true
+            }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ variableName = $Field['variableName']; value = $Field['value'] }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "variable $($Field['variableName'])=$($Field['value'])"
+        }
+        Base    = { 'variable' }
+    }
+    macAddressRange    = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a MAC address range target'
+            $held = & $script:PreferenceTargetHeldShape -Node $Node -Name 'min', 'max' -Label $label -Where $Where
+            $at = @{ Start = $held['min']; End = $held['max']; Held = $true; Label = $label; Where = $Where }
+            & $script:PreferenceTargetMacRange @at
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'macAddressRange'
+            $names = @('startAddress', 'endAddress')
+            & $script:PreferenceTargetDeclaredShape -Value $Value -Name $names -Kind $kind -Where $Where
+            $rangeArgs = @{ Start = $Value['startAddress']; End = $Value['endAddress']; Held = $false }
+            & $script:PreferenceTargetMacRange @rangeArgs -Label 'a macAddressRange' -Where $Where
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ min = $Field['startAddress']; max = $Field['endAddress'] }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "MAC $($Field['startAddress'])-$($Field['endAddress'])"
+        }
+        Base    = { 'macAddressRange' }
+    }
+    ram                = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a RAM target'
+            $held = & $script:PreferenceTargetHeldShape -Node $Node -Name 'totalMB' -Label $label -Where $Where
+            $at = @{ Held = $held; Name = 'totalMB'; Label = $label; Where = $Where }
+            [ordered]@{ totalMB = & $script:PreferenceTargetHeldNumber @at }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $at = @{ Value = $Value; Kind = 'ram'; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'totalMB'
+            [ordered]@{ totalMB = & $script:PreferenceTargetDeclaredNumber @at -Name 'totalMB' }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ totalMB = [string]$Field['totalMB'] }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "RAM at least $($Field['totalMB']) MB"
+        }
+        Base    = { 'ram' }
+    }
+    cpu                = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a CPU speed target'
+            $held = & $script:PreferenceTargetHeldShape -Node $Node -Name 'speedMHz' -Label $label -Where $Where
+            $at = @{ Held = $held; Name = 'speedMHz'; Label = $label; Where = $Where }
+            [ordered]@{ speedMHz = & $script:PreferenceTargetHeldNumber @at }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $at = @{ Value = $Value; Kind = 'cpu'; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'speedMHz'
+            [ordered]@{ speedMHz = & $script:PreferenceTargetDeclaredNumber @at -Name 'speedMHz' }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ speedMHz = [string]$Field['speedMHz'] }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "CPU at least $($Field['speedMHz']) MHz"
+        }
+        Base    = { 'cpu' }
+    }
+    disk               = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a disk space target'
+            $names = 'freeSpace', 'drive'
+            $held = & $script:PreferenceTargetHeldShape -Node $Node -Name $names -Label $label -Where $Where
+            $at = @{ Held = $held; Label = $label; Where = $Where }
+            [ordered]@{
+                freeSpace = & $script:PreferenceTargetHeldNumber @at -Name 'freeSpace'
+                drive     = & $script:PreferenceTargetHeldText @at -Name 'drive'
+            }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $at = @{ Value = $Value; Kind = 'disk'; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'freeSpace', 'drive'
+            [ordered]@{
+                freeSpace = & $script:PreferenceTargetDeclaredNumber @at -Name 'freeSpace'
+                drive     = & $script:PreferenceTargetDeclaredText @at -Name 'drive'
+            }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ freeSpace = [string]$Field['freeSpace']; drive = $Field['drive'] }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "disk $($Field['drive']) with $($Field['freeSpace']) GB free"
+        }
+        Base    = { 'disk' }
+    }
+    battery            = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a battery target'
+            $null = & $script:PreferenceTargetHeldShape -Node $Node -Name @() -Label $label -Where $Where
+            [ordered]@{}
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            & $script:PreferenceTargetDeclaredShape -Value $Value -Name @() -Kind 'battery' -Where $Where
+            [ordered]@{}
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $null = $Field
+            [ordered]@{}
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            $null = $Field
+            'battery present'
+        }
+        Base    = { 'battery' }
+    }
+    portable           = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a portable computer target'
+            $at = @{ Label = $label; Where = $Where }
+            $table = $script:PreferenceTargetDockingOf
+            $names = @($Node.Attribute | ForEach-Object -Process { $_.Name } |
+                    Where-Object -FilterScript { $_ -cnotin 'bool', 'not' })
+            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name @(
+                $names | Where-Object -FilterScript { $_ -cin $table.Values })
+            $chosen = @()
+
+            foreach ($flag in $table.Values) {
+                $flagOf = $script:PreferenceTargetHeldFlag
+
+                if ($held.ContainsKey($flag) -and (& $flagOf @at -Held $held -Name $flag)) {
+                    $chosen += $flag
+                }
+            }
+
+            if ($chosen.Count -ne 1) {
+                $how = if ($chosen.Count -eq 0) { 'none' } else { 'more than one' }
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Text (
+                    "has $label with $how of unknown, docked and undocked set")
+            }
+
+            [ordered]@{ dockingState = & $script:PreferenceTargetWordOf -Table $table -Code $chosen[0] }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $at = @{ Value = $Value; Kind = 'portable'; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'dockingState'
+            $table = $script:PreferenceTargetDockingOf
+            $null = & $script:PreferenceTargetDeclaredWord @at -Name 'dockingState' -Table $table
+            [ordered]@{ dockingState = $Value['dockingState'] }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $table = $script:PreferenceTargetDockingOf
+            $chosen = & $script:PreferenceTargetCodeOf -Table $table -Word $Field['dockingState']
+            $written = [ordered]@{}
+
+            foreach ($flag in $table.Values) {
+                $written[$flag] = & $script:PreferenceTargetFlag -On ($flag -ceq $chosen)
+            }
+
+            $written
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "docking state $($Field['dockingState'])"
+        }
+        Base    = { 'portable' }
+    }
+    processingMode     = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a processing mode target'
+            $at = @{ Label = $label; Where = $Where }
+            $table = $script:PreferenceTargetModeOf
+            $names = @($Node.Attribute | ForEach-Object -Process { $_.Name } |
+                    Where-Object -FilterScript { $_ -cnotin 'bool', 'not' })
+            $fixed = $script:PreferenceTargetModeFixed
+            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name @(
+                $names | Where-Object -FilterScript { $_ -cin @($table.Values) + $fixed })
+
+            if ($held.ContainsKey($fixed) -and (& $script:PreferenceTargetHeldFlag @at -Held $held -Name $fixed)) {
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Text (
+                    "has $label with $fixed '1', which GPMC does not write: no box in its dialog sets it")
+            }
+
+            $field = [ordered]@{}
+
+            foreach ($word in $table.Keys) {
+                $flag = $table[$word]
+
+                $flagOf = $script:PreferenceTargetHeldFlag
+
+                if ($held.ContainsKey($flag) -and (& $flagOf @at -Held $held -Name $flag)) {
+                    $field[$word] = $true
+                }
+            }
+
+            if ($field.Count -eq 0) {
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Text "has $label with no mode set"
+            }
+
+            $field
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'processingMode'
+            $table = $script:PreferenceTargetModeOf
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            if ($Value -isnot [System.Collections.IDictionary]) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text "has a $kind that is not a map"
+            }
+
+            foreach ($key in $Value.Keys) {
+                if ([string]$key -cnotin $table.Keys) {
+                    & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                        "has $kind field '$key', which is not one of $($table.Keys -join ', ')")
+                }
+            }
+
+            $field = [ordered]@{}
+
+            foreach ($word in $table.Keys) {
+                if ($Value.Contains($word) -and (& $script:PreferenceTargetDeclaredFlag @at -Name $word)) {
+                    $field[$word] = $true
+                }
+            }
+
+            if ($field.Count -eq 0) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has processingMode with no mode true; it takes at least one of $($table.Keys -join ', ')")
+            }
+
+            $field
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $table = $script:PreferenceTargetModeOf
+            $written = [ordered]@{}
+
+            foreach ($word in $table.Keys) {
+                $written[$table[$word]] = & $script:PreferenceTargetFlag -On ($Field.Contains($word))
+            }
+
+            $written[$script:PreferenceTargetModeFixed] = '0'
+            $written
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            "processing mode $(@($Field.Keys) -join ', ')"
+        }
+        Base    = { 'processingMode' }
     }
     operatingSystem    = @{
         Read    = {
@@ -871,7 +1522,11 @@ $script:PreferenceTargetRule = @{
 
             $label = 'an IP address range target'
             $at = @{ Label = $label; Where = $Where }
-            $held = & $script:PreferenceTargetHeldShape @at -Node $Node -Name 'useIPv6', 'min', 'max'
+            # A client ignores filterName, which GPMC does not write; the engine lists it as a cleanup
+            # and apply writes the target without it (decision 554).
+            $bare = $Node.PSObject.Copy()
+            $bare.Attribute = @($Node.Attribute | Where-Object -FilterScript { $_.Name -cne 'filterName' })
+            $held = & $script:PreferenceTargetHeldShape @at -Node $bare -Name 'useIPv6', 'min', 'max'
 
             if (& $script:PreferenceTargetHeldFlag @at -Held $held -Name 'useIPv6') {
                 $address = & $script:PreferenceTargetIpv6 -Text $held['min']
@@ -1503,6 +2158,7 @@ $script:PreferenceTargetRule = @{
 # A held or declared version range, refused unless two versions with the minimum not above the
 # maximum (decision 230).
 $script:PreferenceTargetVersionRange = {
+    [CmdletBinding()]
     param ([object]$Minimum, [object]$Maximum, [string]$Label, [bool]$Held, [string]$Where)
 
     $refusal = if ($Held) { $script:PreferenceTargetHeldRefusal } else { $script:PreferenceTargetDeclaredRefusal }
@@ -1523,6 +2179,7 @@ $script:PreferenceTargetVersionRange = {
 
 # A held list: its first join AND, the others all one join (decision 144).
 $script:PreferenceTargetHeldList = {
+    [CmdletBinding()]
     param ([object[]]$Node, [string]$Where)
 
     $joins = foreach ($child in $Node) {
@@ -1562,6 +2219,7 @@ $script:PreferenceTargetHeldList = {
 
 # One held target or collection.
 $script:PreferenceTargetHeldTerm = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Where)
 
     $not = & $script:PreferenceTargetValue -Node $Node -Name 'not'
@@ -1690,6 +2348,7 @@ $script:PreferenceTargetHeldTerm = {
 
 # A declared list: terms joined by one operator, until a ')' or the end (decision 134).
 $script:PreferenceTargetParseList = {
+    [CmdletBinding()]
     param ([object]$State)
 
     $terms = [System.Collections.Generic.List[object]]::new()
@@ -1716,6 +2375,7 @@ $script:PreferenceTargetParseList = {
 
 # One declared term: a name or a list in parentheses, either after one -not.
 $script:PreferenceTargetParseTerm = {
+    [CmdletBinding()]
     param ([object]$State)
 
     $next = {
@@ -1769,6 +2429,7 @@ $script:PreferenceTargetParseTerm = {
 
 # A Filters element for an item's targets, apply once last with the id given; null for none.
 $script:PreferenceTargetFilters = {
+    [CmdletBinding()]
     param ([object]$ItemTarget, [object]$RunOnceId)
 
     $attribute = {
@@ -1856,6 +2517,7 @@ $script:PreferenceTargetFilters = {
 # Every SID a preference file's targets name, for the snapshot's lookup: read leniently, since a
 # GPO no definition manages is never refused for what its targets hold.
 $script:PreferenceTargetSid = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     foreach ($child in @($Node.Child)) {
@@ -1874,6 +2536,7 @@ $script:PreferenceTargetSid = {
 # Every target a GPO definition's content declares, each item's preferenceTargets on either side in
 # turn (decision 486): read leniently, since load refuses what is malformed.
 $script:PreferenceTargetDeclaredEntry = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -1897,6 +2560,7 @@ $script:PreferenceTargetDeclaredEntry = {
 # Every SID a GPO definition's content declares in preference targets, for plan's lookup: read
 # leniently, since load refuses what is malformed.
 $script:PreferenceTargetDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($target in @(& $script:PreferenceTargetDeclaredEntry -Content $Content)) {
@@ -1923,6 +2587,7 @@ $script:PreferenceTargetDeclaredSid = {
 # Every preference file a Group Policy template holds whose items carry targets: the Common-tab
 # types, then each preference setting's file per side (decision 205).
 $script:PreferenceTargetFile = {
+    [CmdletBinding()]
     param ([object]$Template)
 
     $names = @(
@@ -1945,6 +2610,7 @@ $script:PreferenceTargetFile = {
 # An OU or site a target names, as { Kind, Name, Label }: Kind distinguishedName or site, the
 # snapshot's ScopePresence key (decision 295).
 $script:PreferenceTargetPlace = {
+    [CmdletBinding()]
     param ([string]$Kind, [string]$Name)
 
     $label = if ($Kind -ceq 'site') { 'site' } else { 'organizational unit' }
@@ -1954,6 +2620,7 @@ $script:PreferenceTargetPlace = {
 # Every OU and site a preference item's targets name, as places, for the snapshot's read and
 # import's check (decision 295): read leniently, as the SIDs are.
 $script:PreferenceTargetScope = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     foreach ($child in @($Node.Child)) {
@@ -1973,6 +2640,7 @@ $script:PreferenceTargetScope = {
 # Every OU and site a GPO definition's content declares in preference targets, as places, for
 # plan's read: read leniently, since load refuses what is malformed.
 $script:PreferenceTargetDeclaredScope = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -1994,6 +2662,7 @@ $script:PreferenceTargetMissing = 'a target matching nothing sends the item to n
 # Decision 295: a place the domain does not hold is refused, naming Where; Presence is the
 # snapshot's ScopePresence, by kind then name.
 $script:PreferenceTargetPresent = {
+    [CmdletBinding()]
     param ([object]$Place, [System.Collections.IDictionary]$Presence, [string]$Where)
 
     $known = if ($null -ne $Presence) { $Presence[$Place.Kind] } else { $null }
@@ -2013,6 +2682,7 @@ $script:PreferenceTargetPresent = {
 # Decision 295 on import: every OU and site a template's preference items target, held by the
 # domain, as decision 145 refuses a dead group.
 $script:PreferenceTargetHeld = {
+    [CmdletBinding()]
     param ([object]$Template, [System.Collections.IDictionary]$Presence)
 
     foreach ($file in @(& $script:PreferenceTargetFile -Template $Template)) {
@@ -2028,6 +2698,7 @@ $script:PreferenceTargetHeld = {
 # A target's principal, the group or user it names, as { Sid, Name, Label }; $null for a kind that
 # names none (decisions 140, 225).
 $script:PreferenceTargetPrincipal = {
+    [CmdletBinding()]
     param ([object]$Target)
 
     if ($Target.Kind -ceq 'securityGroup') {
@@ -2042,6 +2713,7 @@ $script:PreferenceTargetPrincipal = {
 # named as the directory names it, and a dead one is refused, never stripped. Decision 295: an OU
 # or site the domain does not hold is refused too.
 $script:PreferenceTargetCheck = {
+    [CmdletBinding()]
     param (
         [object[]]$Target,
         [System.Collections.IDictionary]$NtAccountName,
@@ -2088,6 +2760,7 @@ $script:PreferenceTargetCheck = {
 
 # A list's terms with each group and user named as the directory names it; a dead one is refused.
 $script:PreferenceTargetRename = {
+    [CmdletBinding()]
     param ([object[]]$Item, [System.Collections.IDictionary]$Names, [string]$Where)
 
     $adr = $script:PreferenceTargetPrincipalAdr
@@ -2143,6 +2816,7 @@ $script:PreferenceTargetRename = {
 # A held item's targets with each group named as the directory names it, for import (decision 145):
 # a dead group is refused, never stripped.
 $script:PreferenceTargetNamed = {
+    [CmdletBinding()]
     param ([object]$ItemTarget, [System.Collections.IDictionary]$NtAccountName, [string]$Where)
 
     $items = @(& $script:PreferenceTargetRename -Item $ItemTarget.Item -Names $NtAccountName -Where $Where)

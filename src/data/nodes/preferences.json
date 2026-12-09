@@ -341,7 +341,7 @@
     "parent": "user.preferences.windows",
     "label": "Ini Files",
     "page": true,
-    "note": "Each item sets one property of one section in one INI file, and states its action: replace or update, the two captured. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item sets one property of one section in one INI file, and states its action: create, replace, update or delete. A delete states filePath, sectionName, propertyName and the Common tab only. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.iniFiles",
       "value": [
@@ -354,7 +354,7 @@
     "parent": "user.preferences.control-panel",
     "label": "Data Sources",
     "page": true,
-    "note": "Each item configures one ODBC data source and states its action; update is the one action captured. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item configures one ODBC data source and states its action: create, replace, update or delete. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. A delete states context, dataSourceName, driver and the Common tab only, with no attributes. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.dataSources",
       "value": [
@@ -392,7 +392,7 @@
     "parent": "user.preferences.control-panel",
     "label": "Folder Options",
     "page": true,
-    "note": "Each item is one of two kinds on this side, named by kind. openWith sets the program a file extension opens with, with action update. folderOptions sets the global folder options and has no action. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item is one of two kinds on this side, named by kind. openWith sets the program a file extension opens with, with action create, replace, update or delete; a delete states fileExtension and the Common tab only. folderOptions sets the global folder options and has no action. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.folderOptions",
       "value": [
@@ -406,7 +406,7 @@
     "parent": "user.preferences.control-panel",
     "label": "Network Options",
     "page": true,
-    "note": "Each item creates or updates one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create or update). Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item creates, replaces, updates or deletes one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create, replace, update or delete). A delete states context, connectionName and the Common tab only. Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.networkOptions",
       "value": [
@@ -420,7 +420,7 @@
     "parent": "user.preferences.control-panel",
     "label": "Power Options",
     "page": true,
-    "note": "Each item configures one power plan and states its action: create or update. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item configures one power plan and states its action: create, replace, update or delete. A delete states the plan's name as typed text only, because GPMC cannot delete a built-in plan, and the Common tab. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.powerOptions",
       "value": [
@@ -441,7 +441,7 @@
     "parent": "user.preferences.control-panel",
     "label": "Printers",
     "page": true,
-    "note": "Each item is one of three kinds, named by kind. sharedPrinter maps a printer shared from a print server, with action update or delete. tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create or update. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item is one of three kinds, named by kind. sharedPrinter maps a printer shared from a print server, with action create, replace, update or delete. tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create, replace, update or delete; a delete states ipAddress (tcpIpPrinter) or name (localPrinter) and the Common tab only. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.user.preferences.printers",
       "value": [
@@ -482,7 +482,7 @@
     "parent": "computer.preferences.windows",
     "label": "Ini Files",
     "page": true,
-    "note": "Each item sets one property of one section in one INI file, and states its action: replace or update, the two captured. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item sets one property of one section in one INI file, and states its action: create, replace, update or delete. A delete states filePath, sectionName, propertyName and the Common tab only. Ini Files items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.iniFiles",
       "value": [
@@ -495,7 +495,7 @@
     "parent": "computer.preferences.windows",
     "label": "Network Shares",
     "page": true,
-    "note": "Each item creates, replaces or updates one network share, or applies to a whole class of shares, and states its action. Network Shares items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item creates, replaces, updates or deletes one network share, or applies to a whole class of shares, and states its action. A delete states shareName and the Common tab only. Network Shares items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.networkShares",
       "value": [
@@ -518,7 +518,7 @@
     "parent": "computer.preferences.control-panel",
     "label": "Data Sources",
     "page": true,
-    "note": "Each item configures one ODBC data source and states its action; update is the one action captured. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item configures one ODBC data source and states its action: create, replace, update or delete. attributes lists the data source's ODBC attributes as name and value pairs. The item's password is not declared: it is always written empty. A delete states context, dataSourceName, driver and the Common tab only, with no attributes. Data Sources items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.dataSources",
       "value": [
@@ -556,7 +556,7 @@
     "parent": "computer.preferences.control-panel",
     "label": "Folder Options",
     "page": true,
-    "note": "Each item sets one file type's association, so its kind is fileType (the one kind on this side), and states its action: create or update. actions lists the file type's actions, each stating all eight fields: action, application, setAsDefault, useDde, ddeMessage, ddeApplication, ddeApplicationNotRunning and ddeTopic. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item sets one file type's association, so its kind is fileType (the one kind on this side), and states its action: create, replace, update or delete. A delete states fileExtension and the Common tab only, with no actions list. actions lists the file type's actions, each stating all eight fields: action, application, setAsDefault, useDde, ddeMessage, ddeApplication, ddeApplicationNotRunning and ddeTopic. Folder Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.folderOptions",
       "value": [
@@ -586,7 +586,7 @@
     "parent": "computer.preferences.control-panel",
     "label": "Network Options",
     "page": true,
-    "note": "Each item creates or updates one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create or update). Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item creates, replaces, updates or deletes one connection, named by kind: networkConnection (a dial-up connection) or vpnConnection. Both state their action (create, replace, update or delete). A delete states context, connectionName and the Common tab only. Network Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.networkOptions",
       "value": [
@@ -600,7 +600,7 @@
     "parent": "computer.preferences.control-panel",
     "label": "Power Options",
     "page": true,
-    "note": "Each item configures one power plan and states its action: create or update. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item configures one power plan and states its action: create, replace, update or delete. A delete states the plan's name as typed text only, because GPMC cannot delete a built-in plan, and the Common tab. A setting that has a Plugged in and an On battery value is a map of pluggedIn and onBattery, such as sleepAfterMinutes: { pluggedIn: 30, onBattery: 15 }. Power Options items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.powerOptions",
       "value": [
@@ -621,7 +621,7 @@
     "parent": "computer.preferences.control-panel",
     "label": "Printers",
     "page": true,
-    "note": "Each item is one of two kinds on this side, named by kind (a shared printer is a User side kind). tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create or update. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
+    "note": "Each item is one of two kinds on this side, named by kind (a shared printer is a User side kind). tcpIpPrinter is a printer reached by address, and localPrinter a printer on a local port; both take action create, replace, update or delete; a delete states ipAddress (tcpIpPrinter) or name (localPrinter) and the Common tab only. Printers items in the GPO that the file leaves out are drift, and apply removes them.",
     "example": {
       "at": "$.computer.preferences.printers",
       "value": [

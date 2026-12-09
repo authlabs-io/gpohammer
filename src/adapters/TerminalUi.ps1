@@ -23,6 +23,8 @@ $script:TerminalUiVersion = [version]'1.19.0'
 # What the console is: redirection and window size. A spec replaces it. Size is read only when neither
 # stream is redirected, because a redirected console has no window to ask.
 $script:TerminalUiConsole = {
+    [CmdletBinding()]
+    param ()
     $facts = @{
         OutputRedirected = [Console]::IsOutputRedirected
         InputRedirected  = [Console]::IsInputRedirected
@@ -41,6 +43,8 @@ $script:TerminalUiConsole = {
 # The version of the Terminal.Gui already loaded in this process, or $null when none is. Its assembly
 # version is 1.0.0.0 in every release, so the product version (1.19.0+Sha...) is read instead.
 $script:TerminalUiLoaded = {
+    [CmdletBinding()]
+    param ()
     $type = 'Terminal.Gui.Application' -as [type]
 
     if ($null -ne $type) {
@@ -56,6 +60,7 @@ $script:TerminalUiLoaded = {
 
 # Loads NStack, then Terminal.Gui, from the folder given.
 $script:TerminalUiLoad = {
+    [CmdletBinding()]
     param ([string]$Folder)
 
     $null = [System.Reflection.Assembly]::LoadFrom((Join-Path -Path $Folder -ChildPath 'NStack.dll'))

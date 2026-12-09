@@ -20,7 +20,7 @@
           "public": { "firewallState": "on", "inboundConnections": "blockAllConnections" }
         },
         "ipsecSettings": {
-          "exemptIcmp": true,
+          "exemptions": ["icmp"],
           "tunnelAuthorization": {
             "computers": {
               "authorized": [{ "sid": "S-1-5-21-1111111111-2222222222-3333333333-515", "name": "EXAMPLE\\Domain Computers" }]

@@ -27,6 +27,7 @@ $script:AdmxChild = "*[local-name()='{0}']"
 
 # Resolves a '$(string.id)' reference against an ADML string table; empty when it cannot.
 $script:AdmxText = {
+    [CmdletBinding()]
     param ([string]$Reference, [object]$String)
 
     $text = ''
@@ -289,6 +290,11 @@ function Get-AdmxPolicyDefinition {
             Unsupported, the reasons its shape is outside the captured set (ADR-0008 rule 8), empty
             when it is supported.
 
+            Support is per state: UnsupportedEnabled and UnsupportedDisabled hold the reasons that
+            rule out each state, and Unsupported is their union. A stated value, a list and what an
+            element writes rule out the state that writes them; a reason about the policy as a whole
+            (no display text, writing nothing, one stated value without the other) rules out both.
+
             The display walk follows parent categories across files through each file's namespace
             prefixes. A category the store does not define contributes its reference text and
             ends the walk.
@@ -331,7 +337,19 @@ function Get-AdmxPolicyDefinition {
     )
 
     process {
+        # Each reason in the order found, and the states it rules out (ADR-0008 rule 8: support is
+        # per state). One about the policy as a whole rules out both.
         $reasons = [List[string]]::new()
+        $reasonState = @{ Enabled = [List[string]]::new(); Disabled = [List[string]]::new() }
+        $addReason = {
+            param ([string]$Reason, [string[]]$RuledOut = @('Enabled', 'Disabled'))
+
+            $reasons.Add($Reason)
+
+            foreach ($ruledOutState in $RuledOut) {
+                $reasonState[$ruledOutState].Add($Reason)
+            }
+        }
         $key = $Node.GetAttribute('key')
         $valueName = $Node.GetAttribute('valueName')
         $enabledValue = $null
@@ -347,18 +365,20 @@ function Get-AdmxPolicyDefinition {
             $disabledValue = Get-AdmxValue -Node $valueNode
         }
 
-        foreach ($value in @($enabledValue, $disabledValue)) {
-            if ($null -ne $value -and $value.Kind -ne 'Decimal') {
-                $reasons.Add("a policy value of kind '$($value.Kind)'")
-            }
+        if ($null -ne $enabledValue -and $enabledValue.Kind -notin 'Decimal', 'String') {
+            & $addReason -Reason "a policy value of kind '$($enabledValue.Kind)'" -RuledOut 'Enabled'
+        }
+
+        if ($null -ne $disabledValue -and $disabledValue.Kind -notin 'Decimal', 'String') {
+            & $addReason -Reason "a policy value of kind '$($disabledValue.Kind)'" -RuledOut 'Disabled'
         }
 
         if (($null -eq $enabledValue) -ne ($null -eq $disabledValue)) {
-            $reasons.Add('an enabled value without a disabled value, or the reverse')
+            & $addReason -Reason 'an enabled value without a disabled value, or the reverse'
         }
 
         if ($valueName -eq '' -and $null -ne $enabledValue) {
-            $reasons.Add('an enabled value with no value name')
+            & $addReason -Reason 'an enabled value with no value name'
         }
 
         # The presentation's controls, by the element each one shows, and its lines in order.
@@ -425,9 +445,17 @@ function Get-AdmxPolicyDefinition {
             }
         }
 
+        # An element writes its values when Enabled; when Disabled only a deletion, a clear record or
+        # a boolean's false value, so only the reasons it lists as UnsupportedDisabled rule that out.
         foreach ($element in $elements) {
             foreach ($reason in $element.Unsupported) {
-                $reasons.Add("element '$($element.Id)': $reason")
+                $elementState = @('Enabled')
+
+                if ($element.UnsupportedDisabled -contains $reason) {
+                    $elementState = @('Enabled', 'Disabled')
+                }
+
+                & $addReason -Reason "element '$($element.Id)': $reason" -RuledOut $elementState
             }
         }
 
@@ -436,17 +464,21 @@ function Get-AdmxPolicyDefinition {
         foreach ($listName in 'enabledList', 'disabledList') {
             $listNode = $Node.SelectSingleNode(($script:AdmxChild -f $listName))
             $items = [List[object]]::new()
+            # The enabled list is written only when Enabled, the disabled list only when Disabled.
+            $listState = if ($listName -eq 'enabledList') { 'Enabled' } else { 'Disabled' }
+            $article = if ($listName -match '^[aeiou]') { 'an' } else { 'a' }
 
             if ($null -ne $listNode) {
                 if ($listNode.GetAttribute('defaultKey') -ne '') {
-                    $reasons.Add("an $listName with a default key")
+                    & $addReason -Reason "$article $listName with a default key" -RuledOut $listState
                 }
 
                 foreach ($item in $listNode.SelectNodes(($script:AdmxChild -f 'item'))) {
                     $itemValue = Get-AdmxValue -Node $item.SelectSingleNode(($script:AdmxChild -f 'value'))
 
-                    if ($itemValue.Kind -notin 'Decimal', 'Delete') {
-                        $reasons.Add("an $listName value of kind '$($itemValue.Kind)'")
+                    if ($itemValue.Kind -notin 'Decimal', 'Delete', 'String') {
+                        $listReason = "$article $listName value of kind '$($itemValue.Kind)'"
+                        & $addReason -Reason $listReason -RuledOut $listState
                     }
 
                     $itemKey = $key
@@ -468,7 +500,7 @@ function Get-AdmxPolicyDefinition {
 
         if ($valueName -eq '' -and $elements.Count -eq 0 -and
             $lists['enabledList'].Count -eq 0 -and $lists['disabledList'].Count -eq 0) {
-            $reasons.Add('a policy that writes no registry value')
+            & $addReason -Reason 'a policy that writes no registry value'
         }
 
         # Display: the policy's own text, then each parent category in front of it.
@@ -477,7 +509,7 @@ function Get-AdmxPolicyDefinition {
         $explain = & $script:AdmxText -Reference $Node.GetAttribute('explainText') -String $Document.Strings
 
         if ($display -eq '') {
-            $reasons.Add("no $script:CentralStoreLanguage display text")
+            & $addReason -Reason "no $script:CentralStoreLanguage display text"
         } else {
             $parts = [List[string]]::new()
             $parts.Add($display)
@@ -513,9 +545,33 @@ function Get-AdmxPolicyDefinition {
         }
 
         foreach ($element in $elements) {
+            # An element on the policy's own value is that value, claimed once (GPMC writes it once:
+            # probes 23 to 26). Captured for an enum or a REG_DWORD decimal, with no stated values.
+            $ownValue = $valueName -ne '' -and $element.Kind -ne 'list' -and
+            $script:CentralStoreCompare.Equals($element.Key, $key) -and
+            $script:CentralStoreCompare.Equals($element.ValueName, $valueName)
+
+            if ($ownValue -and ($element.Kind -notin 'enum', 'decimal' -or $element.StoreAsText)) {
+                $shape = if ($element.StoreAsText) { 'decimal stored as text' } else { $element.Kind }
+                $ownReason = "element '$($element.Id)' of kind '$shape' on the policy's own value"
+                & $addReason -Reason $ownReason -RuledOut 'Enabled'
+            }
+
+            # Each stated value meets the element in its own state.
+            $statedState = @(
+                if ($null -ne $enabledValue) { 'Enabled' }
+                if ($null -ne $disabledValue) { 'Disabled' }
+            )
+
+            if ($ownValue -and $statedState.Count -gt 0) {
+                $besideReason = "an enabled or disabled value beside element '$($element.Id)', which " +
+                'writes the same value'
+                & $addReason -Reason $besideReason -RuledOut $statedState
+            }
+
             if ($element.Kind -eq 'list') {
                 $claim.Add([pscustomobject]@{ Key = $element.Key; ValueName = ''; List = $true })
-            } elseif ($element.ValueName -ne '') {
+            } elseif ($element.ValueName -ne '' -and -not $ownValue) {
                 $claim.Add([pscustomobject]@{ Key = $element.Key; ValueName = $element.ValueName; List = $false })
             }
 
@@ -531,24 +587,26 @@ function Get-AdmxPolicyDefinition {
         }
 
         [pscustomobject]@{
-            PSTypeName      = 'GpoHammer.AdmxPolicyDefinition'
-            Name            = $Document.File.BaseName + ':' + $Node.GetAttribute('name')
-            Rank            = $Rank
-            Class           = $Node.GetAttribute('class')
-            Key             = $key
-            ValueName       = $valueName
-            EnabledValue    = $enabledValue
-            DisabledValue   = $disabledValue
-            Element         = @($elements)
-            Presentation    = @($presentation)
-            EnabledList     = $lists['enabledList']
-            DisabledList    = $lists['disabledList']
-            ClientExtension = $Node.GetAttribute('clientExtension')
-            Label           = $label
-            Display         = $display
-            Explain         = $explain
-            Claim           = @($claim)
-            Unsupported     = @($reasons | Select-Object -Unique)
+            PSTypeName          = 'GpoHammer.AdmxPolicyDefinition'
+            Name                = $Document.File.BaseName + ':' + $Node.GetAttribute('name')
+            Rank                = $Rank
+            Class               = $Node.GetAttribute('class')
+            Key                 = $key
+            ValueName           = $valueName
+            EnabledValue        = $enabledValue
+            DisabledValue       = $disabledValue
+            Element             = @($elements)
+            Presentation        = @($presentation)
+            EnabledList         = $lists['enabledList']
+            DisabledList        = $lists['disabledList']
+            ClientExtension     = $Node.GetAttribute('clientExtension')
+            Label               = $label
+            Display             = $display
+            Explain             = $explain
+            Claim               = @($claim)
+            Unsupported         = @($reasons | Select-Object -Unique)
+            UnsupportedEnabled  = @($reasonState['Enabled'] | Select-Object -Unique)
+            UnsupportedDisabled = @($reasonState['Disabled'] | Select-Object -Unique)
         }
     }
 }
@@ -565,11 +623,13 @@ function Get-AdmxElement {
             items with their en-US text, value and value list; list naming and additivity; boolean
             true and false values.
             Unsupported lists every shape this element has that no GPMC capture covers
-            (ADR-0008 rule 8).
+            (ADR-0008 rule 8); UnsupportedDisabled those of them a Disabled policy writes too (a
+            boolean's false value of another kind, a boolean's value list).
 
             List naming: explicitValue="true" uses the names given; a valuePrefix attribute that
-            is present and empty numbers the entries from 1; neither makes each entry's data its
-            name (docs/reference/admx-probes.md, probes 13, 15, 16 and 20).
+            is present numbers the entries from 1, each name being the prefix and the number (an
+            empty prefix leaves the number alone; probe 34 holds TCID1, TCID2); neither makes each
+            entry's data its name (docs/reference/admx-probes.md, probes 13, 15, 16 and 20).
 
         .PARAMETER Node
             The element node, a child of the policy's <elements>.
@@ -621,6 +681,8 @@ function Get-AdmxElement {
     process {
         $kind = $Node.LocalName
         $reasons = [List[string]]::new()
+        # The reasons that also rule out a Disabled policy: what it writes when Disabled.
+        $disabledReasons = [List[string]]::new()
         $key = if ($Node.GetAttribute('key') -ne '') { $Node.GetAttribute('key') } else { $PolicyKey }
         $items = [List[object]]::new()
         $trueValue = $null
@@ -659,10 +721,6 @@ function Get-AdmxElement {
             $reasons.Add("an expandable $kind")
         }
 
-        if ($kind -eq 'list' -and $Node.GetAttribute('valuePrefix') -ne '') {
-            $reasons.Add('a list with a value prefix')
-        }
-
         if ($kind -eq 'boolean') {
             foreach ($child in $Node.ChildNodes) {
                 if ($child -isnot [System.Xml.XmlElement]) {
@@ -672,14 +730,21 @@ function Get-AdmxElement {
                 switch ($child.LocalName) {
                     'trueValue' { $trueValue = Get-AdmxValue -Node $child }
                     'falseValue' { $falseValue = Get-AdmxValue -Node $child }
-                    default { $reasons.Add("a boolean with a $($child.LocalName)") }
+                    default {
+                        $reasons.Add("a boolean with a $($child.LocalName)")
+                        $disabledReasons.Add("a boolean with a $($child.LocalName)")
+                    }
                 }
             }
 
-            foreach ($value in @($trueValue, $falseValue)) {
-                if ($null -ne $value -and $value.Kind -ne 'Decimal') {
-                    $reasons.Add("a boolean value of kind '$($value.Kind)'")
-                }
+            # A Disabled policy writes the false value too.
+            if ($null -ne $trueValue -and $trueValue.Kind -ne 'Decimal') {
+                $reasons.Add("a boolean value of kind '$($trueValue.Kind)'")
+            }
+
+            if ($null -ne $falseValue -and $falseValue.Kind -ne 'Decimal') {
+                $reasons.Add("a boolean value of kind '$($falseValue.Kind)'")
+                $disabledReasons.Add("a boolean value of kind '$($falseValue.Kind)'")
             }
         }
 
@@ -787,32 +852,34 @@ function Get-AdmxElement {
         }
 
         [pscustomobject]@{
-            PSTypeName      = 'GpoHammer.AdmxElement'
-            Id              = $Node.GetAttribute('id')
-            Label           = $label
-            Default         = $default
-            Control         = $control
-            Suggestion      = @($suggestions)
-            NoSort          = $null -ne $Presentation -and $Presentation.GetAttribute('noSort') -eq 'true'
-            Step            = $step
-            Kind            = $kind
-            Key             = $key
-            ValueName       = $Node.GetAttribute('valueName')
-            ClientExtension = $Node.GetAttribute('clientExtension')
-            Required        = $Node.GetAttribute('required') -eq 'true'
-            Expandable      = $Node.GetAttribute('expandable') -eq 'true'
-            StoreAsText     = $Node.GetAttribute('storeAsText') -eq 'true'
-            MinValue        = $limits['minValue']
-            MaxValue        = $limits['maxValue']
-            MaxLength       = $limits['maxLength']
-            MaxStrings      = $limits['maxStrings']
-            TrueValue       = $trueValue
-            FalseValue      = $falseValue
-            Item            = @($items)
-            Additive        = $Node.GetAttribute('additive') -eq 'true'
-            ExplicitValue   = $Node.GetAttribute('explicitValue') -eq 'true'
-            NumberedName    = $Node.HasAttribute('valuePrefix')
-            Unsupported     = @($reasons)
+            PSTypeName          = 'GpoHammer.AdmxElement'
+            Id                  = $Node.GetAttribute('id')
+            Label               = $label
+            Default             = $default
+            Control             = $control
+            Suggestion          = @($suggestions)
+            NoSort              = $null -ne $Presentation -and $Presentation.GetAttribute('noSort') -eq 'true'
+            Step                = $step
+            Kind                = $kind
+            Key                 = $key
+            ValueName           = $Node.GetAttribute('valueName')
+            ClientExtension     = $Node.GetAttribute('clientExtension')
+            Required            = $Node.GetAttribute('required') -eq 'true'
+            Expandable          = $Node.GetAttribute('expandable') -eq 'true'
+            StoreAsText         = $Node.GetAttribute('storeAsText') -eq 'true'
+            MinValue            = $limits['minValue']
+            MaxValue            = $limits['maxValue']
+            MaxLength           = $limits['maxLength']
+            MaxStrings          = $limits['maxStrings']
+            TrueValue           = $trueValue
+            FalseValue          = $falseValue
+            Item                = @($items)
+            Additive            = $Node.GetAttribute('additive') -eq 'true'
+            ExplicitValue       = $Node.GetAttribute('explicitValue') -eq 'true'
+            NumberedName        = $Node.HasAttribute('valuePrefix')
+            ValuePrefix         = $Node.GetAttribute('valuePrefix')
+            Unsupported         = @($reasons)
+            UnsupportedDisabled = @($disabledReasons)
         }
     }
 }

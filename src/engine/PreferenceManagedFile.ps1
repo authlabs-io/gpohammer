@@ -62,6 +62,7 @@ $script:PreferenceManagedFileWildcard = '[*?]'
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceManagedFileValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -77,6 +78,7 @@ $script:PreferenceManagedFileValue = {
 
 # The last part of a path: the name and status GPMC gives an item.
 $script:PreferenceManagedFileLeaf = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     @($Path -split '\\')[-1]
@@ -84,6 +86,7 @@ $script:PreferenceManagedFileLeaf = {
 
 # Whether a path starts or ends with whitespace (decision 154).
 $script:PreferenceManagedFileEdge = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $Path.Length -gt 0 -and ([char]::IsWhiteSpace($Path[0]) -or [char]::IsWhiteSpace($Path[-1]))
@@ -91,6 +94,7 @@ $script:PreferenceManagedFileEdge = {
 
 # The path a managed file's name comes from: its destination, or for a delete its deleteFiles.
 $script:PreferenceManagedFileTarget = {
+    [CmdletBinding()]
     param ([object]$ManagedFile)
 
     if ($null -ne $ManagedFile.DeleteFiles) {
@@ -105,6 +109,7 @@ $script:PreferenceManagedFileTarget = {
 # One managed file, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167).
 $script:PreferenceManagedFileNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceManagedFileAction | Where-Object -FilterScript {
@@ -137,6 +142,7 @@ $script:PreferenceManagedFileNew = {
 # What a managed file means: every field, paths exactly (decision 154), its targets by what they
 # mean, so two are equal exactly when they mean the same.
 $script:PreferenceManagedFileMeaning = {
+    [CmdletBinding()]
     param ([object]$ManagedFile)
 
     $fields = [ordered]@{}
@@ -154,6 +160,7 @@ $script:PreferenceManagedFileMeaning = {
 
 # How a drift item names a managed file: the path it writes or deletes, and its position.
 $script:PreferenceManagedFileSubject = {
+    [CmdletBinding()]
     param ([object]$ManagedFile)
 
     "$(& $script:PreferenceManagedFileTarget -ManagedFile $ManagedFile) at $($ManagedFile.Position)"
@@ -161,6 +168,7 @@ $script:PreferenceManagedFileSubject = {
 
 # A new File item for a declared managed file, stamped as GPMC stamps an item it saves.
 $script:PreferenceManagedFileNode = {
+    [CmdletBinding()]
     param ([object]$ManagedFile, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {

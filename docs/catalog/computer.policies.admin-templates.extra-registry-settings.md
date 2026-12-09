@@ -46,9 +46,9 @@ Search words: registry key, key path, regkey.
 
 ### Value name
 
-`[*].value`: text; optional.
+`[*].value`: text, at least 1 character; optional.
 
-The registry value's name. Quote a name that starts with { in YAML.
+The registry value's name; (Default) is the key's default value, which the record writes with no name. A value really named (Default) cannot be declared. Quote a name that starts with { in YAML.
 
 If left out: A key-only record: the key alone, with no value name, type or data.
 
@@ -58,27 +58,78 @@ Search words: value name, registry value.
 
 `[*].type`: one of the values below; optional.
 
-The registry value's type. Only these three are supported.
+The registry value's type. Only these six are supported.
 
 | Value | Label | Meaning |
 |---|---|---|
 | `REG_DWORD` | REG_DWORD | A 32-bit number; data is that number. |
+| `REG_QWORD` | REG_QWORD | A 64-bit number, from 0 to 18446744073709551615; data is that number. |
 | `REG_SZ` | REG_SZ | Text; data is the text. |
+| `REG_EXPAND_SZ` | REG_EXPAND_SZ | Text with variables such as %SystemRoot%, written as it is and expanded by the client; data is the text. |
+| `REG_MULTI_SZ` | REG_MULTI_SZ | A list of lines; data is the list, with no empty line. |
 | `REG_BINARY` | REG_BINARY | Bytes; data is hex, two digits per byte. |
 
 If left out: A key-only record: the key alone, with no value name, type or data.
 
-Search words: registry type, dword, string value, binary value.
+Search words: registry type, dword, qword, string value, expandable string, multi string, binary value.
+
+### Delete value
+
+`[*].delete`: one of the values below; optional.
+
+True deletes the value named by value from the key when Group Policy applies, instead of setting it. Only true is allowed, with a value name and no type or data.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `True` | Yes | Group Policy deletes the value when it applies. |
+
+If left out: Must be stated to delete the value; left out, the entry is another form.
+
+Search words: delete value, remove value, **del.
+
+### Clear values
+
+`[*].clearValues`: one of the values below; optional.
+
+True deletes every value in the key when Group Policy applies. Only true is allowed, with the key alone: no value name, type or data. Subkeys stay.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `True` | Yes | Group Policy deletes every value in the key when it applies. |
+
+If left out: Must be stated to clear the key; left out, the entry is another form.
+
+Search words: clear key, delete all values, **delvals.
+
+### Delete subkeys
+
+`[*].deleteSubkeys`: a list, at least 1 item, no repeats, repeats refused; optional.
+
+The subkeys to delete, written as Group Policy's DeleteKeys instruction. Each is a bare subkey name, which current Windows ignores, or the full path of a subkey of the entry's key, which a client deletes with its values and subkeys, as GPMC writes it for the Certificate Enrollment Policy. Only the key and this list are allowed.
+
+If left out: Must be stated to delete subkeys; left out, the entry is another form.
+
+Search words: delete subkeys, remove subkeys, **DeleteKeys.
+
+### Client extension
+
+`[*].clientExtension`: text, matching `^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$`; optional.
+
+The client extension this setting needs, kept from the template that wrote it.
+
+If left out: Must be stated to add a client extension; left out, none is added beyond the key's own.
+
+Search words: client extension, CSE, clientExtension.
 
 ### Data
 
-`[*].data`: a whole number or text, at least 0 for REG_DWORD, at most 4294967295 for REG_DWORD, matching `^([0-9A-Fa-f]{2})*$`; optional.
+`[*].data`: a whole number or text or a list, at least 0 for REG_DWORD and REG_QWORD, at most 18446744073709551615 for REG_DWORD and REG_QWORD, matching `^([0-9A-Fa-f]{2})*$`, at least 1 item, repeats kept; optional.
 
-The registry value's data, in the form its type takes: a number for REG_DWORD, text for REG_SZ, hex for REG_BINARY. The range applies to REG_DWORD and the hex pattern to REG_BINARY only.
+The registry value's data, in the form its type takes: a number for REG_DWORD and REG_QWORD, text for REG_SZ and REG_EXPAND_SZ, a list of lines for REG_MULTI_SZ, hex for REG_BINARY. The range applies to REG_DWORD and REG_QWORD and the hex pattern to REG_BINARY only.
 
 If left out: A key-only record: the key alone, with no value name, type or data.
 
-Search words: registry data, value data, dword value, hex bytes.
+Search words: registry data, value data, dword value, qword value, hex bytes, multi string lines.
 
 ---
 

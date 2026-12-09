@@ -19,6 +19,7 @@ $script:ResultJsonFormatVersion = 2
 
 # A GUID as SYSVOL and the bindings file spell it, or null.
 $script:ResultJsonGuid = {
+    [CmdletBinding()]
     param ([object]$Id)
 
     if ($null -ne $Id) {
@@ -29,6 +30,7 @@ $script:ResultJsonGuid = {
 # A list as an array, empty when there is none; each item through the scriptblock given. The comma
 # keeps an empty or one-item array whole.
 $script:ResultJsonList = {
+    [CmdletBinding()]
     param ([object]$Item, [scriptblock]$Each)
 
     $out = [System.Collections.Generic.List[object]]::new()
@@ -42,6 +44,7 @@ $script:ResultJsonList = {
 
 # A principal: a SID with its name, or a bare SID read before its name was found.
 $script:ResultJsonPrincipal = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     if ($Principal -is [string]) {
@@ -54,6 +57,7 @@ $script:ResultJsonPrincipal = {
 # A preference item's targets: the list, apply once and the hidden targets, each term a condition
 # or a collection of terms (PreferenceTarget.ps1).
 $script:ResultJsonTerm = {
+    [CmdletBinding()]
     param ([object]$Term)
 
     $condition = $null
@@ -83,6 +87,7 @@ $script:ResultJsonTerm = {
     }
 }
 $script:ResultJsonTarget = {
+    [CmdletBinding()]
     param ([object]$ItemTarget)
 
     if ($null -ne $ItemTarget) {
@@ -97,6 +102,7 @@ $script:ResultJsonTarget = {
 
 # The common tab of every preference type (ADR-0011), after the type's own fields.
 $script:ResultJsonCommon = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Field, [object]$Preference)
 
     foreach ($name in 'Description', 'StopOnError', 'RunAsUser', 'RemoveWhenNotApplied', 'ApplyOnce') {
@@ -489,6 +495,7 @@ $script:ResultJsonNotValue = @(
 
 # An ADMX policy's element IDs in ADMX order; none for a policy that holds no elements.
 $script:ResultJsonElementId = {
+    [CmdletBinding()]
     param ([object]$Policy)
 
     if ($null -ne $Policy.Element) {
@@ -499,6 +506,7 @@ $script:ResultJsonElementId = {
 # An ADMX element's value: a .pol read's typed value unwrapped; text, a number, a boolean, a list,
 # or an explicit-value list as an object of its pairs.
 $script:ResultJsonElement = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($null -ne $Value -and $Value.PSObject.TypeNames -contains 'GpoHammer.AdmxElementValue') {
@@ -510,6 +518,7 @@ $script:ResultJsonElement = {
 
 # Whether a dictionary is a link order's link: its flags, and its order unless only they changed.
 $script:ResultJsonIsLink = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Value)
 
     $keys = @($Value.Keys | ForEach-Object -Process { [string]$_ })
@@ -522,6 +531,7 @@ $script:ResultJsonIsLink = {
 # dictionary as an object, a list as an array, a typed object by its projection. Anything else is
 # marked Unprojected with its type: it was added to the engine without a projection.
 $script:ResultJsonValue = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     $typeName = if ($null -ne $Value) { $Value.PSObject.TypeNames[0] }
@@ -572,6 +582,7 @@ $script:ResultJsonValue = {
 # A value's text: the result table's short form, an ADMX policy as its state and elements, or null
 # for no value.
 $script:ResultJsonText = {
+    [CmdletBinding()]
     param ([string]$Part, [object]$Value)
 
     if ($null -eq $Value) {
@@ -600,6 +611,7 @@ $script:ResultJsonText = {
 
 # A drift item, with its values' texts after its values.
 $script:ResultJsonDrift = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     $drift = [ordered]@{
@@ -628,6 +640,7 @@ $script:ResultJsonDrift = {
 
 # A write: what apply changed, by its target, with its values' texts.
 $script:ResultJsonWrite = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     [ordered]@{
@@ -644,6 +657,7 @@ $script:ResultJsonWrite = {
 
 # A refusal: its category and message (decision 502: no ADR); the exception is .NET's shape, not the contract.
 $script:ResultJsonRefusal = {
+    [CmdletBinding()]
     param ([object]$Refusal)
 
     if ($null -ne $Refusal) {
@@ -653,6 +667,7 @@ $script:ResultJsonRefusal = {
 
 # The envelope's head, the same for both results.
 $script:ResultJsonHead = {
+    [CmdletBinding()]
     param ([string]$Result, [object]$From)
 
     [ordered]@{
@@ -669,6 +684,7 @@ $script:ResultJsonHead = {
 # A validation result's document (decisions 380, 390): no Server, as validate reads no domain. A
 # report row is written field for field; its Value is the declared value, already JSON's types.
 $script:ResultJsonValidation = {
+    [CmdletBinding()]
     param ([object]$Result)
 
     $document = [ordered]@{
@@ -712,6 +728,7 @@ $script:ResultJsonValidation = {
 # The validation result's Report and the modeling report's settings share it (decisions 390, 472). A
 # modeling report's rows are made from the definitions in memory, so their Source is null.
 $script:ResultJsonReportRow = {
+    [CmdletBinding()]
     param ([object]$One)
 
     $rowSource = $null
@@ -739,6 +756,7 @@ $script:ResultJsonReportRow = {
 
 # A computer or user the modeling report walked, or null when none was given.
 $script:ResultJsonModelingSubject = {
+    [CmdletBinding()]
     param ([object]$Subject)
 
     if ($null -ne $Subject) {
@@ -758,6 +776,7 @@ $script:ResultJsonModelingSubject = {
 # A modeling report's document (decision 472): no Mode, Outcome or Server, as modeling is no run. The
 # lists are always arrays; a refused report has empty ones and its Refusal.
 $script:ResultJsonModeling = {
+    [CmdletBinding()]
     param ([object]$Report)
 
     $document = [ordered]@{

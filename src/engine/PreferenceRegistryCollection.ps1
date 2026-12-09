@@ -30,6 +30,7 @@ $script:PreferenceRegistryCollectionAttribute = @(
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceRegistryCollectionValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $value = $null
@@ -45,6 +46,7 @@ $script:PreferenceRegistryCollectionValue = {
 
 # One registry collection, in the shape the read gives.
 $script:PreferenceRegistryCollectionNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Collection)
 
     [pscustomobject]@{
@@ -66,6 +68,7 @@ $script:PreferenceRegistryCollectionNew = {
 # What a registry collection means: every setting but its place in the file, its targets by what
 # they mean, so two are equal exactly when they mean the same.
 $script:PreferenceRegistryCollectionMeaning = {
+    [CmdletBinding()]
     param ([object]$RegistryCollection)
 
     $fields = [ordered]@{}
@@ -91,6 +94,7 @@ $script:PreferenceRegistryCollectionOption = @('stopOnError', 'runAsUser')
 # disabled, the Common tab's through the shared writer, then changed and uid; Filters as its first
 # child. The caller writes its items inside it.
 $script:PreferenceRegistryCollectionNode = {
+    [CmdletBinding()]
     param ([object]$RegistryCollection, [string]$Uid, [string]$Changed)
 
     $kind = @($script:PreferenceFileData.types | Where-Object -FilterScript {

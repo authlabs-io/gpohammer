@@ -14,6 +14,8 @@ $ErrorActionPreference = 'Stop'
 # A package missing there is imported by SID; nothing is refused.
 
 $script:AppContainerMappingRoot = {
+    [CmdletBinding()]
+    param ()
     'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings'
 }
 $script:AppContainerMappingPattern = '^S-1-15-2(-\d+){7}$'

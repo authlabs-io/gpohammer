@@ -39,6 +39,7 @@ $script:WmiFilterDomainPattern = ('^{0}(?:\.{0})*$' -f $script:WmiFilterLabel)
 
 # The query text's parser, shared by both parameter sets of Get-WmiFilterQuery.
 $script:WmiFilterQueryParse = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     if ($Text -match '[^\x20-\x7E]') {
@@ -156,6 +157,7 @@ $script:WmiFilterWqlComparison = [string[]]@('=', '!=', '<>', '<=', '>=', '<', '
 # The first thing wrong with a WQL query, as text naming its character (counted from 1); nothing when
 # it is valid. Every step below does nothing once a problem is found, so the first one stands.
 $script:WmiFilterWqlProblem = {
+    [CmdletBinding()]
     param ([string]$Query)
 
     $state = @{ Token = [System.Collections.Generic.List[object]]::new(); Index = 0; Problem = $null }
@@ -429,6 +431,7 @@ $script:WmiFilterNamespaceName = '[A-Za-z](?:[A-Za-z0-9]|_+[A-Za-z0-9])*'
 $script:WmiFilterNamespacePattern = '^{0}(?:\\{0})*$' -f $script:WmiFilterNamespaceName
 
 $script:WmiFilterNamespaceProblem = {
+    [CmdletBinding()]
     param ([string]$Namespace)
 
     if ($Namespace -cnotmatch $script:WmiFilterNamespacePattern) {
@@ -438,6 +441,7 @@ $script:WmiFilterNamespaceProblem = {
 
 
 $script:WmiFilterReferenceParse = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $found = [regex]::Match($Text, $script:WmiFilterReferencePattern)

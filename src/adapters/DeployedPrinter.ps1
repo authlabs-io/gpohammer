@@ -19,6 +19,7 @@ $script:DeployedPrinterWriteAdr = 'docs/adr/0022-gpo-content-as-ad-objects.md'
 
 # Runs one AD call; a failure is refused, Category Write, with the cause as the inner exception.
 $script:DeployedPrinterWriteCall = {
+    [CmdletBinding()]
     param ([scriptblock]$Call, [string]$What)
 
     try {

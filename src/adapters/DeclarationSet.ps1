@@ -51,6 +51,7 @@ $script:DeclarationSetKind = [ordered]@{
 # The items in a folder, ordered ordinally (.claude/rules/traps-powershell.md on culture sort) by name without its
 # extension, then by name: a.yaml before a-1.yaml, as the definition names a and a-1 sort.
 $script:DeclarationSetChild = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     # Keys sorted alone, then mapped back: [array]::Sort given keys and items leaves the items
@@ -76,6 +77,7 @@ $script:DeclarationSetChild = {
 # Errors, and Files, the declaration files to read, in kind order then name order. Extra, a draft's
 # full path in one of the three folders, is read whether or not it is on disk (project decision 377).
 $script:DeclarationSetLayout = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Extra = '')
 
     $errors = [System.Collections.Generic.List[object]]::new()
@@ -179,6 +181,7 @@ $script:DeclarationSetLayout = {
 # A certificate file's DER (project decision 118 item 6): one PEM CERTIFICATE block's, or the file's
 # own bytes. $null for a PEM file that is not one CERTIFICATE block; CertificateX509 checks the DER.
 $script:DeclarationSetCertificateDer = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $der = $Byte
@@ -207,6 +210,7 @@ $script:DeclarationSetCertificateDer = {
 
 # A certificate as import writes its file: PEM, 64 base64 characters a line, LF line ends.
 $script:DeclarationSetCertificatePem = {
+    [CmdletBinding()]
     param ([byte[]]$Der)
 
     $base = [System.Convert]::ToBase64String($Der)
@@ -220,6 +224,7 @@ $script:DeclarationSetCertificatePem = {
 
 # The certificate files a GPO definition's content names, each with the segment of its entry.
 $script:DeclarationSetCertificateUse = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($block in 'computer', 'user') {
@@ -243,6 +248,7 @@ $script:DeclarationSetCertificateUse = {
 
 # The script files a GPO definition's content names (PRD-0014), each with the segment of its entry.
 $script:DeclarationSetScriptUse = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($block in 'computer', 'user') {
@@ -281,6 +287,7 @@ $script:DeclarationSetScriptUse = {
 # field. Emits nothing when it exists. A binding naming no definition is an orphan, not an error
 # (ADR-0004 rule 8, project decision 117).
 $script:DeclarationSetReference = {
+    [CmdletBinding()]
     param ([object]$Entry, [string[]]$Segment, [string]$Name, [string]$Kind, [string]$Policy,
         [System.Collections.IDictionary]$Found)
 
@@ -307,6 +314,7 @@ $script:DeclarationSetReference = {
 # record at its name: value, naming the first, in read order. A file in gpos/ of another kind is
 # refused as misplaced and not compared.
 $script:DeclarationSetClash = {
+    [CmdletBinding()]
     param ([object[]]$Entry)
 
     $gpos = @($Entry | Where-Object -FilterScript { [string]$_.Content['kind'] -ceq 'gpo' } |
@@ -340,6 +348,7 @@ $script:DeclarationSetClash = {
 # error record at its scope: value, naming the first, in read order. A scope the split cannot read is
 # not compared; the domain read refuses it. A file in links/ of another kind is refused as misplaced.
 $script:DeclarationSetScopeClash = {
+    [CmdletBinding()]
     param ([object[]]$Entry)
 
     $whole = '^(?:' + $script:LinkOrderFileNameRdn + ')+$'
@@ -387,6 +396,7 @@ $script:DeclarationSetScopeClash = {
 # a path under the folder such as gpos/x.yaml, and DraftText stand in for that file, new or saved
 # (project decision 377).
 $script:DeclarationSetReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Collect = $false, [string]$Draft = '', [string]$DraftText = '')
 
     & $script:DeclarationYamlCheck
@@ -845,6 +855,7 @@ function Get-DeclarationSet {
 # Writes Content's declarations, definitions before the link orders that name them, then the
 # bindings file, under Root. Emits each file's path relative to Root.
 $script:DeclarationSetWrite = {
+    [CmdletBinding()]
     param ([string]$Root, [object]$Content, [bool]$Force)
 
     foreach ($kind in $script:DeclarationSetKind.Values) {
@@ -897,6 +908,7 @@ $script:DeclarationSetWrite = {
 # Writes Content into the staging copy and reads the whole copy back. A refusal names policy/,
 # not the copy, as the files it names are the ones the user would have had.
 $script:DeclarationSetStaged = {
+    [CmdletBinding()]
     param ([string]$Stage, [string]$Path, [object]$Content)
 
     try {
@@ -940,6 +952,7 @@ $script:DeclarationSetStaged = {
 
 # Copies a file, or a folder whole, refusing as a write that cannot be made.
 $script:DeclarationSetCopy = {
+    [CmdletBinding()]
     param ([string]$From, [string]$To, [bool]$Recurse)
 
     try {

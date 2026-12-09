@@ -28,6 +28,7 @@ $script:GpoPermissionCompare = [StringComparer]::OrdinalIgnoreCase
 
 # A list of entry forms as one comparable key: sorted, so two lists match as multisets.
 $script:GpoPermissionKey = {
+    [CmdletBinding()]
     param ([string[]]$Form)
 
     $sorted = [List[string]]::new()
@@ -42,6 +43,7 @@ $script:GpoPermissionKey = {
 
 # One side's access list to its entries, each with its principal's SID, its form and its exact text.
 $script:GpoPermissionParse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Side, [string]$DomainSid)
 
     $descriptor = Get-SecurityDescriptor -Text $Text -DomainSid $DomainSid
@@ -73,6 +75,7 @@ $script:GpoPermissionParse = {
 
 # One principal's entries on both sides to its level, deny-apply, custom entries and cleanup.
 $script:GpoPermissionRead = {
+    [CmdletBinding()]
     param ([object[]]$Directory, [object[]]$Sysvol)
 
     $directoryForm = @($Directory | ForEach-Object -Process { $_.Form })
@@ -272,6 +275,7 @@ function Get-GpoPermission {
 # codec's canonical spelling, so 'DA' and the Domain Admins SID are one trustee (decision 120 item
 # 5): null when it has none. Without a domain SID a domain alias stays as written.
 $script:GpoPermissionCustomText = {
+    [CmdletBinding()]
     param ([object]$Custom, [string]$DomainSid)
 
     if ($null -ne $Custom) {
@@ -290,6 +294,7 @@ $script:GpoPermissionLists = @('securityFiltering', 'delegation', 'denyApply', '
 
 # The list a level is declared in, as a drift item's or cleanup's Part.
 $script:GpoPermissionLevelPart = {
+    [CmdletBinding()]
     param ([string]$Level)
 
     if ($Level -ceq 'Apply') { 'permissions.securityFiltering' } else { 'permissions.delegation' }
@@ -297,6 +302,7 @@ $script:GpoPermissionLevelPart = {
 
 # What one list holds for a principal, as text to compare; null when the list does not hold it.
 $script:GpoPermissionListValue = {
+    [CmdletBinding()]
     param ([object]$Permission, [string]$List, [string]$DomainSid)
 
     if ($null -ne $Permission) {

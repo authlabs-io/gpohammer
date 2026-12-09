@@ -1,5 +1,5 @@
 {
-  "comment": "Valid security template keys (ADR-0009 rule 3), transcribed from MS-GPSB v20240423 section 2.2 (local PDF). integer: sections whose settings are integers, with their keys (2.2.1.1-2.2.1.3, 2.2.2, 2.2.4; the event logs 2.2.3, checked on learn.microsoft.com 2026-10-29). uncaptured: keys MS-GPSB allows whose value shape no capture shows (string-valued local account names), refused by name. privilegeRights: the RightName list of 2.2.6; all 43 rights used in the user's domain are on it (2026-10-17).",
+  "comment": "Valid security template keys (ADR-0009 rule 3), transcribed from MS-GPSB v20240423 section 2.2 (local PDF). integer: sections whose settings are integers, with their keys (2.2.1.1-2.2.1.3, 2.2.2, 2.2.4; the event logs 2.2.3, checked on learn.microsoft.com 2026-10-29). string: keys whose value is text, written quoted as GPMC writes it (probe-sec-08: the local Administrator and Guest account names). privilegeRights: the RightName list of 2.2.6; all 43 rights used in the user's domain are on it (2026-10-17).",
   "integer": {
     "System Access": [
       "MinimumPasswordAge",
@@ -39,7 +39,7 @@
     "Security Log": ["MaximumLogSize", "AuditLogRetentionPeriod", "RetentionDays", "RestrictGuestAccess"],
     "System Log": ["MaximumLogSize", "AuditLogRetentionPeriod", "RetentionDays", "RestrictGuestAccess"]
   },
-  "uncaptured": {
+  "string": {
     "System Access": [
       "NewAdministratorName",
       "NewGuestName"

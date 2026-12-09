@@ -19,6 +19,7 @@ $script:InvokeProposalAdr = 'docs/adr/0006-output-and-errors.md'
 
 # Asks the admin whether to run the commands. A spec replaces it.
 $script:InvokeProposalAsk = {
+    [CmdletBinding()]
     param ($Cmdlet)
 
     try {
@@ -35,11 +36,14 @@ $script:InvokeProposalAsk = {
 
 # Whether a terminal UI can be drawn here, loading it when it can. A spec replaces it.
 $script:InvokeProposalUi = {
+    [CmdletBinding()]
+    param ()
     Import-TerminalUi
 }
 
 # Shows the proposal view. A spec replaces it.
 $script:InvokeProposalView = {
+    [CmdletBinding()]
     param ([object]$Proposal, [object[]]$Check, [scriptblock]$Run)
 
     Invoke-ProposalView -Proposal $Proposal -Check $Check -Run $Run
@@ -47,6 +51,7 @@ $script:InvokeProposalView = {
 
 # Whether a clone holds the proposal: <Id>.json, or with no Id any proposal file.
 $script:InvokeProposalHolds = {
+    [CmdletBinding()]
     param ([string]$Top, [string]$ProposalId)
 
     $folder = [System.IO.Path]::Combine($Top, '.gpohammer', 'proposals')
@@ -66,6 +71,7 @@ $script:InvokeProposalHolds = {
 
 # The clone holding the proposal: the current folder's clone, then the first recorded clone that holds it.
 $script:InvokeProposalFind = {
+    [CmdletBinding()]
     param ([string]$Here, [string]$ProposalId)
 
     $found = $null
@@ -103,6 +109,7 @@ $script:InvokeProposalFind = {
 
 # A porcelain status code as the Studio's change status: A added, M modified, D deleted, or empty.
 $script:InvokeProposalStatus = {
+    [CmdletBinding()]
     param ([string]$Code)
 
     if ($Code -ceq '??') {
@@ -120,6 +127,7 @@ $script:InvokeProposalStatus = {
 
 # One check, a row of the view.
 $script:InvokeProposalRow = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Result, [string]$Detail = '')
 
     [pscustomobject]@{
@@ -132,6 +140,7 @@ $script:InvokeProposalRow = {
 
 # The first line git printed, for a message.
 $script:InvokeProposalFirstSaid = {
+    [CmdletBinding()]
     param ([string]$Output)
 
     $said = @($Output -split "`r?`n" | Where-Object -FilterScript { $_.Trim().Length -gt 0 })
@@ -148,6 +157,7 @@ $script:InvokeProposalFirstSaid = {
 # Done (the steps, in order); Head and Branch (where the clone was after the last of them); Committed (the commit
 # step is among them) }. Done is empty when no run has finished a step.
 $script:InvokeProposalProgress = {
+    [CmdletBinding()]
     param ([string]$ProposalFile)
 
     $progressFolder = [System.IO.Path]::GetDirectoryName($ProposalFile)
@@ -187,6 +197,7 @@ $script:InvokeProposalProgress = {
 # Whether the changed files are still as the Studio saw them: each change with its status, nothing else
 # staged. Committed: the changes were committed by an earlier run, so none of their paths may be changed.
 $script:InvokeProposalSameFiles = {
+    [CmdletBinding()]
     param ([string]$Top, [object]$Proposal, [bool]$Committed = $false)
 
     $paths = [string[]]@(foreach ($change in @($Proposal.Changes)) { [string]$change.Path })
@@ -252,6 +263,7 @@ $script:InvokeProposalSameFiles = {
 # Url } from `gh pr view`, or nothing when the clone is on the default branch or another branch than the
 # proposal's, when gh or git is missing, or when the branch has no pull request. A spec replaces it.
 $script:InvokeProposalPullRequest = {
+    [CmdletBinding()]
     param ([string]$Top, [object]$Proposal)
 
     $head = [string]$Proposal.HeadBranch
@@ -282,6 +294,7 @@ $script:InvokeProposalPullRequest = {
 # files are owned by the Administrators group, which counts as mine when the token holds that group. A spec
 # replaces it.
 $script:InvokeProposalOwner = {
+    [CmdletBinding()]
     param ([string]$File)
 
     $sid = [System.Security.Principal.SecurityIdentifier]
@@ -303,6 +316,7 @@ $script:InvokeProposalByHandText = 'Resuming after a rebase you finished by hand
 # no rebase is under way; the proposal's files are clean and nothing else is staged; HEAD holds origin/<default>;
 # and HEAD differs from origin/<default> in the proposal's files only, and in at least one.
 $script:InvokeProposalByHand = {
+    [CmdletBinding()]
     param ([string]$Top, [object]$Proposal, [hashtable]$Progress)
 
     $handNoAsk = $script:ProposalGitNoAsk
@@ -363,6 +377,7 @@ $script:InvokeProposalByHand = {
 # The checks, in order, each a GPOHammer.ProposalCheck. Without git the rest cannot run and are left out.
 # PullRequest is what InvokeProposalPullRequest found.
 $script:InvokeProposalCheck = {
+    [CmdletBinding()]
     param ([string]$Top, [object]$Proposal, [object]$PullRequest = $null)
 
     $row = $script:InvokeProposalRow
@@ -515,6 +530,7 @@ $script:InvokeProposalCheck = {
 
 # The proposal, its checks and its commands as lines of text, for the information stream.
 $script:InvokeProposalText = {
+    [CmdletBinding()]
     param ([object]$Proposal, [string]$Top, [object[]]$Check, [object[]]$Command)
 
     $mark = $script:ProposalViewMark
@@ -557,6 +573,7 @@ $script:InvokeProposalText = {
 # in git-pr the run goes on and pushes the commit as it is; in git-push the step fails, since the push could
 # not succeed. gh saying the pull request already exists, with its link, is success.
 $script:InvokeProposalStep = {
+    [CmdletBinding()]
     param ([string]$Repository, [object]$Command, [string]$ProposalFile = '', [string]$WorkingMode = '')
 
     $noAsk = $script:ProposalGitNoAsk
@@ -647,6 +664,7 @@ $script:InvokeProposalStep = {
 
 # Writes the progress file: the steps done, and where the clone is now (HEAD and its branch, read from git).
 $script:InvokeProposalRecord = {
+    [CmdletBinding()]
     param ([string]$Repository, [string]$File, [string[]]$Done, [bool]$Committed)
 
     $noAsk = $script:ProposalGitNoAsk
@@ -674,6 +692,7 @@ $script:InvokeProposalRecord = {
 # After a rebase the admin finished by hand (InvokeProposalByHand passed, its check row shows), the rebase step
 # counts as done: it is recorded in the progress file at the rebased HEAD, so the run carries on at the push.
 $script:InvokeProposalTakeByHand = {
+    [CmdletBinding()]
     param ([string]$Top, [object[]]$Check, [object[]]$Command, [string]$ProposalFile)
 
     $byHandRows = @($Check | Where-Object -FilterScript {
@@ -699,6 +718,7 @@ $script:InvokeProposalTakeByHand = {
 # The runner the proposal view calls for each command: runs it in the clone as a step and keeps its line. A
 # closure, because the view calls it from a Terminal.Gui handler; the step's own scriptblock keeps its module.
 $script:InvokeProposalRunner = {
+    [CmdletBinding()]
     param ([string]$Repository, [System.Collections.Generic.List[string]]$Seen, [string]$ProposalFile = '',
         [string]$WorkingMode = '')
 
@@ -727,6 +747,7 @@ $script:InvokeProposalRunner = {
 
 # Runs the commands one by one as steps, stopping at the first that fails. Emits @{ Ran; Log; PullRequestUrl }.
 $script:InvokeProposalRunAll = {
+    [CmdletBinding()]
     param ([string]$Top, [object[]]$Command, [string]$ProposalFile = '', [string]$WorkingMode = '')
 
     $mark = $script:ProposalViewMark
@@ -778,6 +799,7 @@ $script:InvokeProposalRunAll = {
 
 # The clone -Sync updates: the current folder's clone, then the first clone setup recorded.
 $script:InvokeProposalSyncFind = {
+    [CmdletBinding()]
     param ([string]$Here)
 
     $found = & $script:ProposalGitTop -Folder $Here
@@ -802,6 +824,7 @@ $script:InvokeProposalSyncFind = {
 # proposal is saved and not run, while the files under policy and requests hold changes, or while the branch has
 # commits origin does not. Emits @{ Ran; Commands; Log }; a refusal is thrown.
 $script:InvokeProposalSync = {
+    [CmdletBinding()]
     param ([string]$Top, [bool]$Go, [bool]$Force, [object]$Cmdlet)
 
     $noAsk = $script:ProposalGitNoAsk

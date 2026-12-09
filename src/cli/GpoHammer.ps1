@@ -32,7 +32,7 @@ $script:GpoHammerExitCode = @{
 }
 
 # A GPO's content parts (ADR-0005), which New-GroupPolicyTemplate renders; 'file' is a Registry.pol
-# whose records are out of canonical order (decision 53), the one file item that is drift.
+# holding entries a later entry cancels (decisions 53, 543), the one file item that is drift.
 $script:GpoHammerContentPart = [string[]]@(
     'computer.policies', 'computer.registry', 'computer.certificates', 'user.policies', 'user.registry',
     'user.certificates', 'computer.securityTemplate', 'user.preferences.driveMaps',
@@ -86,6 +86,7 @@ $script:GpoHammerContentPart += [string[]]@($script:DeployedPrinterWhere)
 # An empty content file's item (decision 102): Part file, Action Remove. A Registry.pol out of
 # canonical order is also Part file, but a Change, and stays drift.
 $script:GpoHammerIsEmptyFile = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     $Item.Part -ceq 'file' -and $Item.Action -ceq 'Remove'
@@ -95,6 +96,7 @@ $script:GpoHammerIsEmptyFile = {
 # it exists, compared with the store the run read. No copy, no note. A copy with no hash list is noted
 # too, as it cannot be compared.
 $script:GpoHammerStoreNote = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Read)
 
     $repo = Split-Path -Path $Path.TrimEnd('\', '/') -Parent
@@ -141,6 +143,7 @@ $script:GpoHammerApplyPart = @{
 
 # A GUID as SYSVOL and the bindings file spell it.
 $script:GpoHammerBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -148,6 +151,7 @@ $script:GpoHammerBraced = {
 
 # Each bound GPO definition's GUID, by definition name.
 $script:GpoHammerBoundId = {
+    [CmdletBinding()]
     param ([object[]]$Binding)
 
     $ids = @{}
@@ -163,6 +167,7 @@ $script:GpoHammerBoundId = {
 # holds policy/ (decision 408 item 8): Whole, SettingsFileOnly or Off. A git mode on a plain folder
 # is refused. Plan passes none, and never looks for git.
 $script:GpoHammerGateKind = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$WorkingMode, [bool]$IsApply)
 
     if ($IsApply) {
@@ -190,6 +195,7 @@ $script:GpoHammerGateKind = {
 # passes (Whole, SettingsFileOnly, or none), the snapshot of the scopes the link orders name, the
 # bindings and every drift item. ApplyGroup is the settings file's apply group, or null for none.
 $script:GpoHammerRead = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Server, [string]$Gate, [object]$ApplyGroup = $null)
 
     $set = Get-DeclarationSet -Path $Path
@@ -263,6 +269,7 @@ $script:GpoHammerRead = {
 # starts its definition name, a link order to the team whose scopes hold its scope. Without a teams file
 # the items are left as they are.
 $script:GpoHammerTeamLabel = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$DeclarationSet, [object[]]$Item)
 
     $teamsPath = Join-Path -Path $Path -ChildPath 'teams.yaml'
@@ -300,6 +307,7 @@ $script:GpoHammerTeamLabel = {
 }
 # A version as the table shows it: each half (ADR-0005 rule 11).
 $script:GpoHammerHalves = {
+    [CmdletBinding()]
     param ([uint32]$Value)
 
     "user $($Value -shr 16), computer $($Value -band 0xFFFF)"
@@ -327,6 +335,7 @@ $script:GpoHammerNetworkPolicy = @(
 # A network policy field's value as an edit's write lists it: a scalar as itself, none as (none), a
 # list or mapping as compressed JSON.
 $script:GpoHammerNetworkPolicyField = {
+    [CmdletBinding()]
     param ([object]$FieldValue)
 
     if ($null -eq $FieldValue) {
@@ -343,6 +352,7 @@ $script:GpoHammerNetworkPolicyField = {
 # An edit's write lists each field drift names as "field: value", old and new, not the policy's name
 # twice; a cleanup lists its reason.
 $script:GpoHammerNetworkPolicyWrite = {
+    [CmdletBinding()]
     param ([hashtable]$Area, [object]$Held, [object]$Declared, [string]$Server, [string]$Container,
         [hashtable]$Where, [object[]]$Item = @(), [System.Collections.Generic.List[object]]$Write)
 
@@ -389,6 +399,7 @@ $script:GpoHammerNetworkPolicyWrite = {
 # the side does not hold created, then each held path not declared deleted, ignoring case, then the
 # side's container deleted once it holds none (decision 313).
 $script:GpoHammerDeployedPrinterWrite = {
+    [CmdletBinding()]
     param ([object]$Held, [object[]]$Declared, [string]$Server, [string]$Container, [string]$Side,
         [hashtable]$Where, [System.Collections.Generic.List[object]]$Write)
 
@@ -430,6 +441,7 @@ $script:GpoHammerDeployedPrinterWrite = {
 # a GPO's first write, its gPCFunctionalityVersion must be 2 and its GPT folder writable (rule 6).
 # Each write is added to the list as it is made, so a refusal part way keeps what was written.
 $script:GpoHammerContentWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [System.Collections.Generic.List[object]]$Write)
 
     $snapshot = $Read.DomainSnapshot
@@ -600,6 +612,7 @@ $script:GpoHammerContentWrite = {
 # Refuses an apply whose drift it cannot remove, before any write: first a GPO no definition binds,
 # unless allowed (decision 104), then any drift item in a part not yet built (decision 103).
 $script:GpoHammerApplyCheck = {
+    [CmdletBinding()]
     param ([object[]]$Drift, [bool]$AllowUnboundGpo)
 
     $unbound = @($Drift | Where-Object -Property Action -CEQ -Value 'Import')
@@ -652,6 +665,7 @@ $script:GpoHammerApplyCheck = {
 # Each orphan's Remove apply deletes (project decision 117): every one that is no cleanup, in drift
 # order. A cleanup (its object already gone) only drops its binding.
 $script:GpoHammerDeletion = {
+    [CmdletBinding()]
     param ([object[]]$Drift)
 
     @($Drift | Where-Object -FilterScript {
@@ -661,6 +675,7 @@ $script:GpoHammerDeletion = {
 
 # Each orphan's binding, by its kind and definition name.
 $script:GpoHammerOrphan = {
+    [CmdletBinding()]
     param ([object[]]$Binding)
 
     $byKey = @{}
@@ -685,6 +700,7 @@ foreach ($one in @(Get-Content -Raw -LiteralPath (
 # not: refused, Category Precondition, citing ADR-0004, every such definition listed. The GUIDs are
 # compared as [guid], so case does not matter.
 $script:GpoHammerDefaultGpoCheck = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift)
 
     $orphan = & $script:GpoHammerOrphan -Binding $Read.Binding
@@ -715,6 +731,7 @@ $script:GpoHammerDefaultGpoCheck = {
 # order manages, the domain's scopes and its sites read whole (Get-Scope), each link listed; an orphan
 # WMI filter a GPO no definition binds still points at, each such GPO listed.
 $script:GpoHammerDeleteCheck = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [bool]$AllowDelete, [string]$BackupPath)
 
     $deletes = @(& $script:GpoHammerDeletion -Drift $Drift)
@@ -809,6 +826,7 @@ $script:GpoHammerDeleteCheck = {
 # A), named from the first definition by name. A rename in case alone keeps its own definition name.
 # Emits each rename in the order to write: Definition, Id, From and To.
 $script:GpoHammerRename = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift)
 
     $ids = & $script:GpoHammerBoundId -Binding $Read.Binding
@@ -949,6 +967,7 @@ $script:GpoHammerRename = {
 # definition is bound to, and a reference removed is the attribute cleared. Nothing is bumped and
 # gpt.ini is left alone (the name and status probe, docs/reference/live-probes.md).
 $script:GpoHammerAttributeWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Rename, [object[]]$Drift, [string]$Server,
         [System.Collections.Generic.List[object]]$Write)
 
@@ -1019,6 +1038,7 @@ $script:GpoHammerAttributeWrite = {
 # content writes already wrote or deleted this run is left alone. No version bump and no extension
 # name change (decision 107; extension names come from settings, which an empty file has none of).
 $script:GpoHammerEmptyFileWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$EmptyContentFile, [System.Collections.Generic.List[object]]$Write)
 
     $snapshot = $Read.DomainSnapshot
@@ -1059,6 +1079,7 @@ $script:GpoHammerEmptyFileWrite = {
 # Set-GPPermission call, as that rebuilds SYSVOL from AD. A principal declared custom is in neither
 # of the first two passes. No version moves (GPMC's permission changes moved neither, apply probes).
 $script:GpoHammerPermissionWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [System.Collections.Generic.List[object]]$Write)
 
     $snapshot = $Read.DomainSnapshot
@@ -1271,6 +1292,7 @@ $script:GpoHammerPermissionWrite = {
 # (msWMI-Name), the description (msWMI-Parm1, removed when empty), and the queries together
 # (msWMI-Parm2, written whole). Set-WmiFilter adds the author and change date, which are not listed.
 $script:GpoHammerFilterWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [System.Collections.Generic.List[object]]$Write)
 
     $snapshot = $Read.DomainSnapshot
@@ -1342,6 +1364,7 @@ $script:GpoHammerFilterWrite = {
 # created GPOs are then read back from the server, container and template, into the run's snapshot,
 # so the writes after them find each as they find any GPO. Emits whether any GPO was created.
 $script:GpoHammerCreateWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [System.Collections.Generic.List[object]]$Write)
 
     $snapshot = $Read.DomainSnapshot
@@ -1407,6 +1430,7 @@ $script:GpoHammerCreateWrite = {
 # none) in link order, with (disabled) and (enforced); null for none, or 'a single space' for GPMC's
 # leftover.
 $script:GpoHammerLinkText = {
+    [CmdletBinding()]
     param ([object]$LinkOrder, [hashtable]$NameById)
 
     if ($LinkOrder.Link.Count -eq 0) {
@@ -1435,6 +1459,7 @@ $script:GpoHammerLinkText = {
 # (project decision 116 item 6); once the GPOs are created, the plan is worked out again with
 # their own.
 $script:GpoHammerLinkPlan = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [bool]$StandIn)
 
     $snapshot = $Read.DomainSnapshot
@@ -1504,6 +1529,7 @@ $script:GpoHammerLinkPlan = {
 # Writes each scope's planned gPLink and gPOptions in one Set-Scope call, last of all the writes
 # (project decision 115 item 7), and adds its writes.
 $script:GpoHammerLinkWrite = {
+    [CmdletBinding()]
     param ([object[]]$Plan, [string]$Server, [System.Collections.Generic.List[object]]$Write)
 
     foreach ($one in $Plan) {
@@ -1516,6 +1542,7 @@ $script:GpoHammerLinkWrite = {
 # Writes bindings.yaml whole from each binding holding an ID, but those dropped (each kind and
 # definition name, project decision 117).
 $script:GpoHammerBindingSave = {
+    [CmdletBinding()]
     param ([string]$Path, [object[]]$Binding, [System.Collections.Generic.HashSet[string]]$Dropped)
 
     $ordinal = [System.StringComparer]::Ordinal
@@ -1541,6 +1568,7 @@ $script:GpoHammerBindingSave = {
 # writes is removed, so copying the folder into policy/ cannot replace the bindings. Emits Folder.
 # Anything that fails becomes a GpoHammerException, Category Write, and the GPO is not deleted.
 $script:GpoHammerRetiredCopy = {
+    [CmdletBinding()]
     param ([object]$Read, [object]$Orphan, [string]$Folder)
 
     try {
@@ -1613,6 +1641,7 @@ $script:GpoHammerRetiredCopy = {
 # deleted, and each whose object was already gone (a cleanup). A failed copy or delete stops here, so
 # its binding and the ones after it stay.
 $script:GpoHammerDeleteWrite = {
+    [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [string]$BackupPath, [string]$WorkingMode,
         [string]$PolicyPath, [System.Collections.Generic.List[object]]$Write)
 
@@ -1673,6 +1702,7 @@ $script:GpoHammerDeleteWrite = {
 # Writes bindings.yaml again, after the deletes, without the orphan bindings given (project decision
 # 117 build choice 3), and adds one write per binding dropped.
 $script:GpoHammerBindingDrop = {
+    [CmdletBinding()]
     param ([string]$Path, [object[]]$Binding, [object[]]$Dropped,
         [System.Collections.Generic.List[object]]$Write)
 
@@ -1697,6 +1727,7 @@ $script:GpoHammerBindingDrop = {
 # filter or a GPO was created this run (its New binding now holding an ID), and adds one write per
 # binding recorded. An orphan's binding stays until its object is deleted (decision 117).
 $script:GpoHammerBindingWrite = {
+    [CmdletBinding()]
     param ([string]$Path, [object[]]$Binding, [System.Collections.Generic.List[object]]$Write)
 
     $matched = @($Binding | Where-Object -FilterScript {

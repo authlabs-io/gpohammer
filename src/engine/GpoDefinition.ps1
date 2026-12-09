@@ -91,6 +91,7 @@ $script:GpoDefinitionAdmxOrder = [Comparison[object]] {
 # elements keyed by id when the policy has values. Values keep their YAML form: a string, a number,
 # true or false, a list of strings, or a map for an explicit-value list.
 $script:GpoDefinitionAdmxContent = {
+    [CmdletBinding()]
     param ([object[]]$Policy)
 
     $sorted = [List[object]]::new()
@@ -115,24 +116,212 @@ $script:GpoDefinitionAdmxContent = {
             $entry.elements = $elements
         }
 
+        $overrideProperty = $item.PSObject.Properties['ClientExtensionOverride']
+
+        if ($null -ne $overrideProperty -and [string]$overrideProperty.Value -ne '') {
+            $entry.clientExtension = [string]$overrideProperty.Value
+        }
+
         $entry
     }
 }
 
 # The raw registry setting types a definition states, by raw type value (PRD-0006 decision 4).
-$script:GpoDefinitionRawType = @{ 1 = 'REG_SZ'; 3 = 'REG_BINARY'; 4 = 'REG_DWORD' }
+$script:GpoDefinitionRawType = @{
+    1  = 'REG_SZ'
+    2  = 'REG_EXPAND_SZ'
+    3  = 'REG_BINARY'
+    4  = 'REG_DWORD'
+    7  = 'REG_MULTI_SZ'
+    11 = 'REG_QWORD'
+}
+
+# How a raw registry setting names its key's default value, which a record writes with no value name
+# (decision 556, as registry preferences do in decision 149).
+$script:GpoDefinitionRawDefault = '(Default)'
+
+# A REG_MULTI_SZ record's lines (each null-terminated, then a final null), or $null unless the data is
+# one or more non-empty lines in that shape.
+$script:GpoDefinitionMultiLine = {
+    [CmdletBinding()]
+    param ([byte[]]$Data)
+
+    $lines = $null
+
+    if ($Data.Length -ge 4 -and $Data.Length % 2 -eq 0) {
+        $decoded = [System.Text.Encoding]::Unicode.GetString($Data)
+
+        if ($decoded.EndsWith("`0`0", [StringComparison]::Ordinal)) {
+            $parts = $decoded.Substring(0, $decoded.Length - 2).Split([char]0)
+
+            if ($parts.Count -gt 0 -and @($parts | Where-Object -FilterScript { $_.Length -eq 0 }).Count -eq 0) {
+                $lines = [string[]]$parts
+            }
+        }
+    }
+
+    $lines
+}
+
+# The content entry for a raw record's data, or the reason the record is refused: Entry is the
+# entry, Problem the text that follows the record's place in the refusal.
+$script:GpoDefinitionRawEntry = {
+    # TypeName is an [object] because a [string] would turn the $null of an unknown type into ''.
+    [CmdletBinding()]
+    param ([object]$Item, [object]$TypeName)
+
+    $entry = $null
+    $problem = $null
+    $tidy = $null
+    $data = $null
+    $bytes = [byte[]]$Item.Data
+    $marker = & $script:AdmxDataString -Data $bytes
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+
+    if ($Item.Value -eq '' -and $Item.Type -eq 0 -and $bytes.Length -eq 0) {
+        $entry = [ordered]@{ key = $Item.Key }
+    } elseif ($Item.Value.Equals($script:GpoDefinitionRawDefault, $ignoreCase)) {
+        $problem = "is a value named '$($Item.Value)', which a declaration cannot tell from the key's " +
+        'default value'
+    } elseif ($Item.Value.Equals($script:AdmxDeletePrefix, $ignoreCase)) {
+        $problem = 'deletes the key''s default value, which no capture shows; what a client does with it ' +
+        'is not known'
+    } elseif ($Item.Value.StartsWith('**') -and -not (& $script:AdmxRawInstruction -Value $Item.Value)) {
+        $problem = 'is a Registry.pol instruction, which no capture shows as a raw registry setting'
+    } elseif ($Item.Value.StartsWith('**') -and $Item.Value.Equals($script:AdmxDeleteKeysValue, $ignoreCase)) {
+        $names = @(if ($Item.Type -eq 1 -and $null -ne $marker) { $marker.Split(';') })
+        $path = @($names | Where-Object -FilterScript {
+                $_.Contains('\') -and -not (& $script:RegistryPolEffectSubkeyPath -Key $Item.Key -Name $_)
+            })
+
+        if ($names.Count -eq 0 -or @($names | Where-Object -FilterScript { $_.Length -eq 0 }).Count -gt 0) {
+            $problem = "is a subkey delete but its data is not one or more subkey names, REG_SZ, separated by ';'"
+        } elseif ($path.Count -gt 0) {
+            $problem = "is a subkey delete naming '$($path[0])', a path that is not a subkey of its own key; " +
+            'what a client does with it is not known'
+        } else {
+            $entry = [ordered]@{ key = $Item.Key; deleteSubkeys = [string[]]$names }
+        }
+    } elseif ($Item.Value.StartsWith('**')) {
+        # GPMC writes REG_SZ ' ' here; other data reads the same, and apply writes the space.
+        if ($Item.Type -ne 1 -or $marker -cne ' ') {
+            $tidy = "holds data GPMC does not write; apply writes ' '"
+        }
+
+        if ($Item.Value.Equals($script:AdmxClearValue, $ignoreCase)) {
+            $entry = [ordered]@{ key = $Item.Key; clearValues = $true }
+        } else {
+            $name = $Item.Value.Substring($script:AdmxDeletePrefix.Length)
+            $entry = [ordered]@{ key = $Item.Key; value = $name; delete = $true }
+        }
+    } elseif ($Item.Type -in 0, 5) {
+        $problem = "is $($Item.TypeName), which is not supported until a GPO has one"
+    } elseif ($null -eq $TypeName) {
+        $problem = "has type $($Item.TypeName), and the Group Policy service on Windows 11 stops with an " +
+        'error on it; a raw registry setting is REG_SZ, REG_EXPAND_SZ, REG_BINARY, REG_DWORD, REG_QWORD, ' +
+        'REG_MULTI_SZ or key-only'
+    } elseif ($TypeName -eq 'REG_DWORD' -and $bytes.Length -eq 0) {
+        $problem = 'is REG_DWORD with no data (0 bytes), and Windows stops reading this GPO''s ' +
+        'Registry.pol here, so no later setting in it applies'
+    } elseif ($TypeName -eq 'REG_DWORD' -and $bytes.Length -ne 4) {
+        $problem = "is REG_DWORD but its data is $($bytes.Length) bytes, not 4 bytes; the client's reading " +
+        'of that size is not known, so import will not guess'
+    } elseif ($TypeName -eq 'REG_QWORD' -and $bytes.Length -ne 8) {
+        $problem = "is REG_QWORD but its data is $($bytes.Length) bytes, not 8 bytes; the client's reading " +
+        'of that size is not known, so import will not guess'
+    } elseif ($TypeName -in 'REG_SZ', 'REG_EXPAND_SZ', 'REG_MULTI_SZ' -and $bytes.Length % 2 -ne 0) {
+        $problem = "is $TypeName but its data is $($bytes.Length) bytes, an odd length, so it is not UTF-16 " +
+        'text and import will not guess what it holds'
+    } else {
+        switch ($TypeName) {
+            'REG_DWORD' {
+                $data = [long][System.BitConverter]::ToUInt32($bytes, 0)
+            }
+            'REG_QWORD' {
+                $data = [System.BitConverter]::ToUInt64($bytes, 0)
+            }
+            'REG_MULTI_SZ' {
+                $closed = $bytes
+                $decoded = [System.Text.Encoding]::Unicode.GetString($bytes)
+
+                if (-not $decoded.EndsWith("`0`0", [StringComparison]::Ordinal)) {
+                    $closing = if ($decoded.EndsWith([char]0)) { "`0" } else { "`0`0" }
+                    $closed = [System.Text.Encoding]::Unicode.GetBytes($decoded + $closing)
+                    $tidy = 'is missing its closing null character; apply writes it'
+                }
+
+                $data = & $script:GpoDefinitionMultiLine -Data $closed
+
+                if ($null -eq $data) {
+                    $problem = 'is REG_MULTI_SZ but its data is not one or more non-empty lines, each null-' +
+                    'terminated, then a final null'
+                }
+            }
+            { $_ -in 'REG_SZ', 'REG_EXPAND_SZ' } {
+                $data = $marker
+
+                if ($null -eq $data) {
+                    $decoded = [System.Text.Encoding]::Unicode.GetString($bytes)
+
+                    if ($decoded.IndexOf([char]0) -lt 0) {
+                        $data = $decoded
+                        $tidy = 'is missing its closing null character; apply writes it'
+                    } else {
+                        $problem = "is $TypeName but its data is not one null-terminated string"
+                    }
+                }
+            }
+            default {
+                $data = [System.Convert]::ToHexString($bytes)
+            }
+        }
+
+        if ($null -eq $problem) {
+            # A key's default value has no name in the record (decision 556).
+            $valueName = if ($Item.Value -eq '') { $script:GpoDefinitionRawDefault } else { $Item.Value }
+            $entry = [ordered]@{ key = $Item.Key; value = $valueName; type = $TypeName; data = $data }
+        }
+    }
+
+    # The client extension the setting needs, written last (decision 543 item 7).
+    $itemExtension = $Item.PSObject.Properties['ClientExtension']
+
+    if ($null -ne $entry -and $null -ne $itemExtension -and -not [string]::IsNullOrEmpty($itemExtension.Value)) {
+        # The catalog places data after every other key, so a value's clientExtension goes before it.
+        $withData = $entry.Contains('data')
+        $dataValue = $entry['data']
+        $entry.Remove('data')
+        $entry['clientExtension'] = [string]$itemExtension.Value
+
+        if ($withData) {
+            $entry['data'] = $dataValue
+        }
+    }
+
+    [pscustomobject]@{ Entry = $entry; Problem = $problem; Cleanup = $tidy }
+}
 
 # One side's raw registry settings as content entries, in the canonical write order (ADR-0008 rule
-# 10): key, value, type and data, or the key alone for a key-only record. A record in a shape no
-# capture shows is refused by name (rule 14, Category Precondition): any other type, a Registry.pol
-# instruction, string data that is not one null-terminated string, a REG_DWORD that is not 4 bytes.
+# 10, decision 543 item 5): key, value, type and data, or the key alone for a key-only record, a value
+# delete, a clear and a subkey delete in their own forms. A value with no name but with a type or data
+# is the key's default value, value (Default) (decision 556); a value named (Default), and a delete of
+# the default value, are refused. A subkey delete names bare subkeys or full paths of direct subkeys of
+# its key (decision 555). A record in a shape no capture shows is
+# refused by name (rule 14, Category Precondition), with the client's effect where one is known: a
+# type not listed in GpoDefinitionRawType, REG_NONE or REG_DWORD_BIG_ENDIAN with a value name, a
+# Registry.pol instruction other than those three, string data that is not one string, a REG_DWORD
+# that is not 4 bytes (0 bytes stops the client), a REG_QWORD that is not 8, an odd-length string,
+# REG_MULTI_SZ data with an empty line. Data one way readable is written normalised and added to
+# Cleanup (decision 543 item 6): a string without its closing null, and a delete or clear whose data
+# is not REG_SZ ' '.
 $script:GpoDefinitionRawContent = {
-    param ([object[]]$Record, [string]$Side)
+    [CmdletBinding()]
+    param ([object[]]$Record, [string]$Side, [string]$Block, [List[object]]$Cleanup)
 
     $items = [List[object]]::new()
 
     foreach ($item in $Record) {
-        $group = if ($item.Value -eq '') { 0 } else { 2 }
+        $group = & $script:AdmxRawGroup -Value $item.Value
         $items.Add((& $script:AdmxWriteItem -Record $item -Group $group -Sequence 0))
     }
 
@@ -142,68 +331,154 @@ $script:GpoDefinitionRawContent = {
         $item = $placed.Record
         $where = "$Side Registry.pol record $($item.Position) '$($item.Key)\$($item.Value)'"
         $typeName = $script:GpoDefinitionRawType[[int]$item.Type]
-        $problem = $null
-        $data = $null
+        $read = & $script:GpoDefinitionRawEntry -Item $item -TypeName $typeName
 
-        if ($item.Value -eq '') {
-            if ($item.Type -ne 0 -or $item.Data.Length -ne 0) {
-                $problem = 'has no value name but is not a key-only record (REG_NONE, no data); it is ' +
-                $item.TypeName
-            }
-        } elseif ($item.Value.StartsWith('**')) {
-            $problem = 'is a Registry.pol instruction, which no capture shows as a raw registry setting'
-        } elseif ($null -eq $typeName) {
-            $problem = "has type $($item.TypeName); a raw registry setting is REG_DWORD, REG_SZ, REG_BINARY " +
-            'or key-only'
-        } elseif ($typeName -eq 'REG_DWORD' -and $item.Data.Length -ne 4) {
-            $problem = "is REG_DWORD but its data is $($item.Data.Length) bytes, not 4 bytes"
-        } elseif ($typeName -eq 'REG_DWORD') {
-            $data = [long][System.BitConverter]::ToUInt32([byte[]]$item.Data, 0)
-        } elseif ($typeName -eq 'REG_SZ') {
-            $data = & $script:AdmxDataString -Data $item.Data
-
-            if ($null -eq $data) {
-                $problem = 'is REG_SZ but its data is not one null-terminated string'
-            }
-        } else {
-            $data = [System.Convert]::ToHexString([byte[]]$item.Data)
+        if ($null -ne $read.Problem) {
+            throw [GpoHammerException]::new("$where $($read.Problem)", 'Precondition', $script:AdmxPolicyAdr)
         }
 
-        if ($null -ne $problem) {
-            throw [GpoHammerException]::new("$where $problem", 'Precondition', $script:AdmxPolicyAdr)
+        if ($null -ne $read.Cleanup) {
+            $Cleanup.Add([pscustomobject]@{
+                    PSTypeName = 'GpoHammer.Cleanup'
+                    Part       = "$Block.registry"
+                    Subject    = "$($item.Key)\$($item.Value)"
+                    Reason     = $read.Cleanup
+                })
         }
 
-        if ($item.Value -eq '') {
-            [ordered]@{ key = $item.Key }
-        } else {
-            [ordered]@{ key = $item.Key; value = $item.Value; type = $typeName; data = $data }
-        }
+        $read.Entry
     }
 }
 
+# A raw registry setting's refusal as a declaration error.
+$script:GpoDefinitionRawRefusal = {
+    [CmdletBinding()]
+    param ([string]$Key, [string]$Value, [string]$Text)
+
+    $message = "Raw registry setting '$Key\$Value' $Text"
+    throw [GpoHammerException]::new($message, 'Schema', $script:AdmxPolicyAdr)
+}
+
+# The bytes of a REG_QWORD entry's data: an unsigned number up to 18446744073709551615.
+$script:GpoDefinitionQwordData = {
+    [CmdletBinding()]
+    param ([string]$Key, [string]$Value, [object]$Data)
+
+    $number = [System.Numerics.BigInteger]::Zero
+    $style = [System.Globalization.NumberStyles]::None
+    $culture = [System.Globalization.CultureInfo]::InvariantCulture
+    $isNumber = [System.Numerics.BigInteger]::TryParse(([string]$Data), $style, $culture, [ref]$number)
+
+    if (-not $isNumber -or $number -gt [System.Numerics.BigInteger][uint64]::MaxValue) {
+        & $script:GpoDefinitionRawRefusal -Key $Key -Value $Value -Text (
+            "holds REG_QWORD data '$Data', which is not a number from 0 to 18446744073709551615")
+    }
+
+    [System.BitConverter]::GetBytes([uint64]$number)
+}
+
 # One raw registry setting entry as the Registry.pol record it declares, built by the codec. The
-# schema has already typed the data; a REG_SZ holding a null character is refused, since it would
-# not be one null-terminated string.
+# schema has already typed the data; text holding a null character is refused, since it would not
+# be one null-terminated string, and so are a value name that is an instruction, a delete with no
+# value name or of (Default), a value with no name, and a multi string line or subkey name the record
+# cannot hold. Value (Default) is written with no value name (decision 556). A value delete is
+# '**del.' and the name, a clear '**delvals.', both REG_SZ ' ' as GPMC writes them; a subkey delete
+# is '**DeleteKeys' holding the names separated by ';': bare names, or full paths of direct subkeys
+# of the entry's key (decision 555).
 $script:GpoDefinitionRawRecord = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [int]$Position)
 
-    $recordArgs = @{ Position = $Position; Key = [string]$Entry['key']; Value = ''; Type = 0; Data = [byte[]]@() }
+    $key = [string]$Entry['key']
+    $recordArgs = @{ Position = $Position; Key = $key; Value = ''; Type = 0; Data = [byte[]]@() }
+    $refuse = $script:GpoDefinitionRawRefusal
 
-    if ($Entry.Contains('value')) {
+    if ($Entry.Contains('clearValues')) {
+        $recordArgs.Value = $script:AdmxClearValue
+        $recordArgs.Type = $script:AdmxMarkerType
+        $recordArgs.Data = $script:AdmxMarkerData.Clone()
+    } elseif ($Entry.Contains('deleteSubkeys')) {
+        $names = @($Entry['deleteSubkeys'] | ForEach-Object -Process { [string]$_ })
+        $recordArgs.Value = $script:AdmxDeleteKeysValue
+
+        foreach ($name in $names) {
+            $bad = $name -eq '' -or $name.IndexOfAny([char[]]@(';', [char]0)) -ge 0 -or
+            ($name.Contains('\') -and -not (& $script:RegistryPolEffectSubkeyPath -Key $key -Name $name))
+
+            if ($bad) {
+                & $refuse -Key $key -Value $recordArgs.Value -Text (
+                    "names the subkey '$name', which is empty, holds ';' or a null character, or is a path " +
+                    "that is not a subkey of '$key'")
+            }
+        }
+
+        $recordArgs.Type = $script:AdmxMarkerType
+        $recordArgs.Data = & $script:AdmxStringData -Text ($names -join ';')
+    } elseif ($Entry.Contains('delete')) {
+        $name = [string]$Entry['value']
+
+        if ($name -eq '') {
+            & $refuse -Key $key -Value '' -Text 'is a value delete with no name'
+        }
+
+        if ($name.Equals($script:GpoDefinitionRawDefault, [StringComparison]::OrdinalIgnoreCase)) {
+            & $refuse -Key $key -Value $name -Text (
+                'deletes the key''s default value, which no capture shows; what a client does with it is ' +
+                'not known')
+        }
+
+        $recordArgs.Value = $script:AdmxDeletePrefix + $name
+        $recordArgs.Type = $script:AdmxMarkerType
+        $recordArgs.Data = $script:AdmxMarkerData.Clone()
+    } elseif ($Entry.Contains('value')) {
         $recordArgs.Value = [string]$Entry['value']
         $recordArgs.Type = & $script:GpoDefinitionKeyOf -Map $script:GpoDefinitionRawType -Value $Entry['type']
+
+        # The key's default value is written with no value name (decision 556).
+        $isDefault = [string]::Equals($recordArgs.Value, $script:GpoDefinitionRawDefault, 'OrdinalIgnoreCase')
+
+        if ($recordArgs.Value -eq '') {
+            & $refuse -Key $key -Value '' -Text "has no value name; a key's default value is declared as (Default)"
+        } elseif ($isDefault) {
+            $recordArgs.Value = ''
+        }
+
+        if ($recordArgs.Value.StartsWith('**')) {
+            $text = 'is a Registry.pol instruction, which is declared with delete, clearValues or ' +
+            'deleteSubkeys'
+            & $refuse -Key $key -Value $recordArgs.Value -Text $text
+        }
 
         switch ([string]$Entry['type']) {
             'REG_DWORD' {
                 $recordArgs.Data = [System.BitConverter]::GetBytes([uint32]$Entry['data'])
             }
-            'REG_SZ' {
+            'REG_QWORD' {
+                $qwordArgs = @{ Key = $key; Value = $recordArgs.Value; Data = $Entry['data'] }
+                $recordArgs.Data = & $script:GpoDefinitionQwordData @qwordArgs
+            }
+            'REG_MULTI_SZ' {
+                $lines = @($Entry['data'] | ForEach-Object -Process { [string]$_ })
+                $isBad = $lines.Count -eq 0
+
+                foreach ($line in $lines) {
+                    $isBad = $isBad -or $line -eq '' -or $line.Contains([char]0)
+                }
+
+                if ($isBad) {
+                    & $refuse -Key $key -Value $recordArgs.Value -Text (
+                        'holds REG_MULTI_SZ lines that are not one or more non-empty lines without a null ' +
+                        'character')
+                }
+
+                $recordArgs.Data = & $script:AdmxStringData -Text (($lines -join [char]0) + [char]0)
+            }
+            { $_ -in 'REG_SZ', 'REG_EXPAND_SZ' } {
                 $text = [string]$Entry['data']
 
                 if ($text.Contains([char]0)) {
-                    $message = "Raw registry setting '$($recordArgs.Key)\$($recordArgs.Value)' holds a null " +
-                    'character in its REG_SZ text'
-                    throw [GpoHammerException]::new($message, 'Schema', $script:AdmxPolicyAdr)
+                    & $refuse -Key $key -Value $recordArgs.Value -Text (
+                        "holds a null character in its $_ text")
                 }
 
                 $recordArgs.Data = & $script:AdmxStringData -Text $text
@@ -214,7 +489,15 @@ $script:GpoDefinitionRawRecord = {
         }
     }
 
-    Get-RegistryPolRecord @recordArgs
+    $record = Get-RegistryPolRecord @recordArgs
+    $extension = ''
+
+    if ($Entry.Contains('clientExtension')) {
+        $extension = ([string]$Entry['clientExtension']).ToUpperInvariant()
+    }
+
+    Add-Member -InputObject $record -NotePropertyName ClientExtension -NotePropertyValue $extension
+    $record
 }
 
 # A definition's Registry.pol content on one side: its ADMX policies, each validated by the
@@ -223,6 +506,7 @@ $script:GpoDefinitionRawRecord = {
 # whose class does not take this side, anything declared twice, two policies writing one value, and
 # a raw setting an ADMX policy claims.
 $script:GpoDefinitionRegistry = {
+    [CmdletBinding()]
     param ([pscustomobject]$CentralStore, [object]$Block, [string]$Side,
         [System.Collections.IDictionary]$CertificateFile)
 
@@ -251,6 +535,11 @@ $script:GpoDefinitionRegistry = {
                 State        = [string]$entry['state']
                 Element      = $element
             }
+
+            if ($entry.Contains('clientExtension')) {
+                $policyArgs.ClientExtensionOverride = [string]$entry['clientExtension']
+            }
+
             New-AdmxPolicy @policyArgs
         }
     )
@@ -313,6 +602,7 @@ $script:GpoDefinitionRegistry = {
 # store, file, thumbprint, and an EFS agent's owner and keyProvider when it has them. An owner whose
 # SID is dead is left out and added to Cleanup, as a dead SID is elsewhere (decision 56).
 $script:GpoDefinitionCertificateContent = {
+    [CmdletBinding()]
     param ([object[]]$Certificate, [string]$Block, [List[object]]$Cleanup)
 
     foreach ($one in $Certificate) {
@@ -352,6 +642,7 @@ $script:GpoDefinitionCertificateContent = {
 # as. Refuses a file CertificateFile does not hold, a certificate listed twice in a store, and a
 # second WIP agent, which GPMC does not allow.
 $script:GpoDefinitionCertificate = {
+    [CmdletBinding()]
     param ([object[]]$Entry, [string]$Side, [System.Collections.IDictionary]$CertificateFile)
 
     $built = [List[object]]::new()
@@ -434,6 +725,7 @@ $script:GpoDefinitionCertificate = {
 
 # A principal as the schema spells it.
 $script:GpoDefinitionPrincipal = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     [ordered]@{ sid = $Principal.Sid; name = $Principal.Name }
@@ -442,6 +734,7 @@ $script:GpoDefinitionPrincipal = {
 # A security template principal as the schema spells it: { sid, name }, or { name } for a bare name
 # (ADR-0009 rule 5).
 $script:GpoDefinitionTemplatePrincipal = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     if ([string]::IsNullOrEmpty($Principal.Sid)) {
@@ -453,6 +746,7 @@ $script:GpoDefinitionTemplatePrincipal = {
 
 # The key of a dictionary whose value is $Value; dictionaries here are small and fixed.
 $script:GpoDefinitionKeyOf = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Map, [string]$Value)
 
     foreach ($entry in $Map.GetEnumerator()) {
@@ -467,6 +761,7 @@ $script:GpoDefinitionKeyOf = {
 # rest in file order. A restricted group's two lines become one entry: group, members, memberOf.
 # Each dead SID the value layer stripped is added to Cleanup (PRD-0005 decision 6).
 $script:GpoDefinitionTemplateContent = {
+    [CmdletBinding()]
     param ([object[]]$Setting, [List[object]]$Cleanup)
 
     $sections = @{}
@@ -509,7 +804,7 @@ $script:GpoDefinitionTemplateContent = {
         }
 
         $sections[$key][$item.Key] = switch ($item.Kind) {
-            'Integer' {
+            { $_ -in 'Integer', 'Text' } {
                 $item.Value
             }
             'PrincipalList' {
@@ -548,7 +843,8 @@ $script:GpoDefinitionTemplateContent = {
         $named = if ($section -ceq 'Privilege Rights') {
             $script:SettingKeys.privilegeRights
         } elseif ($null -ne $script:SettingKeys.integer.PSObject.Properties[$section]) {
-            $script:SettingKeys.integer.$section
+            $texts = $script:SettingKeys.string.PSObject.Properties[$section]
+            @($script:SettingKeys.integer.$section) + @(if ($null -ne $texts) { $texts.Value })
         }
 
         if ($null -ne $named -and $sections.ContainsKey($key)) {
@@ -585,6 +881,7 @@ $script:GpoDefinitionTemplateContent = {
 # values, so a declaration is judged by exactly the rules a file is (ADR-0009). Refuses the same
 # setting twice, and a restricted group that declares neither relation.
 $script:GpoDefinitionTemplateSetting = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Template)
 
     $adr = $script:GpoDefinitionTemplateAdr
@@ -630,7 +927,14 @@ $script:GpoDefinitionTemplateSetting = {
             $value = $entry.Value
             $buildArgs = switch ($section) {
                 { $_ -in $script:GpoDefinitionIntegerSection } {
-                    @{ Section = $section; Key = $entry.Key; Integer = $value }
+                    $isText = $null -ne $script:SettingKeys.string.PSObject.Properties[$section] -and
+                    @($script:SettingKeys.string.$section) -contains $entry.Key
+
+                    if ($isText) {
+                        @{ Section = $section; Key = $entry.Key; TextValue = $value }
+                    } else {
+                        @{ Section = $section; Key = $entry.Key; Integer = $value }
+                    }
                 }
                 'Privilege Rights' {
                     $holders = @($value | ForEach-Object -Process { & $principalOf -Item $_ })
@@ -691,6 +995,7 @@ $script:GpoDefinitionTemplateSetting = {
 # A preference item's declaration with its own named targets, from ConvertTo-PreferenceTarget, put
 # directly before its targets: (decision 486 item 7); none when it has no targets.
 $script:GpoDefinitionItemTarget = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [System.Collections.IDictionary]$Content)
 
     if ($Content.Count -eq 0) {
@@ -714,6 +1019,7 @@ $script:GpoDefinitionItemTarget = {
 # schema's order; a delete has none of the fields GPMC greys out. Expression is its targets: text,
 # from ConvertTo-PreferenceTarget.
 $script:GpoDefinitionDriveMapContent = {
+    [CmdletBinding()]
     param ([object]$DriveMap, [string]$Expression)
 
     $entry = [ordered]@{}
@@ -757,6 +1063,7 @@ $script:GpoDefinitionDriveMapContent = {
 # schema's order: a key on its own has no value fields, a delete no valueType or valueData. A number
 # is the value Get-PreferenceRegistryItem read, or its hex text; REG_MULTI_SZ a list.
 $script:GpoDefinitionRegistryItemContent = {
+    [CmdletBinding()]
     param ([object]$RegistryItem, [string]$Expression)
 
     $entry = [ordered]@{}
@@ -798,6 +1105,7 @@ $script:GpoDefinitionRegistryItemContent = {
 # when nested, disabled when disabled, the options ticked, description when it has one, and targets
 # when it has any. Its name is its key, so the second of one name is written by its new name.
 $script:GpoDefinitionRegistryCollectionContent = {
+    [CmdletBinding()]
     param ([object]$RegistryCollection, [string]$Expression)
 
     $entry = [ordered]@{}
@@ -841,6 +1149,7 @@ $script:GpoDefinitionRegistryCollectionContent = {
 # order: a delete has deleteFiles alone, a create no suppressErrors. A path held with whitespace at an
 # edge is written trimmed and added to Cleanup (decision 154), so plan shows it and apply fixes it.
 $script:GpoDefinitionManagedFileContent = {
+    [CmdletBinding()]
     param ([object]$ManagedFile, [string]$Expression, [string]$Block, [List[object]]$Cleanup)
 
     $entry = [ordered]@{ action = $ManagedFile.Action }
@@ -888,6 +1197,7 @@ $script:GpoDefinitionManagedFileContent = {
 # schema's order: the delete options on replace and delete, the attributes but on delete. A path
 # held with whitespace at an edge is written trimmed and added to Cleanup (decision 154).
 $script:GpoDefinitionManagedFolderContent = {
+    [CmdletBinding()]
     param ([object]$ManagedFolder, [string]$Expression, [string]$Block, [List[object]]$Cleanup)
 
     $entry = [ordered]@{ action = $ManagedFolder.Action; path = $ManagedFolder.Path.Trim() }
@@ -928,6 +1238,7 @@ $script:GpoDefinitionManagedFolderContent = {
 # schema's order, each one GPMC does not grey out for the action and target type. A path held with
 # whitespace at an edge is written trimmed and added to Cleanup, once for the shortcut (decision 154).
 $script:GpoDefinitionShortcutContent = {
+    [CmdletBinding()]
     param ([object]$Shortcut, [string]$Expression, [string]$Block, [List[object]]$Cleanup)
 
     $entry = [ordered]@{ action = $Shortcut.Action }
@@ -975,6 +1286,7 @@ $script:GpoDefinitionShortcutContent = {
 # held reads give it (a held duration's spelling kept; decision 180), options and targets. A task
 # description of only whitespace is written '' (decision 186).
 $script:GpoDefinitionScheduledTaskContent = {
+    [CmdletBinding()]
     param ([object]$ScheduledTask, [string]$Expression)
 
     $entry = [ordered]@{ type = $ScheduledTask.Type; name = $ScheduledTask.Name; action = $ScheduledTask.Action }
@@ -1012,6 +1324,7 @@ $script:GpoDefinitionScheduledTaskContent = {
 # the schema's order: action, groupName, groupSid, the Common tab's description if it has one, the
 # group: block but on a delete, options and targets.
 $script:GpoDefinitionLocalGroupContent = {
+    [CmdletBinding()]
     param ([object]$LocalGroup, [string]$Expression)
 
     $entry = [ordered]@{ action = $LocalGroup.Action; groupName = $LocalGroup.GroupName }
@@ -1039,6 +1352,7 @@ $script:GpoDefinitionLocalGroupContent = {
 # fields in the schema's order: action, userName, builtInAccount, the Common tab's description if
 # it has one, the user: block but on a delete, options and targets.
 $script:GpoDefinitionLocalUserContent = {
+    [CmdletBinding()]
     param ([object]$LocalUser, [string]$Expression)
 
     $entry = [ordered]@{ action = $LocalUser.Action; userName = $LocalUser.UserName }
@@ -1073,6 +1387,7 @@ $script:GpoDefinitionScriptEvent = @{
 # null, every script event listed), and StoredScript (GpoHammer.StoredScript, in the reader's order),
 # each a file: entry's bytes from ScriptFile. A side without a scripts block declares none.
 $script:GpoDefinitionScripts = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Name, [string]$Side, [System.Collections.IDictionary]$ScriptFile)
 
     $adr = $script:GpoDefinitionDeclarationAdr
@@ -1206,6 +1521,7 @@ $script:GpoDefinitionScripts = {
 # stored script no entry names is listed as a cleanup (decision 200), as is one stored in another
 # case than the ini spells it.
 $script:GpoDefinitionScriptsContent = {
+    [CmdletBinding()]
     param ([object]$ScriptsIni, [object]$PsScriptsIni, [object[]]$StoredScript,
         [System.Collections.IDictionary]$ScriptFileName, [string]$Block, [string]$Side, [object]$Cleanup)
 
@@ -1319,6 +1635,7 @@ $script:GpoDefinitionScriptsContent = {
 # item's declared targets as { Part, Target }, for plan's directory checks. A side's own
 # preferenceTargets block is refused by its path (decision 486 item 6).
 $script:GpoDefinitionPreference = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Name, [string]$Side)
 
     $driveMaps = @()
@@ -2170,7 +2487,8 @@ function ConvertTo-GpoDefinition {
         foreach ($block in $policies.Keys) {
             $entries = @(& $script:GpoDefinitionAdmxContent -Policy $policies[$block])
             $side = $script:GpoDefinitionSide[$block]
-            $rawEntries = @(& $script:GpoDefinitionRawContent -Record $raw[$block] -Side $side)
+            $rawArgs = @{ Record = $raw[$block]; Side = $side; Block = $block; Cleanup = $cleanup }
+            $rawEntries = @(& $script:GpoDefinitionRawContent @rawArgs)
 
             if ($entries.Count -gt 0) {
                 $blocks[$block].policies = $entries

@@ -45,7 +45,7 @@
       "description": "One policy on one side. A policy of class Both has two entries, computer first.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "side", "policy", "label", "display", "gpmc", "node", "description", "unsupported", "presentation", "elements"],
+      "required": ["id", "side", "policy", "label", "display", "gpmc", "node", "description", "unsupported", "states", "presentation", "elements"],
       "properties": {
         "id": {
           "description": "Where a declaration holds the policy, as an RFC 9535 JSONPath (decision 330).",
@@ -64,9 +64,15 @@
         "node": { "enum": ["computer.policies.admin-templates", "user.policies.admin-templates"] },
         "description": { "description": "The policy's help text.", "type": "string" },
         "unsupported": {
-          "description": "Why import does not take the policy; empty when it does. A policy listed here is not offered to declare.",
+          "description": "Why import does not take the policy, in one state or both; empty when it takes both. states says which states remain.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "states": {
+          "description": "The states a declaration can take: those no shape in unsupported rules out (ADR-0008 rule 8, per state). Empty when neither can be declared.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["Enabled", "Disabled"] }
         },
         "presentation": {
           "description": "GPMC's dialog for the policy, line by line in order (decision 384): a text line ('' for a blank one, which GPMC shows as a gap), or the element a control shows, each element at most once. Empty when the policy has no dialog.",
@@ -93,7 +99,12 @@
           "elements": { "contains": { "properties": { "type": { "const": "longDecimal" } }, "required": ["type"] } }
         }
       },
-      "then": { "properties": { "unsupported": { "minItems": 1 } } }
+      "then": {
+        "properties": {
+          "unsupported": { "minItems": 1 },
+          "states": { "not": { "contains": { "const": "Enabled" } } }
+        }
+      }
     },
     "element": {
       "description": "One option of a policy, in the settings catalog's words (decision 383): type is the shape a declaration holds, string, list, map, integer, boolean or choice; the other fields say what GPMC's dialog offers, never which control draws it. longDecimal is the ADMX kind import does not take; its entry is unsupported.",

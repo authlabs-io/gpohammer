@@ -27,10 +27,15 @@ $script:MirrorIdentityAdr = 'docs/adr/0004-gpo-identity.md'
 $script:MirrorFix = 'grant Domain Computers, or this computer, Read on it'
 
 # Where the run's scratch folder is made; a spec points it into TestDrive.
-$script:MirrorScratchRoot = { [System.IO.Path]::GetTempPath() }
+$script:MirrorScratchRoot = {
+    [CmdletBinding()]
+    param ()
+    [System.IO.Path]::GetTempPath()
+}
 
 # A GUID as AD spells it in a DN: braced, upper case.
 $script:MirrorBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -39,6 +44,7 @@ $script:MirrorBraced = {
 # PRD-0038 key decision 4: each skipped GPO that policy/ binds to a definition it still holds, its ID to
 # that definition name. A binding whose definition is gone (an orphan's) holds nothing to keep.
 $script:MirrorHeld = {
+    [CmdletBinding()]
     param ([object]$DeclarationSet, [object[]]$Unreadable)
 
     $byId = @{}
@@ -64,6 +70,7 @@ $script:MirrorHeld = {
 # already holds is left when its bytes are the same, and refused when they differ, as the kept definition
 # would then name the other file.
 $script:MirrorCarryFile = {
+    [CmdletBinding()]
     param ([string]$From, [string]$Scratch, [string]$Relative, [guid]$Id, [string]$Definition)
 
     $to = Join-Path -Path $Scratch -ChildPath $Relative
@@ -88,6 +95,7 @@ $script:MirrorCarryFile = {
 # names, and its binding, the bindings file rewritten whole through its writer. A definition name the
 # domain's set now gives a GPO it read is refused, as the links would name the wrong GPO.
 $script:MirrorCarry = {
+    [CmdletBinding()]
     param ([object]$DeclarationSet, [hashtable]$Kept, [object]$Content, [string]$Scratch)
 
     $gpoFolder = $script:DeclarationSetKind['gpo'].Folder
@@ -141,6 +149,7 @@ $script:MirrorCarry = {
 # Each file under a folder, by its path relative to it (as Windows compares names, ignoring case), to
 # its full path.
 $script:MirrorFileSet = {
+    [CmdletBinding()]
     param ([string]$Root)
 
     $ignoring = [System.StringComparer]::OrdinalIgnoreCase
@@ -158,6 +167,7 @@ $script:MirrorFileSet = {
 # scratch folder does not hold, adding it to Removed, and every folder that leaves empty. Both lists in
 # path order, ordinally.
 $script:MirrorReplace = {
+    [CmdletBinding()]
     param ([string]$Scratch, [string]$Policy, [System.Collections.Generic.List[string]]$Written,
         [System.Collections.Generic.List[string]]$Removed)
 
@@ -215,7 +225,11 @@ $script:MirrorReplace = {
 }
 
 # The mirror's clock, a seam so a spec sets the time.
-$script:MirrorClock = { [datetime]::Now }
+$script:MirrorClock = {
+    [CmdletBinding()]
+    param ()
+    [datetime]::Now
+}
 
 # Days of mirror copies kept, today counting as one.
 $script:MirrorDaysKept = 30
@@ -226,6 +240,7 @@ $script:MirrorDaysKept = 30
 # beyond the newest 30 held are removed. Only folders named yyyyMMdd or yyyyMMdd-HHmmss are touched.
 # Anything that fails becomes a GpoHammerException, Category Write.
 $script:MirrorCopy = {
+    [CmdletBinding()]
     param ([string]$Policy, [bool]$Changed)
 
     $now = [datetime](& $script:MirrorClock)
@@ -311,6 +326,7 @@ $script:MirrorCopy = {
 
 # One line per GPO the run could not read: the definition it kept, or none, and the fix.
 $script:MirrorUnreadableNote = {
+    [CmdletBinding()]
     param ([object]$Unreadable)
 
     $braced = & $script:MirrorBraced -Id $Unreadable.Id
@@ -327,6 +343,7 @@ $script:MirrorUnreadableNote = {
 # report of each GPO definition the run removed, then writes the missing or stale ones. A failure is only a
 # note, as the watcher treats it, so the run stays Mirrored. Emits the note lines, none when all went well.
 $script:MirrorReports = {
+    [CmdletBinding()]
     param ([string]$Policy, [string[]]$Removed)
 
     $problem = $null
@@ -370,6 +387,7 @@ $script:MirrorDeployKeyRoot = 'C:\ProgramData\GPOHammer\mirror-key'
 
 # Runs git with the arguments, giving ExitCode, Stdout and Stderr as lines. A seam: a spec swaps it.
 $script:MirrorGitRun = {
+    [CmdletBinding()]
     param ([string[]]$Argument)
 
     $ErrorActionPreference = 'Continue'
@@ -385,6 +403,7 @@ $script:MirrorGitRun = {
 # winning; run after a fetch. Emits Count (the commits merged, 0 when it merged nothing) and Failure (why it
 # stopped, empty when it did not). It never leaves the repo mid-merge and never pushes.
 $script:MirrorGitMerge = {
+    [CmdletBinding()]
     param ([string[]]$Prefix, [string]$Relative, [string]$Branch, [string]$Domain)
 
     $trackedRef = "origin/$Branch"
@@ -471,6 +490,7 @@ $script:MirrorGitMerge = {
 # when there is one. Emits PushOutcome and Note (git's stderr when the push failed). A failed commit is a
 # refusal, Category Write; a failed push is only a note, so the next run retries it.
 $script:MirrorGit = {
+    [CmdletBinding()]
     param ([string]$Policy, [string]$Domain)
 
     $lockFile = & $script:ApplyLockFile -PolicyPath $Policy
@@ -638,6 +658,7 @@ $script:MirrorLastLeaf = 'last-mirror.json'
 # file beside the target and then over it, so a reader never sees half a file. A failure becomes a
 # GpoHammerException, Category Write.
 $script:MirrorLast = {
+    [CmdletBinding()]
     param ([string]$Policy, [object]$Result)
 
     $now = [datetime](& $script:MirrorClock)
@@ -885,7 +906,8 @@ function Invoke-Mirror {
                         & $script:MirrorUnreadableNote -Unreadable $one
                     }
                     & $script:ScopesFileImportNoSite -Scope $every
-                    $content.Note
+                    # Not the content's notes: they list each choice between equivalent policies, the
+                    # same on every run, and would hide the ones above (decision 541 item 9).
                 )
 
                 & $script:MirrorReplace -Scratch $scratch -Policy $full -Written $written -Removed $removed

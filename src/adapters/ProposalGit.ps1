@@ -23,6 +23,7 @@ $script:ProposalGitNoAsk = @{ WhatIf = $false; Confirm = $false }
 
 # Where a program is on PATH: its full path, or nothing. A spec replaces it.
 $script:ProposalGitWhere = {
+    [CmdletBinding()]
     param ([string]$Program)
 
     $found = @(Get-Command -Name $Program -CommandType Application -ErrorAction Ignore)
@@ -35,6 +36,7 @@ $script:ProposalGitWhere = {
 # Runs a program in a folder and waits for it. Emits its exit code and what it printed, standard output then
 # standard error, as one text. A spec replaces it.
 $script:ProposalGitProcess = {
+    [CmdletBinding()]
     param ([string]$Program, [string[]]$Argument, [string]$Folder)
 
     $utf8 = [System.Text.UTF8Encoding]::new($false)
@@ -81,11 +83,15 @@ $script:ProposalGitProcess = {
 
 # The clone list setup records. A spec replaces it.
 $script:ProposalGitClonesFile = {
+    [CmdletBinding()]
+    param ()
     Join-Path -Path $env:ProgramData -ChildPath 'GPOHammer\clones.json'
 }
 
 # The folders the clone list names, in its order; none when there is no list. Refuses a list it cannot read.
 $script:ProposalGitClones = {
+    [CmdletBinding()]
+    param ()
     $listFile = & $script:ProposalGitClonesFile
 
     if (Test-Path -LiteralPath $listFile -PathType Leaf) {
@@ -127,6 +133,7 @@ $script:ProposalGitClones = {
 # The top of the clone a folder is in, as a Windows path; nothing when git is not on PATH or the folder is in
 # no clone.
 $script:ProposalGitTop = {
+    [CmdletBinding()]
     param ([string]$Folder)
 
     if ($null -ne (& $script:ProposalGitWhere -Program 'git')) {

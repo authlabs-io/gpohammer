@@ -46,6 +46,7 @@ $script:AppLockerRuleHashAttribute = @('Type', 'Data', 'SourceFileName', 'Source
 
 # Text as an XML attribute value: the four characters an attribute cannot hold as themselves.
 $script:AppLockerRuleEscape = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
@@ -53,6 +54,7 @@ $script:AppLockerRuleEscape = {
 
 # One attribute, with the space before it.
 $script:AppLockerRuleAttributeText = {
+    [CmdletBinding()]
     param ([string]$Name, [string]$Text)
 
     ' ' + $Name + '="' + (& $script:AppLockerRuleEscape -Text $Text) + '"'
@@ -60,6 +62,7 @@ $script:AppLockerRuleAttributeText = {
 
 # A publisher condition's words as its element.
 $script:AppLockerRulePublisherText = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Publisher)
 
     $attribute = $script:AppLockerRuleAttributeText
@@ -72,6 +75,7 @@ $script:AppLockerRulePublisherText = {
 
 # A path condition's element.
 $script:AppLockerRulePathText = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     '<FilePathCondition' + (& $script:AppLockerRuleAttributeText -Name 'Path' -Text $Path) + '/>'
@@ -79,6 +83,7 @@ $script:AppLockerRulePathText = {
 
 # A list of file hashes as one hash condition element.
 $script:AppLockerRuleHashText = {
+    [CmdletBinding()]
     param ([object[]]$Hash)
 
     $attribute = $script:AppLockerRuleAttributeText
@@ -95,6 +100,7 @@ $script:AppLockerRuleHashText = {
 # A rule's words as GPMC writes the value (decision 297 item 6): the element alone, attributes in
 # GPMC's order, exceptions publisher, path then hash, no whitespace between elements, CR LF after.
 $script:AppLockerRuleText = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Word)
 
     $attribute = $script:AppLockerRuleAttributeText
@@ -141,6 +147,7 @@ $script:AppLockerRuleText = {
 # refused in Category, naming the collection and the rule. Held allows a user with no name: a SID
 # the directory no longer resolves, which import refuses and plan does not need.
 $script:AppLockerRuleBuild = {
+    [CmdletBinding()]
     param ([string]$Collection, [object]$Declaration, [string]$Category, [bool]$Held)
 
     $map = [System.Collections.IDictionary]

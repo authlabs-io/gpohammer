@@ -45,6 +45,7 @@ $script:SecurityDescriptorRefusedType = @('ML', 'SP', 'XA', 'XD', 'XU', 'ZA', 'R
 # A trustee as written to its SID: $null for a domain alias without a domain SID, and for the forest
 # root's and the machine's aliases. DomainRid is the RID of a domain alias.
 $script:SecurityDescriptorTrustee = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$DomainSid)
 
     $data = $script:SecurityDescriptorData
@@ -71,6 +72,7 @@ $script:SecurityDescriptorTrustee = {
 
 # Two-letter codes to their parts, each known and at most once.
 $script:SecurityDescriptorCode = {
+    [CmdletBinding()]
     param ([string]$Text, [string[]]$Known, [string]$What, [string]$Entry)
 
     if ($Text.Length % 2 -ne 0) {
@@ -102,6 +104,7 @@ $script:SecurityDescriptorCode = {
 
 # One entry's text, without its parentheses, in a DACL (D) or SACL (S).
 $script:SecurityDescriptorEntry = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$List, [string]$DomainSid)
 
     $data = $script:SecurityDescriptorData
@@ -199,6 +202,7 @@ $script:SecurityDescriptorEntry = {
 
 # The parser, shared by Get-SecurityDescriptor and Set-SecurityDescriptor.
 $script:SecurityDescriptorParse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$DomainSid)
 
     $found = @{ O = $null; G = $null; D = $null; S = $null }
@@ -294,6 +298,7 @@ $script:SecurityDescriptorParse = {
 
 # One entry in the canonical spelling (decision 120 item 4).
 $script:SecurityDescriptorEntryText = {
+    [CmdletBinding()]
     param ([object]$Entry)
 
     $flag = -join @($script:SecurityDescriptorEntryFlag | Where-Object -FilterScript { $Entry.Flag -ccontains $_ })

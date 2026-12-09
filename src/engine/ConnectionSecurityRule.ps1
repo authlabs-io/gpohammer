@@ -47,6 +47,7 @@ $script:ConnectionSecurityRuleUnusedReason = 'is an authentication set no connec
 
 # Fields in GPMC's order (ipsec.ruleFields), fields sharing a name in the order given.
 $script:ConnectionSecurityRuleSorted = {
+    [CmdletBinding()]
     param ([object[]]$Field)
 
     $byRank = @{ Expression = { $script:ConnectionSecurityRuleRank[$_.Name] } }
@@ -56,6 +57,7 @@ $script:ConnectionSecurityRuleSorted = {
 # What a rule's fields mean, without its set references: sorted, an empty Desc left out (decision
 # 276 item 4).
 $script:ConnectionSecurityRuleFieldMeaning = {
+    [CmdletBinding()]
     param ([object[]]$Field)
 
     $texts = [List[string]]::new()
@@ -76,6 +78,7 @@ $script:ConnectionSecurityRuleFieldMeaning = {
 # computerKerberos, computerCertificate, advanced; First and Second, the sets it writes (null for
 # default, Second null for none); Word, as declared; Meaning, what it is compared by.
 $script:ConnectionSecurityRuleAuthentication = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$AuthenticationWhere)
 
     $named = "$AuthenticationWhere is not one of $($script:ConnectionSecurityRuleForm -join ', '), nor " +
@@ -154,6 +157,7 @@ $script:ConnectionSecurityRuleAuthentication = {
 # A declared endpoint list: Word, as declared; Pair, its fields (each family's literals in declared
 # order, a keyword to both the IPv4 and IPv6 field, probe-ipsec-06). Keywords are endpoint 2's only.
 $script:ConnectionSecurityRuleEndpoint = {
+    [CmdletBinding()]
     param ([object]$Address, [string]$Side, [string]$EndpointWhere)
 
     if ($Address -isnot [System.Collections.IList] -or $Address.Count -eq 0) {
@@ -206,6 +210,7 @@ $script:ConnectionSecurityRuleEndpoint = {
 
 # A declared tunnel endpoint: one address, its field LTunnel or RTunnel and its family.
 $script:ConnectionSecurityRuleTunnelPair = {
+    [CmdletBinding()]
     param ([object]$Address, [string]$Prefix, [string]$TunnelWhere)
 
     $family = if ($Address -is [string]) { & $script:FirewallRuleFamily -Part $Address } else { 0 }
@@ -492,6 +497,7 @@ function New-ConnectionSecurityRule {
 # for none; SetRef, the held sets it names as { Kind, Subkey }. Refused, Category Precondition: a
 # pairing of sets no GPMC dialog writes, a set the GPO does not hold, and a default's own subkey.
 $script:ConnectionSecurityRuleHeldAuthentication = {
+    [CmdletBinding()]
     param ([Dictionary[string, string]]$Value, [object]$IpsecSettings, [bool]$Exempt, [string]$ReadWhere)
 
     $heldWhere = $ReadWhere
@@ -583,6 +589,7 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
 # no probe captured, or captured only from a script (decision 276), and a field twice where GPMC
 # writes one.
 $script:ConnectionSecurityRuleWords = {
+    [CmdletBinding()]
     param ([object[]]$Field, [object]$IpsecSettings, [string]$WordsWhere)
 
     $refuseHeld = {
@@ -870,6 +877,7 @@ function Get-ConnectionSecurityRule {
 # declared order: Keep (written as held), Remove (held only, Reason for an identical copy of a kept
 # rule), Add (declared only).
 $script:ConnectionSecurityRulePairing = {
+    [CmdletBinding()]
     param ([object[]]$Held, [object[]]$Declared)
 
     $pairOf = [Dictionary[int, object]]::new()
@@ -912,6 +920,7 @@ $script:ConnectionSecurityRulePairing = {
 # cleanups (decision 272 item 3). GPMC's fixed sets a declared rule's form writes are left out,
 # since apply keeps them.
 $script:ConnectionSecurityRuleUnused = {
+    [CmdletBinding()]
     param ([object]$IpsecSettings, [object[]]$Held, [object[]]$Declared)
 
     $named = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)

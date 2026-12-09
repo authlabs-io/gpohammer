@@ -27,6 +27,7 @@ $script:WiredPolicyWriteKind = @{
 
 # Runs one AD call; a failure is refused, Category Write, with the cause as the inner exception.
 $script:WiredPolicyWriteCall = {
+    [CmdletBinding()]
     param ([scriptblock]$Call, [string]$What)
 
     try {
@@ -43,6 +44,7 @@ $script:WiredPolicyWriteCall = {
 # $Given holds the caller's bound parameters; the caller has asked ShouldProcess. Emits the object's
 # distinguished name after the writes.
 $script:WiredPolicyWriteObject = {
+    [CmdletBinding()]
     param ([hashtable]$Kind, [object]$Given)
 
     $objectServer = [string]$Given['Server']

@@ -16,6 +16,7 @@ $script:ImportContentAdr = 'docs/adr/0004-gpo-identity.md'
 
 # A GUID as SYSVOL and the bindings file spell it.
 $script:ImportContentBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -24,6 +25,7 @@ $script:ImportContentBraced = {
 # Project decision 341: a GPO whose extension names list Software Installation, on either side, is
 # refused for good; import and plan call this first (Drift.ps1 too). The CSE opens its bracket.
 $script:ImportContentSoftwareInstallation = {
+    [CmdletBinding()]
     param ([object]$Container)
 
     $cse = (Get-ExtensionManifest).SoftwareInstallationCse
@@ -44,6 +46,7 @@ $script:ImportContentSoftwareInstallation = {
 # refusal from it names the GPO, by display name and GUID, unless its message already names it,
 # either way; it keeps its category and ADR, and the refusal it wraps.
 $script:ImportContentNamed = {
+    [CmdletBinding()]
     param ([object]$Container, [string]$Name, [scriptblock]$Step, [hashtable]$Argument)
 
     try {
@@ -72,6 +75,7 @@ $script:ImportContentNamed = {
 
 # Whether Refusal, a list of { Id, Exception } or null, holds one for the GPO with this ID.
 $script:ImportContentRefused = {
+    [CmdletBinding()]
     param ([object]$Refusal, [guid]$Id)
 
     $null -ne $Refusal -and @($Refusal | Where-Object -FilterScript { $_.Id -eq $Id }).Count -gt 0
@@ -82,6 +86,7 @@ $script:ImportContentRefused = {
 # there is not added again. With no list, the refusal passes through. A step emits nothing when it
 # is refused part way only if it emits at its end, so a caller asks ImportContentRefused.
 $script:ImportContentKept = {
+    [CmdletBinding()]
     param ([object]$Refusal, [object]$Id, [scriptblock]$Step, [hashtable]$Argument)
 
     try {
@@ -98,13 +103,38 @@ $script:ImportContentKept = {
 }
 
 # Refuses a domain import for what Refusal holds, if anything (project decision 540): one refusal
-# unchanged; several as one refusal listing each, its category theirs when they share one.
+# unchanged; several as one refusal listing each, its category theirs when they share one. Either
+# way the thrown exception's Data holds the list under ImportContentListKey, one entry per refusal:
+# { Id, Kind (GPO, WMI filter, or '' for a name or link order), Name, Exception }, for a caller
+# that lists them one per row (setup's refusal file). GpoName and FilterName map an ID to its name.
+$script:ImportContentListKey = 'GpoHammer.ImportRefusal'
+
 $script:ImportContentRefuse = {
-    param ([object]$Refusal)
+    [CmdletBinding()]
+    param ([object]$Refusal, [hashtable]$GpoName = @{}, [hashtable]$FilterName = @{})
 
     $all = @($Refusal | ForEach-Object -MemberName Exception)
+    $entries = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($kept in @($Refusal)) {
+        $entryKind = ''
+        $entryName = ''
+
+        if ($null -ne $kept.Id -and $GpoName.ContainsKey([string]$kept.Id)) {
+            $entryKind = 'GPO'
+            $entryName = $GpoName[[string]$kept.Id]
+        } elseif ($null -ne $kept.Id -and $FilterName.ContainsKey([string]$kept.Id)) {
+            $entryKind = 'WMI filter'
+            $entryName = $FilterName[[string]$kept.Id]
+        }
+
+        $entries.Add([pscustomobject]@{
+                Id = $kept.Id; Kind = $entryKind; Name = $entryName; Exception = $kept.Exception
+            })
+    }
 
     if ($all.Count -eq 1) {
+        $all[0].Data[$script:ImportContentListKey] = $entries.ToArray()
         throw $all[0]
     }
 
@@ -123,12 +153,15 @@ $script:ImportContentRefuse = {
             $category = $categories[0]
         }
 
-        throw [GpoHammerException]::new($text, $category, $all[0].Adr, $all[0])
+        $listed = [GpoHammerException]::new($text, $category, $all[0].Adr, $all[0])
+        $listed.Data[$script:ImportContentListKey] = $entries.ToArray()
+        throw $listed
     }
 }
 
 # A WMI filter's definition content. A refusal names the filter, as ImportContentNamed does a GPO.
 $script:ImportContentFilter = {
+    [CmdletBinding()]
     param ([object]$WmiFilter)
 
     try {
@@ -145,6 +178,7 @@ $script:ImportContentFilter = {
 # into Refusal, with the object's ID when it is a GPO, and that object gets no name. Emits one
 # object: Name (each object to its name) and Errors.
 $script:ImportContentName = {
+    [CmdletBinding()]
     param ([object[]]$Object, [scriptblock]$NameOf, [scriptblock]$Describe, [string]$Plural, [string]$What,
         [string]$Fix, [object]$Refusal, [bool]$IsGpo = $false)
 
@@ -181,6 +215,7 @@ $script:ImportContentName = {
 
 # One cleanup in import's list, from a cleanup with its Part, Subject and Reason.
 $script:ImportContentCleanup = {
+    [CmdletBinding()]
     param ([string]$Kind, [string]$Definition, [object]$Item)
 
     [pscustomobject]@{
@@ -195,6 +230,7 @@ $script:ImportContentCleanup = {
 
 # Keys of a dictionary, sorted ordinally.
 $script:ImportContentSorted = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Map)
 
     $keys = [string[]]@($Map.Keys)
@@ -204,6 +240,7 @@ $script:ImportContentSorted = {
 
 # The ID of the WMI filter a GPO points at, or null for none.
 $script:ImportContentFilterId = {
+    [CmdletBinding()]
     param ([object]$Container)
 
     if (-not [string]::IsNullOrEmpty($Container.WmiFilter)) {
@@ -214,6 +251,7 @@ $script:ImportContentFilterId = {
 
 # Refuses a GPO whose WMI filter reference names no filter the domain holds.
 $script:ImportContentNoFilter = {
+    [CmdletBinding()]
     param ([object]$Container, [guid]$FilterId)
 
     $text = "GPO '$($Container.DisplayName)' points at the WMI filter " +
@@ -223,6 +261,7 @@ $script:ImportContentNoFilter = {
 
 # One side's certificates of a GPO, as Get-Certificate reads them; none without a Registry.pol.
 $script:ImportContentCertificate = {
+    [CmdletBinding()]
     param ([object]$Snapshot, [object]$Template, [string]$Side)
 
     $pol = $Template."${Side}RegistryPol"
@@ -236,6 +275,7 @@ $script:ImportContentCertificate = {
 # common name made as a definition name is, or the thumbprint in lower case when there is none or
 # it makes an empty or too long name.
 $script:ImportContentCertificateStem = {
+    [CmdletBinding()]
     param ([byte[]]$Der)
 
     $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
@@ -266,6 +306,7 @@ $script:ImportContentCertificateStem = {
 # two that make one stem, or a stem an existing file has, take '-' and the first eight thumbprint
 # digits. Emits one object: Name, thumbprint to file name, and File, each new file's name to DER.
 $script:ImportContentCertificateName = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Certificate, [System.Collections.IDictionary]$Existing)
 
     $ignoring = [System.StringComparer]::OrdinalIgnoreCase
@@ -327,6 +368,7 @@ $script:ImportContentCertificateName = {
 # The stored scripts a GPT side's scripts inis name (PRD-0014, decision 203): each one a file
 # entry, its GPT file the event's folder and the command line, ignoring case.
 $script:ImportContentScriptNamed = {
+    [CmdletBinding()]
     param ([object]$Template, [string]$Side)
 
     $gptFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -354,6 +396,7 @@ $script:ImportContentScriptNamed = {
 # file of that name, ignoring case, holds the same bytes, else the first free <base>-<n><ext> from 2.
 # Taken holds every script file by name, existing and added; Added the ones this import writes.
 $script:ImportContentScriptFile = {
+    [CmdletBinding()]
     param ([object]$Stored, [object]$Taken, [object]$Added)
 
     $extension = [System.IO.Path]::GetExtension($Stored.Name)
@@ -386,7 +429,7 @@ $script:ImportContentScriptFile = {
 }
 
 # One GPO's definition content and its cleanups, as import lists them: what ConvertTo-GpoDefinition
-# lists, then its Registry.pol files out of canonical order and its certificates' cleanups, then its
+# lists, then its Registry.pol files holding entries a later one cancels and its certificates' cleanups, then its
 # empty content files. CertificateName names each certificate's file by thumbprint, and
 # CertificateFile holds every certificate file, by name, for the read-back. ScriptTaken and
 # ScriptAdded are ImportContentScriptFile's, shared by every GPO an import maps.
@@ -397,6 +440,7 @@ $script:ImportContentPackage = $null
 # The apply group's held permission on one GPO (ADR-0010 rule 9): never emitted, as apply holds it at
 # EditDeleteModifySecurity on every GPO; held any other way, one cleanup naming how, as apply changes it.
 $script:ImportContentApplyGroup = {
+    [CmdletBinding()]
     param ([object]$Held, [string]$Name)
 
     $plain = $Held.Level -ceq 'EditDeleteModifySecurity' -and -not $Held.DenyApply -and
@@ -414,10 +458,178 @@ $script:ImportContentApplyGroup = {
     }
 }
 
+# The ADMX policies an existing definition's content names on one side, as it spells them (decision 541
+# item 8); none for no content.
+$script:ImportContentPolicyName = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Existing, [string]$Side)
+
+    $block = $Existing[@{ Machine = 'computer'; User = 'user' }[$Side]]
+
+    if ($block -is [System.Collections.IDictionary] -and $null -ne $block['policies']) {
+        foreach ($entry in $block['policies']) {
+            [string]$entry['policy']
+        }
+    }
+}
+
+# The client extensions (upper case, none empty) one template policy gives a Registry.pol record it claims,
+# as Get-AdmxRecord resolves them (decision 543 item 7): the element's, else the policy's. The routes are
+# the ones the template's claims name (Get-AdmxPolicyDefinition): the policy's value, each element's value
+# or list, an enum item's value list, and the enabled and disabled lists.
+$script:ImportContentClaimExtension = {
+    [CmdletBinding()]
+    param ([object]$Definition, [object]$Record)
+
+    $compare = [System.StringComparer]::OrdinalIgnoreCase
+    $policyExtension = [string]$Definition.ClientExtension
+    $routes = [System.Collections.Generic.List[object]]::new()
+
+    if ($Definition.ValueName -ne '') {
+        $routes.Add(@($Definition.Key, $Definition.ValueName, $false, $policyExtension))
+    }
+
+    foreach ($element in $Definition.Element) {
+        $owner = $policyExtension
+
+        if ([string]$element.ClientExtension -ne '') {
+            $owner = [string]$element.ClientExtension
+        }
+
+        if ($element.Kind -eq 'list') {
+            $routes.Add(@($element.Key, '', $true, $owner))
+        } elseif ($element.ValueName -ne '') {
+            $routes.Add(@($element.Key, $element.ValueName, $false, $owner))
+        }
+
+        foreach ($choice in $element.Item) {
+            foreach ($entry in $choice.ValueList) {
+                $routes.Add(@($entry.Key, $entry.ValueName, $false, $owner))
+            }
+        }
+    }
+
+    foreach ($entry in @($Definition.EnabledList) + @($Definition.DisabledList)) {
+        $routes.Add(@($entry.Key, $entry.ValueName, $false, $policyExtension))
+    }
+
+    $valueName = [string]$Record.Value
+    $isClear = $compare.Equals($valueName, $script:AdmxClearValue)
+
+    if ($valueName.StartsWith($script:AdmxDeletePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $valueName = $valueName.Substring($script:AdmxDeletePrefix.Length)
+    }
+
+    $found = foreach ($route in $routes) {
+        $atKey = $compare.Equals($route[0], $Record.Key)
+        $atValue = $route[2] -or (-not $isClear -and $compare.Equals($route[1], $valueName))
+
+        if ($atKey -and $atValue -and $route[3] -ne '') {
+            ([string]$route[3]).ToUpperInvariant()
+        }
+    }
+
+    @($found | Select-Object -Unique)
+}
+
+# One side's Registry.pol records as import keeps them (decision 543 items 1 and 5): the records'
+# effect (Get-RegistryPolEffect), read as ADMX policies where whole policies explain it
+# (Get-AdmxReading), and the rest raw. Returns Policy (the kept policies), Raw (the reading's raw
+# records and the records no policy claims, Get-RawRegistrySetting's, in effect order), Cleanup (a
+# GpoHammer.Cleanup per record a later one cancels) and Unused (each policy the reading did not use).
+# ExtensionName is the live side's client extension GUIDs, which settle a tie that differs only by
+# client extension (item 7), or $null when they are unknown.
+$script:ImportContentRegistry = {
+    [CmdletBinding()]
+    param ([pscustomobject]$CentralStore, [string]$Side, [object[]]$Record, [string[]]$DeclaredName = @(),
+        [string[]]$ExtensionName = $null)
+
+    $effect = Get-RegistryPolEffect -Side $Side -Record @($Record)
+    $kept = @($effect.Record)
+    $readingArgs = @{
+        CentralStore = $CentralStore
+        Side         = $Side
+        Record       = $kept
+        DeclaredName = @($DeclaredName)
+    }
+
+    if ($null -ne $ExtensionName) {
+        $readingArgs['ExtensionName'] = $ExtensionName
+    }
+
+    $reading = Get-AdmxReading @readingArgs
+    $unclaimed = @(Get-RawRegistrySetting -CentralStore $CentralStore -Side $Side -Record $kept)
+    $isRaw = [System.Collections.Generic.HashSet[object]]::new(
+        [System.Collections.Generic.ReferenceEqualityComparer]::Instance)
+
+    foreach ($item in @($reading.Raw) + $unclaimed) {
+        $null = $isRaw.Add($item)
+    }
+
+    $policy = @($reading.Policy)
+    $rawRecord = @($kept | Where-Object -FilterScript { $isRaw.Contains($_) })
+    $listed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($guid in @($ExtensionName)) {
+        if (-not [string]::IsNullOrEmpty($guid)) {
+            $null = $listed.Add($guid)
+        }
+    }
+
+    # Item 7: a raw record takes the one extension the policies that claim it name, when the live list has it.
+    $claim = @()
+
+    if ($null -ne $ExtensionName -and $rawRecord.Count -gt 0) {
+        $claim = @(Get-AdmxClaim -CentralStore $CentralStore -Side $Side -Record $rawRecord)
+    }
+
+    # A copy, so the live file's own record objects stay as read. Get-AdmxClaim gives one claim per record.
+    $rawRecord = @(for ($at = 0; $at -lt $rawRecord.Count; $at++) {
+            $item = $rawRecord[$at]
+            $named = @()
+
+            if ($at -lt $claim.Count) {
+                $named = @(@(foreach ($definition in $claim[$at].Definition) {
+                            & $script:ImportContentClaimExtension -Definition $definition -Record $item
+                        }) | Select-Object -Unique)
+            }
+
+            $extension = if ($named.Count -eq 1 -and $listed.Contains($named[0])) { $named[0] } else { '' }
+            $copy = $item.PSObject.Copy()
+            Add-Member -InputObject $copy -NotePropertyName ClientExtension -NotePropertyValue $extension -Force
+            $copy
+        })
+
+    # Item 7: a policy states an override only where the live list disagrees with its template.
+    if ($null -ne $ExtensionName) {
+        foreach ($one in $policy) {
+            $template = @(Get-AdmxRecord -Side $Side -Policy @($one) | ForEach-Object -MemberName ClientExtension |
+                    Where-Object -FilterScript { -not [string]::IsNullOrEmpty($_) } |
+                    ForEach-Object -Process { $_.ToUpperInvariant() } | Select-Object -Unique)
+            $live = @($template | Where-Object -FilterScript { $listed.Contains($_) })
+
+            # One override replaces every record's extension, so only none or a single listed one can state it.
+            if ($template.Count -gt $live.Count -and $live.Count -le 1) {
+                $one.ClientExtensionOverride = if ($live.Count -eq 1) { $live[0] } else { 'none' }
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.ImportRegistryReading'
+        Policy     = $policy
+        Raw        = $rawRecord
+        Cleanup    = @($effect.Cleanup)
+        Unused     = @($reading.Unused)
+    }
+}
+
 $script:ImportContentGpo = {
+    [CmdletBinding()]
     param ([object]$Snapshot, [object]$Container, [object]$Template, [string]$Name, [string]$FilterName,
         [System.Collections.IDictionary]$CertificateName, [System.Collections.IDictionary]$CertificateFile,
-        [object]$ScriptTaken, [object]$ScriptAdded, [bool]$Expanded, [object]$ApplyGroup = $null)
+        [object]$ScriptTaken, [object]$ScriptAdded, [bool]$Expanded, [object]$ApplyGroup = $null,
+        [System.Collections.IDictionary]$Existing = @{})
 
     & $script:ImportContentSoftwareInstallation -Container $Container
     $store = $Snapshot.CentralStore
@@ -486,6 +698,8 @@ $script:ImportContentGpo = {
     }
     $scriptNames = [System.Collections.Generic.Dictionary[string, string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
+    $notes = [System.Collections.Generic.List[string]]::new()
+    $registryCleanup = @{}
 
     foreach ($side in 'Machine', 'User') {
         # PRD-0014: the side's scripts inis and stored scripts, each one an entry names given its file.
@@ -509,9 +723,78 @@ $script:ImportContentGpo = {
         $records = @(& $script:FirewallOther -Side $side -Record $records)
         # PRD-0023: AppLocker's records likewise, by AppLocker alone.
         $records = @(& $script:RuleCollectionOther -Side $side -Record $records)
-        $readArgs = @{ CentralStore = $store; Side = $side; Record = $records }
-        $parts["${side}AdmxPolicy"] = @(Get-AdmxPolicy @readArgs)
-        $parts["${side}RawRegistrySetting"] = @(Get-RawRegistrySetting @readArgs)
+        $declaredName = [string[]]@(& $script:ImportContentPolicyName -Existing $Existing -Side $side)
+        # Decision 543 item 7: the live side's client extensions settle a tie that differs only by them.
+        $liveNames = Get-ExtensionName -Value ([string]$Container."$($side)ExtensionNames")
+        $registryArgs = @{
+            CentralStore  = $store
+            Side          = $side
+            Record        = $records
+            DeclaredName  = $declaredName
+            ExtensionName = [string[]]@($liveNames.Entry | ForEach-Object -MemberName Cse)
+        }
+        $registry = & $script:ImportContentRegistry @registryArgs
+        $parts["${side}AdmxPolicy"] = @($registry.Policy)
+        $registryCleanup[$side] = @($registry.Cleanup)
+
+        # Decision 541 item 9: each choice between equivalent policies is a note, not a cleanup.
+        foreach ($policy in $parts["${side}AdmxPolicy"]) {
+            $others = @($policy.PSObject.Properties['Equivalent']?.Value)
+
+            if ($others.Count -gt 0 -and $null -ne $others[0]) {
+                $quoted = @($others | ForEach-Object -Process { "'$_'" })
+                $notes.Add("gpos/$Name.yaml uses ADMX policy '$($policy.Name)' on the $side side; equivalent: " +
+                    ($quoted -join ', '))
+            }
+        }
+
+        # Decision 557 item 3: each XP-era firewall policy, and each raw setting on its keys, is a note.
+        $xpNamed = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($policy in $parts["${side}AdmxPolicy"]) {
+            # Every WindowsFirewall.admx policy but the IPsec bypass writes the XP-era template's keys.
+            $policyName = [string]$policy.PSObject.Properties['Name']?.Value
+
+            if ($policyName -like 'WindowsFirewall:WF_*' -and $policyName -cne $script:FirewallIpsecBypass) {
+                $xpNamed.Add($policyName)
+            }
+        }
+
+        foreach ($item in $registry.Raw) {
+            if ((& $script:FirewallXpKey -Key $item.Key) -and -not $xpNamed.Contains($item.Key)) {
+                $xpNamed.Add($item.Key)
+            }
+        }
+
+        foreach ($xp in $xpNamed) {
+            $notes.Add("gpos/$Name.yaml holds '$xp' on the $side side: an XP-era Windows Firewall setting " +
+                'that current Windows still applies; consider moving it to firewall rules')
+        }
+
+        # Decision 543 items 1 and 5: each policy the reading did not use, and each subkey delete kept.
+        foreach ($notUsed in $registry.Unused) {
+            $notes.Add("gpos/$Name.yaml keeps the $side side's '$($notUsed.Name)' data as raw registry " +
+                "settings: $($notUsed.Reason)")
+        }
+
+        $parts["${side}RawRegistrySetting"] = @($registry.Raw)
+
+        foreach ($item in $registry.Raw) {
+            if ([string]$item.Value -ieq $script:AdmxDeleteKeysValue) {
+                $paths = @(& $script:RegistryPolEffectDeletedPath -Item $item)
+
+                if ($paths.Count -gt 0) {
+                    $quoted = @($paths | ForEach-Object -Process { "'$_'" })
+                    $notes.Add("gpos/$Name.yaml keeps a subkey delete in '$($item.Key)' on the $side side: a " +
+                        "client deletes $($quoted -join ', ') with its values and subkeys before the values " +
+                        'below it are written')
+                } else {
+                    $notes.Add("gpos/$Name.yaml keeps a subkey delete in '$($item.Key)' on the $side side; " +
+                        'current Windows ignores it')
+                }
+            }
+        }
+
         $certificates = @(& $script:ImportContentCertificate -Snapshot $Snapshot -Template $Template -Side $side)
 
         foreach ($one in $certificates) {
@@ -651,8 +934,9 @@ $script:ImportContentGpo = {
         }
     }
 
-    # Decision 54: only the compare finds records out of canonical order, so the content just made
-    # is compared with the GPO's own files; only the file's cleanup is taken.
+    # Decision 54: the compare finds a Registry.pol file holding entries a later one cancels (decision
+    # 543 item 5), so the content just made is compared with the GPO's own files; only the file's
+    # cleanup is taken.
     $fromArgs = @{
         CentralStore    = $store
         Content         = $definition.Content
@@ -716,6 +1000,11 @@ $script:ImportContentGpo = {
     }
 
     foreach ($side in 'Machine', 'User') {
+        # Decision 543 item 5: a record a later one cancels is imported as the result, with a cleanup.
+        foreach ($cancelled in $registryCleanup[$side]) {
+            $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $cancelled))
+        }
+
         $polArgs = @{
             Gpo          = $Name
             CentralStore = $store
@@ -760,11 +1049,12 @@ $script:ImportContentGpo = {
         $content = ConvertTo-CompactDefinition -Content $content
     }
 
-    [pscustomobject]@{ Content = $content; Cleanup = $listed.ToArray() }
+    [pscustomobject]@{ Content = $content; Cleanup = $listed.ToArray(); Note = $notes.ToArray() }
 }
 
 # Refuses an adopted object whose definition name a file already has (project decision 99).
 $script:ImportContentTaken = {
+    [CmdletBinding()]
     param ([string]$What, [string]$Object, [guid]$Id, [string]$Name, [string]$Folder)
 
     $text = "$What '$Object' ($(& $script:ImportContentBraced -Id $Id)) makes the definition name '$Name', " +
@@ -779,6 +1069,7 @@ $script:ImportContentTaken = {
 # inserted into a file whose own order differs from the domain's; nothing when the domain does not
 # link the GPO there, or the file already lists it as the domain has it.
 $script:ImportContentLink = {
+    [CmdletBinding()]
     param ([object]$LinkOrder, [object]$Scope, [guid]$Id, [string]$Name, [hashtable]$NameById)
 
     $domainLinks = @($Scope.LinkOrder.Link)
@@ -857,6 +1148,7 @@ $script:ImportContentLink = {
 # its definition under its binding's name, or a new one; its WMI filter's definition when no
 # definition binds the filter; and each link order the domain links it in but the file does not list.
 $script:ImportContentOne = {
+    [CmdletBinding()]
     param ([object]$Snapshot, [object]$DeclarationSet, [object[]]$Binding, [guid]$Id, [object[]]$Scope,
         [bool]$Expanded, [object]$ApplyGroup)
 
@@ -985,6 +1277,12 @@ $script:ImportContentOne = {
         Expanded        = $Expanded
         ApplyGroup      = $ApplyGroup
     }
+
+    # Decision 541 item 8: a re-import keeps the policies its definition names.
+    if ($DeclarationSet.Gpo.ContainsKey($name)) {
+        $gpoArgs.Existing = $DeclarationSet.Gpo[$name].Content
+    }
+
     $namedArgs = @{
         Container = $container
         Name      = $name
@@ -995,7 +1293,7 @@ $script:ImportContentOne = {
     $gpoContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
     $gpoContent[$name] = $mapped.Content
     $linkContent = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
-    $notes = [System.Collections.Generic.List[string]]::new()
+    $notes = [System.Collections.Generic.List[string]]::new([string[]]@($mapped.Note))
 
     # Each link order's scope is in the snapshot: Get-DomainSnapshot refuses one that does not exist.
     foreach ($linkOrder in $DeclarationSet.LinkOrder.Values) {
@@ -1067,16 +1365,20 @@ function ConvertTo-DeclarationSet {
                 thumbprint digits;
               - Cleanup: one GpoHammer.ImportCleanup (Kind, Definition, Part, Subject, Reason) per
                 thing apply will change, GPO definitions first by definition name, each with what
-                ConvertTo-GpoDefinition lists, then its Registry.pol files out of canonical order
-                (decision 54: Compare-RegistryPolFile on the content just made) and its
-                certificates' cleanups (Compare-Certificate, decision 118 items 8 and 10), Machine
-                then User, then its empty content files (decision 53); then link orders by file
-                name, with what ConvertTo-LinkOrder lists (decision 73).
+                ConvertTo-GpoDefinition lists, then its Registry.pol records a later one cancels
+                (decision 543 item 5), its Registry.pol files holding such records (decision 54:
+                Compare-RegistryPolFile on the content just made) and its certificates' cleanups
+                (Compare-Certificate, decision 118 items 8 and 10), Machine then User, then its
+                empty content files (decision 53); then link orders by file name, with what
+                ConvertTo-LinkOrder lists (decision 73).
 
             A GPO is mapped from Get-GpoPermission, Get-SecurityTemplateSetting (none for a GPO
-            with no template), and Get-AdmxPolicy, Get-RawRegistrySetting and Get-Certificate on
-            each side's records (none for a side with no Registry.pol), with its WMI filter by the
-            definition name import gives that filter.
+            with no template), Get-Certificate on each side's records, and the ADMX policies and
+            raw registry settings of their effect (decision 543 items 1 and 5: Get-RegistryPolEffect,
+            then Get-AdmxReading, given the live side's client extensions, and Get-RawRegistrySetting;
+            none for a side with no Registry.pol), with its WMI filter by the definition name import
+            gives that filter. A tie, a part match or a cleared key is not refused: those records
+            are kept as raw registry settings.
 
             A domain import is refused with a GpoHammerException once everything is mapped, for all
             it finds (project decision 540) and all the snapshot's Refused holds, so a snapshot
@@ -1091,7 +1393,12 @@ function ConvertTo-DeclarationSet {
               - what the mappings and reads refuse, naming the GPO or the WMI filter.
             Any other exception passes through at once.
 
-            Note: none for a domain import.
+            Note, for a domain import: one line per choice between equivalent ADMX policies, by
+            definition name, Machine then User, naming the policy taken and the others (decision
+            541 item 9), then one per ADMX policy whose data is kept as raw registry settings, with
+            why, and one per raw subkey delete ('**DeleteKeys'): a bare name, which current Windows
+            ignores, or a subkey's full path, which a client deletes (decision 543 items 1 and 5,
+            decision 555).
 
             With -Gpo, one GPO into the existing policy/ -DeclarationSet holds (project decision
             81), the same object holding only what changes:
@@ -1110,8 +1417,10 @@ function ConvertTo-DeclarationSet {
                 policy/certificates/ already holds keeps that file, and a new one whose name an
                 existing file has takes the eight digits too (project decision 118 item 5);
               - Cleanup: the GPO's, as for a domain import;
-              - Note: one line per link order whose own order differs from the domain's, naming
-                where the link went; then one per scope in -Scope that links the GPO but that no
+              - Note: one line per choice between equivalent ADMX policies, as for a domain import,
+                where a policy the existing definition names is kept (decision 541 item 8); then
+                one per link order whose own order differs from the domain's, naming where the
+                link went; then one per scope in -Scope that links the GPO but that no
                 link order names, ignoring case (decision 100 item 1).
             A link the file already lists keeps its place, with enabled and noOverride refreshed
             from the domain (decision 100 item 3); the file is in LinkOrder only when that or an
@@ -1298,6 +1607,7 @@ function ConvertTo-DeclarationSet {
             $filterBinding = [System.Collections.Generic.Dictionary[string, guid]]::new($ordinal)
             $gpoCleanup = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
             $linkCleanup = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $gpoNote = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
             $filterNameById = @{}
             $gpoNameById = @{}
 
@@ -1436,6 +1746,7 @@ function ConvertTo-DeclarationSet {
                 if ($null -ne $mapped) {
                     $gpoContent[$name] = $mapped.Content
                     $gpoCleanup[$name] = $mapped.Cleanup
+                    $gpoNote[$name] = $mapped.Note
                 }
             }
 
@@ -1471,7 +1782,18 @@ function ConvertTo-DeclarationSet {
             }
 
             # Decision 540: nothing is emitted, so nothing can be written, when anything was refused.
-            & $script:ImportContentRefuse -Refusal $refusals
+            $gpoNames = @{}
+            $filterNames = @{}
+
+            foreach ($container in $containers) {
+                $gpoNames[[string]$container.Id] = [string]$container.DisplayName
+            }
+
+            foreach ($filter in $filters) {
+                $filterNames[[string]$filter.Id] = [string]$filter.Name
+            }
+
+            & $script:ImportContentRefuse -Refusal $refusals -GpoName $gpoNames -FilterName $filterNames
 
             $result = [ordered]@{
                 PSTypeName       = 'GpoHammer.DeclarationSetContent'
@@ -1483,7 +1805,11 @@ function ConvertTo-DeclarationSet {
                 CertificateFile  = $named.File
                 ScriptFile       = $scriptAdded
                 Cleanup          = [System.Collections.Generic.List[object]]::new()
-                Note             = [string[]]@()
+                Note             = [string[]]@(
+                    foreach ($key in (& $script:ImportContentSorted -Map $gpoNote)) {
+                        $gpoNote[$key]
+                    }
+                )
             }
 
             # The unary comma keeps each pair a pair; a bare one would be unrolled into the list.

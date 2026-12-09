@@ -71,6 +71,7 @@ $script:RedirectedFolderStubLeftover = 'fdeploy.ini with no redirected folder; a
 # Why a held folder's dead groups are a cleanup (decision 241), or nothing when it has none: an
 # advanced folder's target with no name is a group whose SID resolves to no account.
 $script:RedirectedFolderDeadReason = {
+    [CmdletBinding()]
     param ([object]$RedirectedFolder)
 
     $deadSids = @(foreach ($target in $RedirectedFolder.RedirectionTarget) {
@@ -86,6 +87,7 @@ $script:RedirectedFolderDeadReason = {
 
 # A folder's data row, by its key or its KNOWNFOLDERID; null when it is neither.
 $script:RedirectedFolderRow = {
+    [CmdletBinding()]
     param ([string]$Key, [string]$Id)
 
     $rows = @($script:RedirectedFolderData.folders | Where-Object -FilterScript {
@@ -99,6 +101,7 @@ $script:RedirectedFolderRow = {
 
 # One redirection target. Sid is upper-case; Name is null for Everyone in a basic folder.
 $script:RedirectedFolderTarget = {
+    [CmdletBinding()]
     param ([string]$Sid, [object]$Name, [string]$Location, [object]$RootPath)
 
     [pscustomobject]@{
@@ -112,6 +115,7 @@ $script:RedirectedFolderTarget = {
 
 # One redirected folder.
 $script:RedirectedFolderObject = {
+    [CmdletBinding()]
     param (
         [object]$Row, [string]$Setting, [object[]]$Target, [object]$Grant, [object]$Move, [object]$Removal,
         [bool]$Downlevel = $false
@@ -134,6 +138,7 @@ $script:RedirectedFolderObject = {
 # A redirected folder as fdeploy1.ini writes it: one GpoHammer.FdeployIniFolder, its sections in
 # its targets' order.
 $script:RedirectedFolderSection = {
+    [CmdletBinding()]
     param ([object]$RedirectedFolder)
 
     $bit = $script:RedirectedFolderBit
@@ -210,6 +215,7 @@ $script:RedirectedFolderSection = {
 # the following location" that has the per-user shape writes what "Create a folder for each user"
 # writes, and is the same folder.
 $script:RedirectedFolderWritten = {
+    [CmdletBinding()]
     param ([object]$RedirectedFolder)
 
     $written = & $script:RedirectedFolderSection -RedirectedFolder $RedirectedFolder
@@ -221,6 +227,7 @@ $script:RedirectedFolderWritten = {
 # A GPO definition's redirected folders; none when it has no UserRedirectedFolder (a definition
 # built before PRD-0016, as a spec's fake may be).
 $script:RedirectedFolderOf = {
+    [CmdletBinding()]
     param ([object]$Definition)
 
     $found = $Definition.PSObject.Properties['UserRedirectedFolder']
@@ -237,6 +244,7 @@ $script:RedirectedFolderOf = {
 # Every SID a GPO definition's content declares as a redirection group, for plan's lookup: read
 # leniently, since load refuses what is malformed.
 $script:RedirectedFolderDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -262,6 +270,7 @@ $script:RedirectedFolderDeclaredSid = {
 # ADR-0009 rule 4 on the declared redirection groups: each is named as the directory names it, and a
 # dead one declared is refused, never stripped (decision 241).
 $script:RedirectedFolderCheck = {
+    [CmdletBinding()]
     param ([object[]]$RedirectedFolder, [System.Collections.IDictionary]$NtAccountName, [string]$Gpo)
 
     foreach ($folder in @($RedirectedFolder | Where-Object -FilterScript { $_.Setting -ceq 'advanced' })) {
@@ -294,6 +303,7 @@ $script:RedirectedFolderCheck = {
 # (decision 241) are left out and added to Cleanup, given one; an advanced folder whose every group
 # is dead is left out.
 $script:RedirectedFolderContent = {
+    [CmdletBinding()]
     param ([object[]]$RedirectedFolder, [List[object]]$Cleanup)
 
     $block = [ordered]@{}
@@ -378,6 +388,7 @@ $script:RedirectedFolderContent = {
 # The declared redirected folders of a GPO definition's content, in declared order; none when
 # user.folderRedirection is absent.
 $script:RedirectedFolderDeclared = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]

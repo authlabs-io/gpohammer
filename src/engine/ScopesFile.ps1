@@ -17,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 
 # A distinguished name without its first RDN, or '' for one RDN or text that does not split.
 $script:ScopesFileCompareParent = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $first = [regex]::new($script:LinkOrderFileNameRdn).Match($DistinguishedName)
@@ -30,6 +31,7 @@ $script:ScopesFileCompareParent = {
 
 # A distinguished name's first RDN, canonically: its type and unescaped value, as one key.
 $script:ScopesFileCompareOwn = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $first = [regex]::new($script:LinkOrderFileNameRdn).Match($DistinguishedName)
@@ -38,6 +40,7 @@ $script:ScopesFileCompareOwn = {
 
 # One change.
 $script:ScopesFileCompareChange = {
+    [CmdletBinding()]
     param ([string]$Change, [guid]$Id, [object]$ObjectClass, [object]$From, [object]$To)
 
     [pscustomobject]@{
@@ -56,6 +59,7 @@ $script:ScopesFileCompareChange = {
 # so is one the file does not record, for the snapshot read to refuse. The caller's stale note says
 # what was followed. Nothing is written.
 $script:ScopesFileFollow = {
+    [CmdletBinding()]
     param ([object]$DeclarationSet, [object[]]$Every, [object[]]$Change)
 
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase

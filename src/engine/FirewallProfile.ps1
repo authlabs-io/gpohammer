@@ -15,7 +15,8 @@ $ErrorActionPreference = 'Stop'
 # Registry.pol (decision 254 item 10): PolicyVersion, the three profiles with their logging, and the
 # rules (src/engine/FirewallRule.ps1), the IPsec settings (src/engine/IpsecSettings.ps1) and the
 # connection security rules (src/engine/ConnectionSecurityRule.ps1). Anything else there is refused
-# by name, and the XP-era template's keys are refused (decision 239).
+# by name. The XP-era template's keys below a profile key (except Logging) and StandardProfile are
+# not the firewall's: they are read as WindowsFirewall.admx's policies (decision 557).
 #
 # A profile's words are its declaration, as a definition holds it: an ordered dictionary of the
 # settings GPMC's Properties dialog shows, keys in $script:FirewallProfileData.profileSettings order,
@@ -31,6 +32,8 @@ $script:FirewallProfileRules = 'FirewallRules'
 $script:FirewallProfileLogging = 'Logging'
 $script:FirewallProfileSizeLimit = 32767
 $script:FirewallProfileSwitch = @{ on = 1; off = 0 }
+# The one WindowsFirewall.admx policy outside the XP-era profiles (decision 239), under Windows\IPSec.
+$script:FirewallIpsecBypass = 'WindowsFirewall:WF_AuthenticatedBypass_Name'
 
 $script:FirewallProfileVersionReason = "is below $($script:FirewallProfileVersion), the version GPMC " +
 'writes now; apply raises it'
@@ -43,14 +46,38 @@ $script:FirewallRuleKeyOnlyReason = 'is a key-only record, which GPMC leaves whe
 
 # Throws a firewall profile refusal.
 $script:FirewallProfileRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:FirewallProfileAdr)
 }
 
+# True for a key of the XP-era template the modern editor never writes (decision 557 item 1): any key
+# below a profile key except its Logging subkey, and StandardProfile with every key below it. Its
+# policies are ADMX policies; the values directly on a profile key and its Logging are the firewall's.
+$script:FirewallXpKey = {
+    [CmdletBinding()]
+    param ([string]$Key)
+
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+    $prefix = $script:FirewallProfileRoot + '\'
+    $isXp = $false
+
+    if ($Key.StartsWith($prefix, $ignoreCase)) {
+        $parts = $Key.Substring($prefix.Length).Split('\')
+        $profileKeys = @($script:FirewallProfileData.profiles.key)
+        $isXp = $parts[0] -ieq 'StandardProfile' -or ($profileKeys -contains $parts[0] -and
+            $parts.Count -gt 1 -and -not ($parts.Count -eq 2 -and $parts[1] -ieq $script:FirewallProfileLogging))
+    }
+
+    $isXp
+}
+
 # The records of a Machine Registry.pol the firewall owns (decision 254 item 10): Claimed, under the
-# WindowsFirewall key, keys ignoring case; Other, the rest; both in file order.
+# WindowsFirewall key, keys ignoring case, except the XP-era template's (decision 557); Other, the
+# rest; both in file order.
 $script:FirewallClaim = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     $claimed = [List[object]]::new()
@@ -59,8 +86,8 @@ $script:FirewallClaim = {
 
     foreach ($item in $Record) {
         $ignoreCase = [StringComparison]::OrdinalIgnoreCase
-        $owned = [string]::Equals($item.Key, $script:FirewallProfileRoot, $ignoreCase) -or
-        $item.Key.StartsWith($prefix, $ignoreCase)
+        $owned = ([string]::Equals($item.Key, $script:FirewallProfileRoot, $ignoreCase) -or
+            $item.Key.StartsWith($prefix, $ignoreCase)) -and -not (& $script:FirewallXpKey -Key $item.Key)
 
         if ($owned) {
             $claimed.Add($item)
@@ -74,6 +101,7 @@ $script:FirewallClaim = {
 
 # One DWORD value's number, or $null when the data is not four bytes.
 $script:FirewallProfileNumber = {
+    [CmdletBinding()]
     param ([object]$Record)
 
     $data = [byte[]]$Record.Data
@@ -87,11 +115,12 @@ $script:FirewallProfileNumber = {
 # or $null), VersionRecord, ProfileRecord, RuleRecord, RuleKeyOnly (the key-only FirewallRules
 # record GPMC leaves after the last rule, decision 304), IpsecRecord (the root IPsec values and the
 # set keys, src/engine/IpsecSettings.ps1) and ConsecRecord (ConSecRules), in file order. Refused,
-# Category Precondition, naming the key and value: a value no probe captured; the XP-era template's
-# keys (decision 239); a Registry.pol instruction, or a key alone outside a set key and FirewallRules
-# (decision 276 item 5, decision 304); a PolicyVersion that is not a DWORD, or above the newest
+# Category Precondition, naming the key and value: a value no probe captured; a Registry.pol
+# instruction, or a key alone outside a set key and FirewallRules (decision 276 item 5, decision
+# 304); a PolicyVersion that is not a DWORD, or above the newest
 # captured (decision 240).
 $script:FirewallRead = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     $version = $null
@@ -103,7 +132,7 @@ $script:FirewallRead = {
     $consecRecords = [List[object]]::new()
     $profileKeys = @($script:FirewallProfileData.profiles.key)
     $ipsec = $script:FirewallProfileData.ipsec
-    $ipsecRoot = @($ipsec.exemptValue) + @($ipsec.tunnelLists.value)
+    $ipsecRoot = @($ipsec.crlValue) + @($ipsec.globals.value) + @($ipsec.tunnelLists.value)
     $setKeys = @('firstAuthentication', 'secondAuthentication', 'keyExchange', 'dataProtection' |
             ForEach-Object -Process { $ipsec.keys.$_ })
 
@@ -146,9 +175,6 @@ $script:FirewallRead = {
         } elseif ($profileKeys -contains $first -and ($parts.Count -eq 1 -or
                 ($parts.Count -eq 2 -and $parts[1] -ieq $script:FirewallProfileLogging))) {
             $profileRecords.Add($item)
-        } elseif ($first -ieq 'StandardProfile' -or $profileKeys -contains $first) {
-            $text = "$named is the XP-era Windows Firewall template's, which GPOHammer refuses"
-            & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
         } elseif ($parts.Count -eq 1 -and $first -ieq $ipsec.keys.rules) {
             $consecRecords.Add($item)
         } elseif ($isSet -or ($parts.Count -eq 0 -and $ipsecRoot -contains $item.Value)) {
@@ -173,6 +199,7 @@ $script:FirewallRead = {
 # One profile's words as the values GPMC writes: Key ('DomainProfile' or 'DomainProfile\Logging'),
 # Value, Type (4 DWORD, 1 REG_SZ) and Data (a number or text), in GPMC's order (probe-fw-02).
 $script:FirewallProfileValue = {
+    [CmdletBinding()]
     param ([string]$KeyName, [System.Collections.IDictionary]$Setting)
 
     $values = [List[object]]::new()
@@ -232,6 +259,7 @@ $script:FirewallProfileValue = {
 
 # One profile's settings as plan compares them: Subject ('firewallState', 'logging.name') to word.
 $script:FirewallProfileFlat = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Setting)
 
     $flat = [ordered]@{}
@@ -737,6 +765,7 @@ function Compare-FirewallPolicyVersion {
 
 # One Registry.pol record of the firewall block, numbered later.
 $script:FirewallKeptRecord = {
+    [CmdletBinding()]
     param ([string]$Key, [string]$Value, [int]$Type, [object]$Data)
 
     $bytes = if ($Data -is [byte[]]) {
@@ -759,6 +788,7 @@ $script:FirewallKeptRecord = {
 # order. Key spelling follows the GPO's. No firewall record at all when nothing is declared.
 # Positions run from 1.
 $script:FirewallKept = {
+    [CmdletBinding()]
     param ([object[]]$Record, [object[]]$Held, [object[]]$FirewallProfile, [object[]]$Rule,
         [object]$IpsecSettings, [object[]]$ConnectionSecurityRule = @(),
         [System.Collections.IDictionary]$NtAccountName, [string]$DomainSid, [scriptblock]$NewId)
@@ -966,6 +996,7 @@ $script:FirewallKept = {
 # The rest of a Registry.pol's records once the firewall's are taken out: on the Machine side, what
 # the ADMX, raw and certificate readers see (decision 254 item 10). The User side has no firewall.
 $script:FirewallOther = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Record)
 
     if ($Side -ceq 'Machine') {
@@ -977,8 +1008,10 @@ $script:FirewallOther = {
 
 # Refuses a declared Machine Registry.pol record under the WindowsFirewall key, an ADMX policy's or
 # a raw setting's: computer.firewall owns the key (decision 254 item 10), and the Windows Firewall
-# ADMX policies write the profiles' values another way (decision 239).
+# ADMX policies write the profiles' values another way (decision 239). The XP-era template's own keys
+# are not claimed, so their policies pass (decision 557).
 $script:FirewallDeclaredOther = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     foreach ($item in (& $script:FirewallClaim -Record $Record).Claimed) {
@@ -991,6 +1024,7 @@ $script:FirewallDeclaredOther = {
 # Every SID the firewall rules and the IPsec tunnel lists a Registry.pol holds name, for plan's and
 # import's lookup; DomainSid resolves the domain aliases GPMC writes in a tunnel list.
 $script:FirewallRecordSid = {
+    [CmdletBinding()]
     param ([object[]]$Record, [string]$DomainSid)
 
     $claimed = (& $script:FirewallClaim -Record $Record).Claimed
@@ -1010,6 +1044,7 @@ $script:FirewallRecordSid = {
 # Every SID a GPO definition's content declares in a firewall rule's principals, for plan's lookup:
 # read leniently, since load refuses what is malformed.
 $script:FirewallDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -1059,6 +1094,7 @@ $script:FirewallDeclaredSid = {
 # ADR-0009 rule 4 on the declared firewall rules and IPsec tunnel lists: each principal named as the
 # directory names it, and a dead one refused, never stripped (rule 7).
 $script:FirewallCheck = {
+    [CmdletBinding()]
     param ([object[]]$Rule, [object]$IpsecSettings, [System.Collections.IDictionary]$NtAccountName, [string]$Gpo)
 
     $adr = 'docs/adr/0009-security-template-settings.md'
@@ -1108,7 +1144,11 @@ $script:FirewallCheck = {
 }
 
 # A new firewall rule's ID: a GUID in braces, upper case, as GPMC writes one (decision 254).
-$script:FirewallNewId = { '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}' }
+$script:FirewallNewId = {
+    [CmdletBinding()]
+    param ()
+    '{' + [guid]::NewGuid().ToString().ToUpperInvariant() + '}'
+}
 
 # A GPO definition's computer.firewall (PRD-0017, PRD-0018): Profile, the declared profiles, Domain,
 # Private then Public; Rule, the inbound rules then the outbound ones, in declaration order;
@@ -1119,6 +1159,7 @@ $script:FirewallNewId = { '{' + [guid]::NewGuid().ToString().ToUpperInvariant() 
 # encapsulation in the data protection default beside a tunnel rule, which GPMC warns will not work
 # (probe-ipsec-08).
 $script:FirewallDeclared = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -1261,6 +1302,7 @@ $script:FirewallDeclared = {
 # key-only FirewallRules record, decision 304), and Content, whether it holds any of them (an IPsec
 # set or key-only record counts; the FirewallRules one does not, as it means no rule).
 $script:FirewallHeld = {
+    [CmdletBinding()]
     param ([object]$RegistryPol, [System.Collections.IDictionary]$NtAccountName,
         [System.Collections.IDictionary]$AppContainerMapping, [string]$DomainSid)
 
@@ -1290,6 +1332,7 @@ $script:FirewallHeld = {
 # words; an identical copy of a custom rule is left out, and that, a Platform condition, a dead SID
 # and a PolicyVersion apply changes are listed as cleanups (decisions 240, 242, 251, 254 item 8).
 $script:FirewallContent = {
+    [CmdletBinding()]
     param ([object]$Held, [List[object]]$Cleanup)
 
     $cleanupList = $Cleanup
@@ -1409,6 +1452,7 @@ $script:FirewallContent = {
 # the IPsec settings, then the connection security rules, each declared principal checked against
 # the directory first (ADR-0009 rule 4).
 $script:FirewallCompare = {
+    [CmdletBinding()]
     param ([string]$Gpo, [object]$Held, [object]$Declared, [System.Collections.IDictionary]$NtAccountName)
 
     $settings = $Declared.FirewallIpsecSettings

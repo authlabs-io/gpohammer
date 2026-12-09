@@ -98,6 +98,7 @@ $script:CertificateSupported = 'an RSA key signed with SHA-1, SHA-256, SHA-384 o
 
 # A store's name as the definition spells it, from any case; null for a store not on the side.
 $script:CertificateStoreName = {
+    [CmdletBinding()]
     param ([string]$Side, [string]$Store)
 
     foreach ($name in $script:CertificateSide[$Side].Store) {
@@ -109,6 +110,7 @@ $script:CertificateStoreName = {
 
 # A record's key and value name as one string, ignoring case.
 $script:CertificateRecordName = {
+    [CmdletBinding()]
     param ([object]$Record)
 
     $Record.Key.ToUpperInvariant() + "`n" + $Record.Value.ToUpperInvariant()
@@ -117,6 +119,7 @@ $script:CertificateRecordName = {
 # The certificate in exactly these bytes, one DER element; refused with the text given, Category as
 # given, when they are not one, or hold more after it (whose thumbprint would not be the file's).
 $script:CertificateX509 = {
+    [CmdletBinding()]
     param ([byte[]]$Der, [string]$Refusal, [string]$Category)
 
     try {
@@ -140,6 +143,7 @@ $script:CertificateX509 = {
 # key length in bits. Both 15 and 92 are $null for a key that is neither RSA nor on a supported
 # curve, and 15 also for a signature not in CertificateSignatureHash for the key (decision 539).
 $script:CertificateDerived = {
+    [CmdletBinding()]
     param ([byte[]]$Der)
 
     $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
@@ -192,6 +196,7 @@ $script:CertificateDerived = {
 
 # Little-endian 32-bit integers and byte runs, as one byte array.
 $script:CertificateBytes = {
+    [CmdletBinding()]
     param ([object[]]$Part)
 
     $stream = [System.IO.MemoryStream]::new()
@@ -213,6 +218,7 @@ $script:CertificateBytes = {
 # A certificate blob from its properties, each { Id, Data }: (ID, 1, length, data) in turn
 # (MS-GPEF 2.2.1.1.1.1).
 $script:CertificateBlobBytes = {
+    [CmdletBinding()]
     param ([object[]]$Property)
 
     $parts = foreach ($item in $Property) {
@@ -228,6 +234,7 @@ $script:CertificateBlobBytes = {
 # A certificate blob's properties, each { Id, Reserved, Data }, in order; $null when the bytes are
 # not a run of whole properties.
 $script:CertificateBlobRead = {
+    [CmdletBinding()]
     param ([byte[]]$Data)
 
     $found = [List[object]]::new()
@@ -265,6 +272,7 @@ $script:CertificateBlobRead = {
 # A Unicode string with its terminator, zero-padded to a multiple of 8 bytes (KEY_PROV_INFO's Name
 # Data, as the Default Domain Policy's agent holds it).
 $script:CertificatePaddedName = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $bytes = [System.Text.Encoding]::Unicode.GetBytes($Text + [char]0)
@@ -276,6 +284,7 @@ $script:CertificatePaddedName = {
 # Property 2, KEY_PROV_INFO (MS-GPEF 2.2.1.1.1.1): the container name at offset 28, the provider
 # name after it, provider type 1, flags 0, reserved zero, key specification 1.
 $script:CertificateKeyProviderBytes = {
+    [CmdletBinding()]
     param ([string]$Container, [string]$Provider)
 
     $containerName = & $script:CertificatePaddedName -Text $Container
@@ -287,6 +296,7 @@ $script:CertificateKeyProviderBytes = {
 # Property 2's container and provider names; $null unless the bytes are exactly what
 # CertificateKeyProviderBytes writes for them.
 $script:CertificateKeyProviderRead = {
+    [CmdletBinding()]
     param ([byte[]]$Data)
 
     if ($Data.Length -ge 28) {
@@ -319,6 +329,7 @@ $script:CertificateKeyProviderRead = {
 # Length1, Length2, the SID's offset (28, or 0 for none), 2, the certificate's length and offset,
 # eight zero bytes, the SID, the certificate. Offsets count from Length2. Each agent is { Der, Sid }.
 $script:CertificateEfsBytes = {
+    [CmdletBinding()]
     param ([object[]]$Agent)
 
     $parts = [List[object]]::new()
@@ -352,6 +363,7 @@ $script:CertificateEfsBytes = {
 # EFSBlob's agents, each { Der, Sid } in order; $null unless the bytes are exactly what
 # CertificateEfsBytes writes for them.
 $script:CertificateEfsRead = {
+    [CmdletBinding()]
     param ([byte[]]$Data)
 
     $agents = [List[object]]::new()
@@ -411,6 +423,7 @@ $script:CertificateEfsRead = {
 
 # WIP's RecoveryAgent text for its one agent: the key identifier, property 20, in lower-case hex.
 $script:CertificateAgentText = {
+    [CmdletBinding()]
     param ([byte[]]$Der)
 
     $identifier = (& $script:CertificateDerived -Der $Der)[20]
@@ -421,6 +434,7 @@ $script:CertificateAgentText = {
 # key store's Certificates, CRLs and CTLs, EFS's CRLs and CTLs with an EFS certificate, but the
 # Certificates key of a store holding one. Full key paths, in no particular order.
 $script:CertificateKeyName = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Certificate)
 
     $holding = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -447,6 +461,7 @@ $script:CertificateKeyName = {
 
 # One record as the codec builds it.
 $script:CertificateRegistryRecord = {
+    [CmdletBinding()]
     param ([string]$Key, [string]$Value, [int]$Type, [byte[]]$Data)
 
     Get-RegistryPolRecord -Position 1 -Key $Key -Value $Value -Type $Type -Data $Data
@@ -456,6 +471,7 @@ $script:CertificateRegistryRecord = {
 # certificate's Blob in GPMC's import order for its store, the EFS agents' EFSBlob in their order,
 # WIP's RecoveryAgent, and the editor's key-only records. Nothing for no certificates.
 $script:CertificateRecordOf = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Certificate)
 
     $efs = [List[object]]::new()
@@ -526,6 +542,7 @@ $script:CertificateRecordOf = {
 # certificate alone, whatever properties and order GPMC gave it). Held is the side's current
 # records; Certificate the side's declared certificates.
 $script:CertificateKept = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Record, [object[]]$Held, [object[]]$Certificate)
 
     $keep = [Dictionary[string, object]]::new([StringComparer]::Ordinal)
@@ -572,6 +589,7 @@ $script:CertificateKept = {
 
 # Refuses a record the certificate reader cannot take (decision 118 build choice 9).
 $script:CertificateRefuse = {
+    [CmdletBinding()]
     param ([string]$Side, [object]$Record, [string]$Problem)
 
     $where = "$Side Registry.pol record $($Record.Position) '$($Record.Key)\$($Record.Value)'"
@@ -582,6 +600,7 @@ $script:CertificateRefuse = {
 # one with the value GPMC derives (any order, any subset), or 2 in EFS, and 32 the certificate the
 # key's thumbprint names. Emits the certificate, Owner and Order unset.
 $script:CertificateBlobCheck = {
+    [CmdletBinding()]
     param ([string]$Side, [string]$Store, [string]$Thumbprint, [object]$Record)
 
     $refuse = {
@@ -680,6 +699,7 @@ $script:CertificateBlobCheck = {
 # are not claimed: they stay raw registry settings. A record under any store's CTLs key, a
 # certificate trust list, is refused for good (decision 307); the key-only CTLs record is not.
 $script:CertificateClaim = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Record)
 
     $about = $script:CertificateSide[$Side]
@@ -1076,6 +1096,7 @@ function New-Certificate {
 # What decides whether a held certificate is the declared one: its owner's SID and its key provider
 # (the blob itself is checked by meaning when read).
 $script:CertificateMeaning = {
+    [CmdletBinding()]
     param ([object]$Certificate)
 
     $owner = if ($null -ne $Certificate.Owner) { [string]$Certificate.Owner.Sid } else { '' }

@@ -214,6 +214,7 @@ $script:GroupPolicyTemplateContent = @(
 # A side's declared preference settings of one type (decision 205); none when the definition has no
 # such property.
 $script:GroupPolicyTemplateSetting = {
+    [CmdletBinding()]
     param ([object]$Declared, [string]$Side, [string]$Type)
 
     $found = $Declared.PSObject.Properties["${Side}PreferenceSetting"]
@@ -229,6 +230,7 @@ $script:GroupPolicyTemplateSetting = {
 
 # A security template with a setting outside [Unicode] and [Version]; one without is empty.
 $script:GroupPolicyTemplateHasSetting = {
+    [CmdletBinding()]
     param ([object]$Template)
 
     $found = $false
@@ -248,6 +250,7 @@ $script:GroupPolicyTemplateHasSetting = {
 
 # gpt.ini with its [General] Version line set to the value given, every other line kept as it is.
 $script:GroupPolicyTemplateNextGptIni = {
+    [CmdletBinding()]
     param ([object]$GptIni, [uint32]$Version)
 
     $section = $null
@@ -303,7 +306,7 @@ function New-GroupPolicyTemplate {
                 user.folderRedirection or any user.folderRedirection.<folder> (ConvertTo-FdeployIni's
                 folders in definition order, PRD-0016), with the fdeploy.ini stub written when the GPO
                 has none, both deleted when no folder is declared, and a Registry.pol whose
-                records are out of canonical order
+                entries a later entry cancels
                 (Part file, Action Change). A Registry.pol is the definition's whole side (New-RegistryPolFile's
                 canonical order); GptTmpl.inf is New-SecurityTemplate's merge of the definition into
                 the current file; Drives.xml, Registry.xml, Files.xml, Folders.xml, Shortcuts.xml,

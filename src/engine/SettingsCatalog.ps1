@@ -24,6 +24,7 @@ $script:SettingsCatalogAdr = 'docs/adr/0021-settings-catalog.md'
 $script:SettingsCatalogDepth = 64
 
 $script:SettingsCatalogRefuse = {
+    [CmdletBinding()]
     param ([string]$Message)
 
     throw [GpoHammerException]::new($Message, 'Schema', $script:SettingsCatalogAdr)
@@ -31,6 +32,7 @@ $script:SettingsCatalogRefuse = {
 
 # A member name as an ID writes it (RFC 9535 sections 2.5.1.1 and 2.7).
 $script:CatalogEntryMember = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $plain = $Name.Length -gt 0
@@ -66,6 +68,7 @@ $script:CatalogEntryMember = {
 
 # A JSON Pointer reference token (RFC 6901 section 3).
 $script:CatalogEntryToken = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $Name.Replace('~', '~0').Replace('/', '~1')
@@ -73,6 +76,7 @@ $script:CatalogEntryToken = {
 
 # The node a pointer names under a root, or null; tokens are RFC 6901's.
 $script:CatalogEntryAt = {
+    [CmdletBinding()]
     param ([object]$Root, [string]$Pointer)
 
     $node = $Root
@@ -96,6 +100,7 @@ $script:CatalogEntryAt = {
 # A schema node and every branch whose keys are its own: what it references, its allOf items, its
 # then and else. Each branch carries its pointer and the definition that declares it.
 $script:CatalogEntryBranch = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Schema, [object]$Node, [string]$Pointer, [string]$Definition)
 
     $pending = [System.Collections.Generic.Queue[object]]::new()
@@ -166,6 +171,7 @@ $script:CatalogEntryBranch = {
 # A branch's own type words: choice for an enum or const, list for an array, map for an object whose
 # keys the admin chooses.
 $script:CatalogEntryKind = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Node)
 
     $isMap = ($Node.Contains('additionalProperties') -and
@@ -198,6 +204,7 @@ $script:CatalogEntryKind = {
 
 # What a '<file>#<JSON Pointer>' reference names in a data table; Word is the annotation naming it.
 $script:CatalogEntryTable = {
+    [CmdletBinding()]
     param ([string]$Word, [string]$Source, [System.Collections.IDictionary]$DataTable)
 
     $parts = $Source.Split('#', 2)
@@ -218,6 +225,7 @@ $script:CatalogEntryTable = {
 # The keys an x-keys reference gives, each with its table row or null: a list of names, a list of
 # objects with a name, or a map's keys.
 $script:CatalogEntryTableKey = {
+    [CmdletBinding()]
     param ([string]$Source, [System.Collections.IDictionary]$DataTable)
 
     $held = & $script:CatalogEntryTable -Word 'x-keys' -Source $Source -DataTable $DataTable
@@ -264,6 +272,7 @@ $script:CatalogEntryFactWord = [ordered]@{
 # Whether a schema node holds only annotations: x- keywords, $comment and the fact words, nothing
 # that constrains a value.
 $script:CatalogEntryAnnotationOnly = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Node)
 
     $Node.Count -gt 0 -and @($Node.Keys | Where-Object -FilterScript {
@@ -277,6 +286,7 @@ $script:CatalogEntryLimitWord = @(
 )
 
 $script:CatalogEntryFact = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Fact, [System.Collections.IDictionary]$Node)
 
     foreach ($word in $script:CatalogEntryFactWord.Keys) {
@@ -324,6 +334,7 @@ $script:CatalogEntryRowWord = [ordered]@{
 # The values an x-values annotation lists: each { value, label, meaning }, or a table reference
 # whose rows give value (or word, or name), label and meaning.
 $script:CatalogEntryValue = {
+    [CmdletBinding()]
     param ([object]$Given, [System.Collections.IDictionary]$DataTable)
 
     foreach ($item in @($Given)) {
@@ -354,6 +365,7 @@ $script:CatalogEntryValue = {
 # Decision 422: a value's with names the sibling fields a pick of it writes, each a key of the same
 # item the sibling's own schema allows (its choice, or its pattern).
 $script:CatalogEntryWith = {
+    [CmdletBinding()]
     param ([string]$Id, [object[]]$Value, [System.Collections.IDictionary]$Entry)
 
     foreach ($one in $Value) {
@@ -400,6 +412,7 @@ $script:CatalogEntryWith = {
 
 # Walks one schema node at one ID, adding to State an entry per key below it.
 $script:CatalogEntryWalk = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$State,
         [object]$Node,
@@ -451,16 +464,30 @@ $script:CatalogEntryWalk = {
     $children = [System.Collections.Generic.List[object]]::new()
 
     foreach ($branch in $branches) {
-        $node = $branch.Node
-        $required = @(if ($node.Contains('required') -and -not $branch.Conditional) { $node['required'] })
+        $arm = $branch.Node
+        $required = @(if ($arm.Contains('required') -and -not $branch.Conditional) { $arm['required'] })
 
-        if ($node.Contains('properties')) {
+        if ($arm.Contains('properties')) {
             # A key only this branch has goes before the first of its later keys an earlier branch
             # placed, so each branch's order holds in the entries' (decision 339).
             $own = [System.Collections.Generic.List[object]]::new()
 
-            foreach ($name in $node['properties'].Keys) {
+            # A map with x-keys whose own property names a table key gives that key its schema from the
+            # property, with the table's row, below (System Access's two names among its numbers).
+            $tableOwned = @()
+
+            if ($null -ne $keySource -and $null -eq $member -and $arm.Contains('additionalProperties') -and
+                $arm['additionalProperties'] -is [System.Collections.IDictionary]) {
+                $tableArgs = @{ Source = $keySource; DataTable = $State.DataTable }
+                $tableOwned = @(& $script:CatalogEntryTableKey @tableArgs | ForEach-Object -Process { $_.Name })
+            }
+
+            foreach ($name in $arm['properties'].Keys) {
                 if ($null -ne $Only -and $Only -cnotcontains $name) {
+                    continue
+                }
+
+                if ($tableOwned -ccontains $name) {
                     continue
                 }
 
@@ -474,7 +501,7 @@ $script:CatalogEntryWalk = {
                     $row = [pscustomobject]@{ Name = $name; Row = $member[$name]; File = $KeyRow.File }
                 }
 
-                $child = $node['properties'][$name]
+                $child = $arm['properties'][$name]
                 $token = & $script:CatalogEntryToken -Name $name
                 $own.Add(@(
                         ($Path + (& $script:CatalogEntryMember -Name $name)), $child,
@@ -518,30 +545,39 @@ $script:CatalogEntryWalk = {
             }
         }
 
-        if ($node.Contains('items') -and $node['items'] -is [System.Collections.IDictionary]) {
+        if ($arm.Contains('items') -and $arm['items'] -is [System.Collections.IDictionary]) {
             $itemPointer = "$($branch.Pointer)/items"
-            $children.Add(@("$Path[*]", $node['items'], $itemPointer, $branch.Definition, $false, $false, $null))
+            $children.Add(@("$Path[*]", $arm['items'], $itemPointer, $branch.Definition, $false, $false, $null))
         }
 
         $values = [System.Collections.Generic.List[object]]::new()
 
-        if ($node.Contains('additionalProperties') -and
-            $node['additionalProperties'] -is [System.Collections.IDictionary]) {
-            $values.Add(@($node['additionalProperties'], "$($branch.Pointer)/additionalProperties"))
+        if ($arm.Contains('additionalProperties') -and
+            $arm['additionalProperties'] -is [System.Collections.IDictionary]) {
+            $values.Add(@($arm['additionalProperties'], "$($branch.Pointer)/additionalProperties"))
         }
 
-        if ($node.Contains('patternProperties')) {
-            foreach ($pattern in $node['patternProperties'].Keys) {
+        if ($arm.Contains('patternProperties')) {
+            foreach ($pattern in $arm['patternProperties'].Keys) {
                 $token = & $script:CatalogEntryToken -Name $pattern
-                $values.Add(@($node['patternProperties'][$pattern], "$($branch.Pointer)/patternProperties/$token"))
+                $values.Add(@($arm['patternProperties'][$pattern], "$($branch.Pointer)/patternProperties/$token"))
             }
         }
 
         foreach ($value in $values) {
             if ($null -ne $keySource) {
                 foreach ($key in (& $script:CatalogEntryTableKey -Source $keySource -DataTable $State.DataTable)) {
+                    $keySchema = $value[0]
+                    $keyPointer = $value[1]
+
+                    if ($arm.Contains('properties') -and $arm['properties'].Contains($key.Name)) {
+                        $keySchema = $arm['properties'][$key.Name]
+                        $keyToken = & $script:CatalogEntryToken -Name $key.Name
+                        $keyPointer = "$($branch.Pointer)/properties/$keyToken"
+                    }
+
                     $children.Add(@(
-                            ($Path + (& $script:CatalogEntryMember -Name $key.Name)), $value[0], $value[1],
+                            ($Path + (& $script:CatalogEntryMember -Name $key.Name)), $keySchema, $keyPointer,
                             $branch.Definition, $true, $false, $key))
                 }
             } else {
@@ -697,6 +733,7 @@ $script:CatalogEntryWalk = {
 # What an entry still lacks to be described (ADR-0021 rule 9; decisions 329, 331): each a short
 # phrase, none when it is described.
 $script:CatalogEntryMissing = {
+    [CmdletBinding()]
     param ([string[]]$Type, [System.Collections.IDictionary]$Fact, [object[]]$Value, [object]$WhenLeftOut,
         [string]$Node)
 
@@ -768,6 +805,7 @@ $script:CatalogEntryMissing = {
 # starting '#' names a schema pointer, a join's the definition its items are; any other is a path under
 # computer and user, or, starting with one of them, under that side alone.
 $script:CatalogEntryReport = {
+    [CmdletBinding()]
     param ([string]$Id, [string]$SchemaPointer, [string[]]$ItemDefinition, [object]$Table)
 
     # Copied for the nested scriptblock, which the analyzer cannot see use a parameter.
@@ -1086,6 +1124,7 @@ $script:DeclarationRuleKind = @('variant', 'excludes', 'requiresOneOf', 'require
 
 # How many items a field holds; a field left out holds none (@($null) would count one).
 $script:DeclarationRuleCount = {
+    [CmdletBinding()]
     param ([object]$Field)
 
     @($Field | Where-Object -FilterScript { $null -ne $_ }).Count
@@ -1093,6 +1132,7 @@ $script:DeclarationRuleCount = {
 
 # Whether a value is one a catalog entry allows: one of its values, else its pattern, else its type.
 $script:DeclarationRuleAllows = {
+    [CmdletBinding()]
     param ([object]$Held, [object]$Given)
 
     $typeWord = @($Held.Type -split '\|')
@@ -1114,6 +1154,7 @@ $script:DeclarationRuleAllows = {
 
 # Turns a dotted declared name into hyphenated lower-case words, for a rule ID's slug.
 $script:DeclarationRuleSlug = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     ($Name -creplace '([a-z0-9])([A-Z])', '$1-$2' -replace '\.', '-').ToLowerInvariant()
@@ -1122,6 +1163,7 @@ $script:DeclarationRuleSlug = {
 # The rules preference-settings.json already holds (decisions 205, 206): per side, a variant on a
 # multi-kind type's kind, and one per presentWhen group, on the field its 'when' names.
 $script:DeclarationRulePreference = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Settings, [object]$Defaults, [object]$EntryById)
 
     $sideWord = [ordered]@{ Machine = 'computer'; User = 'user' }
@@ -1313,6 +1355,7 @@ $script:DeclarationRulePreference = {
 
 # Where a rules file's rule applies: each place one of its definitions declares the rule's first key.
 $script:DeclarationRuleAt = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Rule, [object[]]$Entry)
 
     $anchor = if ($Rule['kind'] -ceq 'variant') { [string]$Rule['key'] } else { [string]@($Rule['keys'])[0] }
@@ -1339,6 +1382,7 @@ $script:DeclarationRuleAt = {
 
 # Checks a rule's shape against the entries it applies at, then emits it as a declaration rule.
 $script:DeclarationRuleCheck = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Rule, [object]$EntryById)
 
     $ruleId = [string]$Rule['id']

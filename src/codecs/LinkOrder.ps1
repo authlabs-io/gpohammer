@@ -39,6 +39,7 @@ $script:LinkOrderOptionPattern = '^(?:0|[1-9][0-9]*)$'
 
 # One gPLink entry's parser, shared by both parameter sets of Get-Link and by the gPLink parser.
 $script:LinkOrderLinkParse = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $found = [regex]::Match($Text, ('^' + $script:LinkOrderEntryPattern + '$'))
@@ -94,6 +95,7 @@ $script:LinkOrderLinkParse = {
 
 # The gPLink and gPOptions parser, shared by both parameter sets of Get-LinkOrder and Set-LinkOrder.
 $script:LinkOrderParse = {
+    [CmdletBinding()]
     param ([string]$Text, [Nullable[int]]$Option)
 
     $entries = @()
@@ -135,6 +137,7 @@ $script:LinkOrderParse = {
 
 # Writes links, link order 1 first, as gPLink text: link order 1 last, empty (absent) for none.
 $script:LinkOrderJoin = {
+    [CmdletBinding()]
     param ([object[]]$Link)
 
     if ($Link.Count -eq 0) {

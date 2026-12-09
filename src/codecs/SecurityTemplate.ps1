@@ -31,6 +31,7 @@ $script:SecurityTemplateBom = [byte[]]@(0xFF, 0xFE)
 # Whether an inf's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
 # and section headers, as UTF-16LE after FF FE or as single-byte text without it.
 $script:SecurityTemplateNoSetting = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {

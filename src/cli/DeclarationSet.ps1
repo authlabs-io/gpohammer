@@ -35,6 +35,7 @@ $script:DeclarationSetIdentityAdr = 'docs/adr/0004-gpo-identity.md'
 # Each certificate file written (project decision 118), Kind certificate, then each script file
 # (PRD-0014), Kind script, each by name ordinally.
 $script:DeclarationSetStoredFile = {
+    [CmdletBinding()]
     param ([string]$Root, [System.Collections.IDictionary]$CertificateFile,
         [System.Collections.IDictionary]$ScriptFile)
 
@@ -56,6 +57,7 @@ $script:DeclarationSetStoredFile = {
 
 # One file the import result lists.
 $script:DeclarationSetFile = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Kind, [string]$Action)
 
     [pscustomobject]@{
@@ -68,6 +70,7 @@ $script:DeclarationSetFile = {
 
 # The note for a settings file the import wrote: which mode, and why (decision 408 item 6).
 $script:DeclarationSetSettingsNote = {
+    [CmdletBinding()]
     param ([object]$Made)
 
     "policy/gpohammer.yaml declares workingMode: $($Made.WorkingMode), $($Made.Reason); change it with " +
@@ -77,6 +80,7 @@ $script:DeclarationSetSettingsNote = {
 # The one GPO a display name names, ignoring case as AD compares names (ADR-0004 rule 4: display
 # names are neither unique nor an identity, so several are refused).
 $script:DeclarationSetNamed = {
+    [CmdletBinding()]
     param ([object]$Snapshot, [string]$Name)
 
     $named = @($Snapshot.GroupPolicyContainer | Where-Object -FilterScript { $_.DisplayName -eq $Name })
@@ -126,8 +130,9 @@ function Import-DeclarationSet {
             makes with Set-DeclarationSet -Existing: the GPO's definition, any WMI filter
             definition it needs, each link order it inserts a link into, and the bindings file.
             File lists each, Written when new, Edited when it replaced a file; Cleanup is the
-            GPO's; Note names each link order whose own order differs from the domain's. Refused, Precondition:
-            a display name no GPO has, or several have.
+            GPO's; Note names each choice between equivalent ADMX policies, where a policy the existing
+            definition names is kept, and each link order whose own order differs from the domain's.
+            Refused, Precondition: a display name no GPO has, or several have.
 
             A domain import writes into a new or empty policy/, or one holding only
             policy/gpohammer.yaml: then the apply group that file names is never written into a
@@ -137,7 +142,10 @@ function Import-DeclarationSet {
             bindings file (Kind scopes), and then
             policy/gpohammer.yaml with Set-SettingsFile, its working mode the default for where
             policy/ is (Kind settings). Its Note says which mode that is and
-            why, and when no site was read, that the forest holds more than one domain. An import of one GPO
+            why, when no site was read, that the forest holds more than one domain, and each choice
+            between equivalent ADMX policies: the definition, the policy taken and the others. ADMX
+            policies are equivalent when they write the same registry values, in any order, with the
+            same client extensions. An import of one GPO
             leaves the scopes file alone, and writes the settings
             file only when policy/ has none, listed last and noted first. When policy/ has one, the
             apply group it names is never written into the definition, as apply gives it
@@ -338,6 +346,7 @@ function Import-DeclarationSet {
                 $note = [string[]]@(
                     & $script:DeclarationSetSettingsNote -Made $made
                     & $script:ScopesFileImportNoSite -Scope $every
+                    $content.Note
                 )
 
                 $file = [object[]]@(

@@ -252,7 +252,8 @@
                   "Kind": {
                     "enum": [
                       "organizationalUnit", "operatingSystem", "computerName", "user", "site", "ipAddressRange",
-                      "wmiQuery", "registryMatch", "fileMatch", "terminalSession"
+                      "wmiQuery", "registryMatch", "fileMatch", "terminalSession",
+                      "domain", "language", "variable", "macAddressRange", "ram", "cpu", "disk", "battery", "portable", "processingMode"
                     ]
                   },
                   "Field": { "type": ["object", "string"] }

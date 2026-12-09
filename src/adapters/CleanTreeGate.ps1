@@ -18,6 +18,7 @@ $script:CleanTreeGateAdr = 'docs/adr/0006-output-and-errors.md'
 # Runs git in the policy/ folder and emits its standard output as one string, or throws a refusal
 # when git exits non-zero, with what it wrote to standard error.
 $script:CleanTreeGateGit = {
+    [CmdletBinding()]
     param ([string]$Path, [string[]]$Argument, [string]$Failure)
 
     $output = @(& git -C $Path @Argument 2>&1)
@@ -38,6 +39,7 @@ $script:CleanTreeGateGit = {
 # a submodule) a file; decision 408 item 9. Git is not asked: a plain folder needs no git at all,
 # and a repo found here that git then cannot read is refused rather than taken for a plain folder.
 $script:CleanTreeGateInRepository = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $folder = [System.IO.DirectoryInfo]::new($Path)
@@ -53,6 +55,7 @@ $script:CleanTreeGateInRepository = {
 
 # Porcelain v1 status codes as the refusal names them.
 $script:CleanTreeGateState = {
+    [CmdletBinding()]
     param ([string]$Code)
 
     if ($Code -ceq '??') {

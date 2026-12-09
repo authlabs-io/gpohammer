@@ -30,6 +30,7 @@ $script:ProposalFileCreated = [regex]::new(
 
 # Throws a refusal of a proposal file.
 $script:ProposalFileRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category, [System.Exception]$Cause = $null)
 
     if ($null -eq $Cause) {
@@ -41,6 +42,7 @@ $script:ProposalFileRefuse = {
 
 # The segments of a JSON Pointer, unescaped.
 $script:ProposalFileSegment = {
+    [CmdletBinding()]
     param ([string]$Pointer)
 
     foreach ($part in @($Pointer -split '/' | Select-Object -Skip 1)) {
@@ -50,6 +52,7 @@ $script:ProposalFileSegment = {
 
 # A place in the proposal as the admin reads it: 'Changes[1].Path', or 'the proposal' for the top.
 $script:ProposalFileLocation = {
+    [CmdletBinding()]
     param ([string[]]$Segment)
 
     $place = ''
@@ -73,6 +76,7 @@ $script:ProposalFileLocation = {
 
 # The node a list of segments names, in the schema's tree or the file's parse.
 $script:ProposalFileNodeAt = {
+    [CmdletBinding()]
     param ([object]$Root, [string[]]$Segment)
 
     $node = $Root
@@ -94,6 +98,7 @@ $script:ProposalFileJson = [System.Text.Json.JsonSerializerOptions]::new()
 $script:ProposalFileJson.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
 
 $script:ProposalFileShown = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($null -eq $Value) {
@@ -106,6 +111,7 @@ $script:ProposalFileShown = {
 # One schema error, reworded from its keyword and the schema node that failed: the place, then what is
 # wrong there.
 $script:ProposalFileProblem = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Schema, [object]$Parsed, [string[]]$Instance, [string[]]$Evaluation,
         [string]$Keyword, [string]$Library)
 
@@ -138,6 +144,7 @@ $script:ProposalFileProblem = {
 
 # Every error the schema finds in a parse, reworded, in ordinal order, each once.
 $script:ProposalFileSchemaError = {
+    [CmdletBinding()]
     param ([object]$Parsed)
 
     $schemaText = [System.IO.File]::ReadAllText($script:ProposalFileSchemaPath)
@@ -174,6 +181,7 @@ $script:ProposalFileSchemaError = {
 
 # When a Created value was written, or $null when it is not an RFC 3339 date and time.
 $script:ProposalFileWhen = {
+    [CmdletBinding()]
     param ([string]$Created)
 
     $when = [System.DateTimeOffset]::MinValue
@@ -188,6 +196,7 @@ $script:ProposalFileWhen = {
 
 # Reads one proposal file and checks it against the schema. Emits the GPOHammer.Proposal, or refuses.
 $script:ProposalFileRead = {
+    [CmdletBinding()]
     param ([string]$File)
 
     $text = [System.IO.File]::ReadAllText($File)

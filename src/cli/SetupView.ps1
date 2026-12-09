@@ -29,6 +29,8 @@ $script:SetupViewLoaded = $script:TerminalUiPartLoaded
 
 # Who is signed in, for the banner. A spec replaces it.
 $script:SetupViewAccount = {
+    [CmdletBinding()]
+    param ()
     [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 }
 
@@ -83,6 +85,7 @@ $script:SetupViewModeText = @{
 # Asks for a folder with Terminal.Gui's own dialog, starting at $Folder. Emits the folder, or nothing when the
 # admin cancels. A spec replaces it.
 $script:SetupViewBrowse = {
+    [CmdletBinding()]
     param ([string]$Title, [string]$Folder)
 
     $mode = [Terminal.Gui.OpenDialog+OpenMode]::Directory
@@ -104,6 +107,7 @@ $script:SetupViewBrowse = {
 
 # What Quit asks before it leaves.
 $script:SetupViewLeaving = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($View.RunStarted) {
@@ -116,6 +120,7 @@ $script:SetupViewLeaving = {
 # The answers as setup's parameters, one element each, from the pages up to $Through: -Server first when given,
 # then each answer a page up to there asked for, in page order.
 $script:SetupViewAnswer = {
+    [CmdletBinding()]
     param ([hashtable]$View, [int]$Through)
 
     if ($View.Server.Length -gt 0) {
@@ -166,6 +171,7 @@ $script:SetupViewAnswer = {
 
 # A command line as the admin could type it: a word with anything but letters, digits and . : - _ is quoted.
 $script:SetupViewLine = {
+    [CmdletBinding()]
     param ([string]$Script, [string[]]$Argument)
 
     $words = foreach ($word in @(@('pwsh', '-NoProfile', '-File', $Script) + @($Argument))) {
@@ -182,6 +188,7 @@ $script:SetupViewLine = {
 # Runs setup -Check with these answers. Emits the Detail of the failed row named $Row, the refusal when the
 # check itself breaks, or nothing.
 $script:SetupViewRow = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string[]]$Argument, [string]$Row)
 
     $problem = ''
@@ -211,6 +218,7 @@ $script:SetupViewRow = {
 
 # A field for a folder, with a Browse button beside it, at row $Y. Returns the field.
 $script:SetupViewFolder = {
+    [CmdletBinding()]
     param ([hashtable]$View, $Page, [string]$Name, [string]$Title, [int]$Y)
 
     $field = & $View.Field -View $View -Value ([string]$View.Answer[$Name]) -X 1 -Y $Y
@@ -235,6 +243,7 @@ $script:SetupViewFolder = {
 
 # A radio button group for one answer, at column 1, row $Y.
 $script:SetupViewRadio = {
+    [CmdletBinding()]
     param ([hashtable]$View, $Page, [string]$Name, [string[]]$Label, [int]$Y)
 
     $chosen = [Math]::Max(0, [array]::IndexOf($View.Choices[$Name], [string]$View.Answer[$Name]))
@@ -248,6 +257,7 @@ $script:SetupViewRadio = {
 
 # The Plan page's text: the failures, the steps and the rights.
 $script:SetupViewPlanText = {
+    [CmdletBinding()]
     param ([hashtable]$View, [object]$Report, [string]$Refusal)
 
     $mark = $View.Mark
@@ -298,6 +308,7 @@ $script:SetupViewPlanText = {
 # Runs setup -Check with every answer, for the Plan page: emits @{ Text; Blocked; Move }, Blocked when the check
 # found a failure or broke, Move when a failed check says a scheduled task serves another folder.
 $script:SetupViewPlanned = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string[]]$Argument)
 
     $refusal = ''
@@ -328,6 +339,7 @@ $script:SetupViewPlanned = {
 
 # What the Run page says once setup has ended.
 $script:SetupViewEnded = {
+    [CmdletBinding()]
     param ([string]$Leaf, [int]$Code)
 
     switch ($Code) {
@@ -342,6 +354,7 @@ $script:SetupViewEnded = {
 # the GitHub steps could only be read): its Next section, from the last Next heading, then the lines the
 # script wrote as errors ("setup.ps1: ..."). A run that failed with neither prints its last ten lines.
 $script:SetupViewAfter = {
+    [CmdletBinding()]
     param ([string[]]$Log, [string]$Leaf, [bool]$Ran)
 
     $nextAt = -1
@@ -377,6 +390,7 @@ $script:SetupViewAfter = {
 
 # The GitHub page's gh line, from the check's GitHub fact: @{ Gh; Account }.
 $script:SetupViewGitHubText = {
+    [CmdletBinding()]
     param ([hashtable]$Fact)
 
     if (-not $Fact.Gh) {
@@ -392,6 +406,7 @@ $script:SetupViewGitHubText = {
 # Recheck: runs the bare check again (the view's first check's arguments) and redraws the gh line. A check that
 # breaks shows its message on the line.
 $script:SetupViewRecheck = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $bare = @()
@@ -418,6 +433,7 @@ $script:SetupViewRecheck = {
 
 # Draws a page, passing over the pages the answers skip (a mirror has no gMSA) in the direction of travel.
 $script:SetupViewShow = {
+    [CmdletBinding()]
     param ([hashtable]$View, [int]$Index)
 
     $step = if ($Index -ge $View.Index) { 1 } else { -1 }
@@ -428,11 +444,13 @@ $script:SetupViewShow = {
         $page.ContainsKey('Skip') -and (& $page.Skip -View $View)
     }
 
-    while ($Index -gt 0 -and $Index -lt $View.Pages.Count - 1 -and (& $skipping -At $Index)) {
-        $Index += $step
+    $pageAt = $Index
+
+    while ($pageAt -gt 0 -and $pageAt -lt $View.Pages.Count - 1 -and (& $skipping -At $pageAt)) {
+        $pageAt += $step
     }
 
-    & $script:TerminalUiPartShow -View $View -Index $Index
+    & $script:TerminalUiPartShow -View $View -Index $pageAt
 
     for ($at = 0; $at -lt $View.StepLabels.Count; $at++) {
         if (& $skipping -At $at) {
@@ -443,6 +461,7 @@ $script:SetupViewShow = {
 
 # Leaving the Role page: a mirror's working modes are folder and git-push, and a held git-pr goes back to folder.
 $script:SetupViewRoleLeft = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     # A mirror task is moved only by a mirror: a change of role takes back the tick on the Plan page.
@@ -462,6 +481,7 @@ $script:SetupViewRoleLeft = {
 # The settings file a working folder holds, policy/gpohammer.yaml: emits what Get-SettingsFile reads from it
 # (a refusal is the reader's own), or nothing when the folder holds none. A spec replaces it.
 $script:SetupViewSettings = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $settingsFile = Join-Path -Path (Join-Path -Path $Path -ChildPath 'policy') -ChildPath 'gpohammer.yaml'
@@ -473,6 +493,7 @@ $script:SetupViewSettings = {
 
 # The role, working mode and mirror interval a settings file holds, as the view's answers name them.
 $script:SetupViewHeld = {
+    [CmdletBinding()]
     param ([object]$Settings)
 
     $heldRole = 'Manage'
@@ -491,6 +512,7 @@ $script:SetupViewHeld = {
 
 # Whether the page is passed over: a folder that holds settings has answered Role, Working mode and Interval.
 $script:SetupViewHeldSkip = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $null -ne $View.Held
@@ -500,6 +522,7 @@ $script:SetupViewHeldSkip = {
 # that cannot be read is the page's problem. A folder that holds settings takes its role, working mode and
 # interval as the answers, so the pages that ask them are passed over (setup takes them from the file).
 $script:SetupViewFolderLeft = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $View.Held = $null
@@ -540,6 +563,7 @@ $script:SetupViewFolderLeft = {
 # Leaving the Domain page: runs -Check for the chosen domain. A domain other than the one the view has been
 # showing takes the report, the banner and the Folder page's default (C:\GPOHammer\<domain>) with it.
 $script:SetupViewDomainLeft = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $problem = ''
@@ -1082,6 +1106,7 @@ $script:SetupViewPage = @(
 
 # Keeps what the page's controls hold: a radio group's value, a field's text without its outer spaces.
 $script:SetupViewCollect = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     foreach ($name in @($View.Controls.Keys)) {
@@ -1097,6 +1122,7 @@ $script:SetupViewCollect = {
 
 # Enables and names the buttons for the page and the state.
 $script:SetupViewUpdate = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $page = $View.Pages[$View.Index]
@@ -1119,6 +1145,7 @@ $script:SetupViewUpdate = {
 
 # Next: a page whose Ends gives a refusal ends the wizard with it, and nothing runs; otherwise the shared Next.
 $script:SetupViewNext = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $page = $View.Pages[$View.Index]

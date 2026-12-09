@@ -33,6 +33,7 @@ $script:BindingsFileSection = [ordered]@{
 # The checks the schema cannot make, for a file that passed it: a key that is not a definition name
 # (at the key), and one GUID bound twice in a section (at the later value). Emits error records.
 $script:BindingsFileCheck = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     foreach ($section in $script:BindingsFileSection.Keys) {
@@ -81,6 +82,7 @@ $script:BindingsFileCheck = {
 # file does not exist. Any error refuses. Get-BindingsFile and Get-DeclarationSet share it: the set's
 # check of each binding against the definitions needs Root, for the binding's position.
 $script:BindingsFileRead = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $all = & $script:BindingsFileReadAll -Path $Path -Collect $false
@@ -98,6 +100,7 @@ $script:BindingsFileRead = {
 # project decision 261): Errors, its error records, and Entry, its parse, null for no file or one
 # with an error. Without Collect, a YAML syntax error refuses at once, its cause kept.
 $script:BindingsFileReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Collect)
 
     $errors = [System.Collections.Generic.List[object]]::new()
@@ -135,6 +138,7 @@ $script:BindingsFileReadAll = {
 # The bindings file's parse, or $null for no file, as the GpoHammer.BindingsFile Get-BindingsFile
 # emits.
 $script:BindingsFileObject = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     $bound = [ordered]@{}

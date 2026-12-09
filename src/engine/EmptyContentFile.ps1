@@ -113,6 +113,7 @@ $script:EmptyContentFilePath = [ordered]@{
 
 # Whether a decoded content file holds no settings.
 $script:EmptyContentFileTest = {
+    [CmdletBinding()]
     param ([object]$File)
 
     if ($File.PSObject.TypeNames[0] -ceq 'GpoHammer.RegistryPolFile') {
@@ -145,6 +146,7 @@ $script:EmptyContentFileTest = {
 
 # Whether a GPO definition declares settings for one content file.
 $script:EmptyContentFileDeclared = {
+    [CmdletBinding()]
     param ([object]$Definition, [string]$Declared)
 
     switch -CaseSensitive -Regex ($Declared) {

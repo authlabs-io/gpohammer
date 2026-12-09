@@ -23,6 +23,7 @@ $script:ApplyLockHeldText = 'Another apply is running on this policy folder'
 # Where a policy folder's lock lives: <repo>/.gpohammer/apply.lock, <repo> being the policy folder's parent
 # (the ADMX catalog's folder).
 $script:ApplyLockFile = {
+    [CmdletBinding()]
     param ([string]$PolicyPath)
 
     $repo = Split-Path -Path $PolicyPath.TrimEnd('\', '/') -Parent
@@ -33,6 +34,7 @@ $script:ApplyLockFile = {
 # Who holds the lock, as "<account> on <computer> since <UTC time>", read while the holder has it open.
 # A holder that has opened the file but not yet written itself reads as $script:ApplyLockUnnamed.
 $script:ApplyLockHolderText = {
+    [CmdletBinding()]
     param ([string]$File)
 
     $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
@@ -64,6 +66,7 @@ $script:ApplyLockHolderText = {
 # file exclusively, writing the holder into it. Returns the open FileStream; the caller disposes of it
 # when the apply ends. Refuses as a Precondition, naming the holder, when another apply has it.
 $script:ApplyLockOpen = {
+    [CmdletBinding()]
     param ([string]$PolicyPath)
 
     $lockFile = & $script:ApplyLockFile -PolicyPath $PolicyPath

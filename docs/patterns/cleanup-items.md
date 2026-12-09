@@ -99,7 +99,7 @@ this computer cannot reach.
 | GPMC leaves a folder set back to Not configured as Flags=4 in fdeploy1.ini, or =4 in a Windows 2000 fdeploy.ini. Apply removes it | removes the line | No |
 | fdeploy.ini with no redirected folder. Apply deletes it | deletes the empty file | No |
 | holds the empty PushedPrinterConnections container …. Apply deletes the container and drops the pair | deletes the empty container | No (believed) |
-| Records out of canonical order. Apply rewrites the file | writes `Registry.pol` in order | No |
+| Entries a later entry cancels; apply rewrites the file | writes `Registry.pol` without them | No |
 | The file holds no settings. Apply deletes it | deletes the empty file | No |
 
 ## Bindings

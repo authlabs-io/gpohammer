@@ -26,6 +26,7 @@ $script:WatcherTickFormatVersion = 1
 
 # A UTC time as the watcher writes it (decision 411 item 11).
 $script:WatcherTime = {
+    [CmdletBinding()]
     param ([datetime]$At)
 
     $At.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
@@ -36,6 +37,7 @@ $script:WatcherTime = {
 # the top of policy/ is left out. A new, deleted or renamed file changes it; a Save of the same bytes
 # does not.
 $script:WatcherFingerprint = {
+    [CmdletBinding()]
     param ([string]$PolicyPath)
 
     $root = [System.IO.Path]::GetFullPath($PolicyPath).TrimEnd('\', '/')
@@ -58,6 +60,7 @@ $script:WatcherFingerprint = {
 # Writes text as UTF-8 without a BOM: to a file beside the target, then over it, so a reader never sees
 # half a file (decision 411 item 9).
 $script:WatcherWrite = {
+    [CmdletBinding()]
     param ([string]$File, [string]$Text)
 
     $staged = $File + '.new'
@@ -68,6 +71,7 @@ $script:WatcherWrite = {
 # The watcher's state, or $null when it has none or cannot read it (the next tick is then a change).
 # Times come back as text, as written.
 $script:WatcherStateRead = {
+    [CmdletBinding()]
     param ([string]$File)
 
     $state = $null
@@ -93,6 +97,7 @@ $script:WatcherStateRead = {
 # attempt failed on this content, Changed when the content is not what last applied, Scheduled when
 # the last success is older than the interval.
 $script:WatcherTrigger = {
+    [CmdletBinding()]
     param ([object]$State, [string]$Fingerprint, [object]$Interval, [datetime]$Now)
 
     if ($null -eq $State) {
@@ -113,6 +118,7 @@ $script:WatcherTrigger = {
 # fingerprint and keeps the last success. A run result is written as
 # the result JSON, verbatim; a bug as its Type and Message.
 $script:WatcherRecord = {
+    [CmdletBinding()]
     param (
         [string]$PolicyPath, [string]$StateFile, [object]$State, [string]$Trigger, [datetime]$StartedAt,
         [object]$Run, [object]$Bug
@@ -175,6 +181,7 @@ $script:WatcherRecord = {
 # Writes the tick file at the end of a tick (decision 430): when it started, what it did, and as whom
 # on which computer, so a reader can tell a running watcher on a quiet folder from a stopped one.
 $script:WatcherTickWrite = {
+    [CmdletBinding()]
     param ([string]$File, [datetime]$At, [string]$Outcome)
 
     $written = [ordered]@{
@@ -195,6 +202,7 @@ $script:WatcherTickWrite = {
 # the disk refuses (a non-terminating error under -ErrorAction SilentlyContinue) becomes one information
 # line, "not written". Says nothing when it wrote none.
 $script:WatcherReports = {
+    [CmdletBinding()]
     param ([string]$PolicyPath, [string]$Trigger)
 
     $problem = $null

@@ -83,6 +83,7 @@ $script:WiredPolicyShapeReason = 'are not in the form GPMC writes; apply rewrite
 
 # Throws a wired policy refusal.
 $script:WiredPolicyRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:WiredPolicyAdr)
@@ -90,6 +91,7 @@ $script:WiredPolicyRefuse = {
 
 # A SHA-1 thumbprint in GPMC's XML form: lower-case hex bytes, each followed by a space.
 $script:WiredPolicyHex = {
+    [CmdletBinding()]
     param ([string]$Thumbprint)
 
     ( -join @(for ($at = 0; $at -lt $Thumbprint.Length; $at += 2) {
@@ -99,6 +101,7 @@ $script:WiredPolicyHex = {
 
 # Text as an XML element's content: &, < and > escaped.
 $script:WiredPolicyEscape = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;')
@@ -106,6 +109,7 @@ $script:WiredPolicyEscape = {
 
 # A boolean as the XML writes it.
 $script:WiredPolicyFlag = {
+    [CmdletBinding()]
     param ([bool]$Value)
 
     if ($Value) { 'true' } else { 'false' }
@@ -114,6 +118,7 @@ $script:WiredPolicyFlag = {
 # Declared thumbprints in the order GPMC's tick list shows them (build choice 3): those the GPO holds,
 # in its order, then the new ones, in declared order.
 $script:WiredPolicyOrder = {
+    [CmdletBinding()]
     param ([object[]]$Declared, [object[]]$Held)
 
     $wanted = [HashSet[string]]::new([string[]]@($Declared), [StringComparer]::Ordinal)
@@ -129,6 +134,7 @@ $script:WiredPolicyOrder = {
 # One server validation block's content, PEAP's or EAP-TLS's: the prompt, the server names and the
 # trusted roots (probes 6, 9 and 14).
 $script:WiredPolicyValidationXml = {
+    [CmdletBinding()]
     param ([bool]$Prompt, [string]$Names, [object[]]$Root)
 
     $text = '<DisableUserPromptForServerValidation>' + (& $script:WiredPolicyFlag -Value $Prompt) +
@@ -145,6 +151,7 @@ $script:WiredPolicyValidationXml = {
 # The server names and trusted roots a declared method's verify block writes, and whether it accepts
 # the names; the clean form when verify is off (decision 309 item 4).
 $script:WiredPolicyVerifyOf = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Method, [object]$HeldMethod)
 
     $verify = $Method['verifyServerCertificate']
@@ -169,6 +176,7 @@ $script:WiredPolicyVerifyOf = {
 # The EAPConfig line for a declared ieee8021x block: PEAP with EAP-MSCHAP v2 inside (probes 1, 6 to
 # 9), or EAP-TLS (probes 13 to 17), on one line as GPMC writes it.
 $script:WiredPolicyEapXml = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Block, [object]$HeldBlock)
 
     $space = $script:WiredPolicyNamespace
@@ -292,6 +300,7 @@ $script:WiredPolicyEapXml = {
 # depth both write it (five tabs). supplicantMode is written only with an eapolStartMessage, which
 # wireless has none of (wireless probe 7).
 $script:WiredPolicyOneXXml = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Block, [object]$HeldBlock)
 
     $flag = $script:WiredPolicyFlag
@@ -339,6 +348,7 @@ $script:WiredPolicyOneXXml = {
 # its trusted roots and issuers (build choice 3). Under useWindowsWiredAutoConfig false, the clean
 # form: 802.1X off and nothing else (decision 309 item 4).
 $script:WiredPolicyXml = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Word, [object]$Held)
 
     $space = $script:WiredPolicyNamespace
@@ -392,6 +402,7 @@ $script:WiredPolicyXml = {
 
 # One wired policy as an object; its Word is the declaration import writes.
 $script:WiredPolicyObject = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$Word,
         [string[]]$Leftover,
@@ -418,6 +429,7 @@ $script:WiredPolicyXmlns = 'http://www.w3.org/2000/xmlns/'
 
 # An element's attributes but its namespace declarations, exactly the names allowed.
 $script:WiredPolicyAttributesOf = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$Element, [string[]]$Allowed)
 
     $found = @{}
@@ -439,6 +451,7 @@ $script:WiredPolicyAttributesOf = {
 }
 # A cursor over an element's child elements, in order; nothing else may be in it.
 $script:WiredPolicyOpen = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$Element, [string[]]$Allowed = @())
 
     $attribute = & $script:WiredPolicyAttributesOf -Element $Element -Allowed $Allowed
@@ -457,6 +470,7 @@ $script:WiredPolicyOpen = {
 # The next child element when it has this name and namespace; refused when missing unless
 # optional.
 $script:WiredPolicyTake = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space, [switch]$Optional)
 
     $next = if ($Cursor.At -lt $Cursor.Item.Count) { $Cursor.Item[$Cursor.At] } else { $null }
@@ -471,6 +485,7 @@ $script:WiredPolicyTake = {
 }
 # Refuses a child element the cursor has not taken.
 $script:WiredPolicyEnd = {
+    [CmdletBinding()]
     param ([object]$Cursor)
 
     if ($Cursor.At -lt $Cursor.Item.Count) {
@@ -480,6 +495,7 @@ $script:WiredPolicyEnd = {
 }
 # A leaf element's text: no attribute, no child element.
 $script:WiredPolicyTextOf = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$Element)
 
     $null = & $script:WiredPolicyAttributesOf -Element $Element -Allowed @()
@@ -495,6 +511,7 @@ $script:WiredPolicyTextOf = {
 }
 # The next leaf's text, or $null when an optional one is absent.
 $script:WiredPolicyValueOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space, [switch]$Optional)
 
     $found = & $script:WiredPolicyTake -Cursor $Cursor -Element $Element -Space $Space -Optional:$Optional
@@ -504,6 +521,7 @@ $script:WiredPolicyValueOf = {
     }
 }
 $script:WiredPolicyFlagOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space, [switch]$Optional)
 
     $text = & $script:WiredPolicyValueOf -Cursor $Cursor -Element $Element -Space $Space -Optional:$Optional
@@ -517,6 +535,7 @@ $script:WiredPolicyFlagOf = {
     }
 }
 $script:WiredPolicyNumberOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space, [switch]$Optional)
 
     $text = & $script:WiredPolicyValueOf -Cursor $Cursor -Element $Element -Space $Space -Optional:$Optional
@@ -531,6 +550,7 @@ $script:WiredPolicyNumberOf = {
 }
 # A value that must hold the one value every probe captured.
 $script:WiredPolicyFixed = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space, [object]$Expected, [string]$Why)
 
     $found = if ($Expected -is [bool]) {
@@ -545,6 +565,7 @@ $script:WiredPolicyFixed = {
 }
 # Thumbprints in GPMC's hex form, upper case with no spaces.
 $script:WiredPolicyThumbprintsOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element, [string]$Space)
 
     $list = [List[object]]::new()
@@ -562,6 +583,7 @@ $script:WiredPolicyThumbprintsOf = {
 }
 # A ServerValidation block: the prompt, the names and the roots.
 $script:WiredPolicyValidationOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Space)
 
     $block = & $script:WiredPolicyTake -Cursor $Cursor -Element 'ServerValidation' -Space $Space
@@ -581,6 +603,7 @@ $script:WiredPolicyValidationOf = {
 # its advanced8021x has no eapolStartMessage. Cleanups go into Leftover; refusals through the
 # caller's $refuseHeld.
 $script:WiredPolicyOneXOf = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$Block, [List[string]]$Leftover, [bool]$Wireless)
 
     $space = $script:WiredPolicyNamespace
@@ -1172,6 +1195,7 @@ function Get-WiredPolicy {
 # caller's $refuseDeclared, Category Schema.
 # A mapping holding exactly these fields.
 $script:WiredPolicyDeclaredFields = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string[]]$Field, [string]$What)
 
     if ($Block -isnot [System.Collections.IDictionary]) {
@@ -1192,6 +1216,7 @@ $script:WiredPolicyDeclaredFields = {
     }
 }
 $script:WiredPolicyDeclaredSwitch = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field)
 
     if ($Block[$Field] -isnot [bool]) {
@@ -1201,6 +1226,7 @@ $script:WiredPolicyDeclaredSwitch = {
     $Block[$Field]
 }
 $script:WiredPolicyDeclaredNumber = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field)
 
     $number = $Block[$Field]
@@ -1213,6 +1239,7 @@ $script:WiredPolicyDeclaredNumber = {
     [int]$number
 }
 $script:WiredPolicyDeclaredWord = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field, [string[]]$Allowed)
 
     if ($Block[$Field] -isnot [string] -or $Allowed -cnotcontains $Block[$Field]) {
@@ -1224,6 +1251,7 @@ $script:WiredPolicyDeclaredWord = {
 }
 # Text, or the word none when none is allowed.
 $script:WiredPolicyDeclaredText = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field)
 
     if ($Block[$Field] -isnot [string] -or $Block[$Field] -ceq '') {
@@ -1234,6 +1262,7 @@ $script:WiredPolicyDeclaredText = {
     $Block[$Field]
 }
 $script:WiredPolicyDeclaredThumbprints = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field)
 
     $list = $Block[$Field]
@@ -1258,6 +1287,7 @@ $script:WiredPolicyDeclaredThumbprints = {
     , [object[]]@($list)
 }
 $script:WiredPolicyDeclaredOffOr = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Off)
 
     $Value -is [string] -and $Value -ceq $Off
@@ -1267,6 +1297,7 @@ $script:WiredPolicyDeclaredOffOr = {
 # 5): wireless has no eapolStartMessage in advanced8021x (wireless probe 7). Refusals through the
 # caller's $refuseDeclared.
 $script:WiredPolicyOneXDeclared = {
+    [CmdletBinding()]
     param ([object]$Declared, [string]$Where, [bool]$Wireless)
 
     $map = [System.Collections.IDictionary]
@@ -1698,6 +1729,7 @@ function Compare-WiredPolicy {
 # Whether two Word values mean the same: lists as sets (build choice 3), text by case, numbers and
 # switches by value, never across kinds.
 $script:WiredPolicySame = {
+    [CmdletBinding()]
     param ([object]$Left, [object]$Right)
 
     $list = [System.Collections.IList]
@@ -1717,6 +1749,7 @@ $script:WiredPolicySame = {
 # The fields two Words differ in, as Subject, Action, Current and Desired, into Found: mappings by
 # field, in the declared order then the held order; anything else as one value.
 $script:WiredPolicyDiff = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Now, [object]$Next, [List[object]]$Found)
 
     $map = [System.Collections.IDictionary]

@@ -38,6 +38,7 @@ $script:ScopeEveryFilter = '(|(objectClass=domainDNS)(objectClass=organizational
 # One directory object to a GpoHammer.Scope, refusing an object of a class not given, a site holding
 # gPOptions, and naming the scope in a codec refusal.
 $script:ScopeConvert = {
+    [CmdletBinding()]
     param ($Item, [string[]]$Allowed)
 
     $name = [string]$Item.DistinguishedName
@@ -297,6 +298,7 @@ function Get-Scope {
 # A filter value escaped as RFC 4515 asks: a backslash, *, (, ) and NUL as \ and two hex digits, so a
 # DN's escaped comma and a typed * match only themselves.
 $script:ScopeFilterValue = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $escaped = [System.Text.StringBuilder]::new()

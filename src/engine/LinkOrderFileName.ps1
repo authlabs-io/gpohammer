@@ -30,6 +30,7 @@ $script:LinkOrderFileNameEscape = '\\(?:(?<hex>[0-9A-Fa-f]{2})|(?<character>.))'
 
 # A distinguished name's RDNs, in order, as { Type; Value } with the value unescaped.
 $script:LinkOrderFileNameSplit = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $position = 0

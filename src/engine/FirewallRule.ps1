@@ -59,6 +59,7 @@ $script:FirewallRulePlatformReason = 'carries a Platform condition, which GPMC d
 
 # One rule-string field.
 $script:FirewallRulePair = {
+    [CmdletBinding()]
     param ([string]$Name, [string]$Value)
 
     [pscustomobject]@{ PSTypeName = 'GpoHammer.FirewallRuleStringField'; Name = $Name; Value = $Value }
@@ -66,6 +67,7 @@ $script:FirewallRulePair = {
 
 # Throws a firewall rule refusal.
 $script:FirewallRuleRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:FirewallRuleAdr)
@@ -74,6 +76,7 @@ $script:FirewallRuleRefuse = {
 # The SID Windows derives for an app package from its family name (decision 250): SHA-256 of the
 # lower-cased name in UTF-16LE, its first 28 bytes as seven unsigned 32-bit numbers.
 $script:FirewallRulePackageSid = {
+    [CmdletBinding()]
     param ([string]$FamilyName)
 
     $bytes = [System.Text.Encoding]::Unicode.GetBytes($FamilyName.ToLowerInvariant())
@@ -84,6 +87,7 @@ $script:FirewallRulePackageSid = {
 
 # An IPv4 mask for a prefix length, as GPMC stores a subnet.
 $script:FirewallRuleMask = {
+    [CmdletBinding()]
     param ([int]$Length)
 
     $all = [uint64]4294967295
@@ -93,6 +97,7 @@ $script:FirewallRuleMask = {
 
 # One address's family: 4, 6, or 0 when the text is not one address.
 $script:FirewallRuleFamily = {
+    [CmdletBinding()]
     param ([string]$Part)
 
     $parsed = $null
@@ -112,6 +117,7 @@ $script:FirewallRuleFamily = {
 # Family, Word (declared: an IPv4 subnet as a prefix length) and Value (stored: an IPv4 subnet as a
 # mask, probe-fw-03); $null when the text is not one. Stored says which form Text is in.
 $script:FirewallRuleLiteral = {
+    [CmdletBinding()]
     param ([string]$Text, [bool]$Stored)
 
     $family = 0
@@ -156,6 +162,7 @@ $script:FirewallRuleLiteral = {
 # A declared text field: a string with no '|', null or line break, which the rule string could not
 # hold.
 $script:FirewallRuleText = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$TextWhere)
 
     if ($Value -isnot [string] -or $Value.Length -eq 0) {
@@ -172,6 +179,7 @@ $script:FirewallRuleText = {
 # One rule's local or remote ports, in declared order: Word, the entries as text; Pair, their
 # fields (a port LPort, a range LPort2_10, a keyword its fields, decision 250).
 $script:FirewallRulePortPair = {
+    [CmdletBinding()]
     param ([object[]]$Port, [string]$Side, [string]$PortWhere)
 
     $field = if ($Side -ceq 'local') { 'LPort' } else { 'RPort' }
@@ -220,6 +228,7 @@ $script:FirewallRulePortPair = {
 # order (probe-fw-03, -06): the v1 sets to RA4 then RA6, the literal IPv4 then IPv6 addresses, then
 # each later family of sets to its IPv4 field then its IPv6 field. A set is remote only.
 $script:FirewallRuleAddressPair = {
+    [CmdletBinding()]
     param ([object[]]$Address, [string]$Side, [string]$AddressWhere)
 
     $sets = [HashSet[string]]::new([StringComparer]::Ordinal)
@@ -294,6 +303,7 @@ $script:FirewallRuleAddressPair = {
 # One rule's ICMP types (decision 243): Word, the entries as declared; Pair, the named types in
 # ascending number, then the custom rows in declared order, as GPMC writes them (probe-fw-05).
 $script:FirewallRuleIcmpPair = {
+    [CmdletBinding()]
     param ([object[]]$Type, [string]$Protocol, [int]$Number, [string]$IcmpWhere)
 
     $field = $script:FirewallRuleData.icmpProtocols."$Number"
@@ -368,6 +378,7 @@ $script:FirewallRuleIcmpPair = {
 # { sid, name } as declared; Pair, the field's SDDL, an allow entry per authorized principal then a
 # deny entry per exception.
 $script:FirewallRulePrincipalPair = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$Field, [string]$PrincipalWhere)
 
     $map = [System.Collections.IDictionary]
@@ -421,6 +432,7 @@ $script:FirewallRulePrincipalPair = {
 
 # What a rule is compared by (decision 254 item 5): the fields it writes, sorted, Platform left out.
 $script:FirewallRuleMeaning = {
+    [CmdletBinding()]
     param ([object[]]$Field)
 
     $texts = [List[string]]::new()
@@ -440,6 +452,7 @@ $script:FirewallRuleMeaning = {
 # Precondition: anything no probe captured, and a principals tab whose every authorized SID is dead
 # (decision 254 item 8).
 $script:FirewallRuleWords = {
+    [CmdletBinding()]
     param ([object[]]$Field, [string]$Id, [Dictionary[string, object]]$Names,
         [System.Collections.IDictionary]$Mapping, [string]$WordsWhere)
 
@@ -1339,6 +1352,7 @@ function Get-FirewallRule {
 # Why a held rule is rewritten though its words are declared as they are: its Platform condition
 # and dead SIDs (decisions 251 and 254 item 8); $null when neither.
 $script:FirewallRuleCleanupReason = {
+    [CmdletBinding()]
     param ([object]$FirewallRule)
 
     $reasons = @(
@@ -1358,6 +1372,7 @@ $script:FirewallRuleCleanupReason = {
 # held rule with a Platform condition or a dead SID, Reason why); Remove (held only, Reason for an
 # identical copy of a kept rule); Add (declared only).
 $script:FirewallRulePairing = {
+    [CmdletBinding()]
     param ([object[]]$Held, [object[]]$Declared)
 
     $pairOf = [Dictionary[int, object]]::new()
@@ -1429,6 +1444,7 @@ $script:FirewallRulePairing = {
 
 # What plan and import call a rule: a predefined rule by its ID, a custom rule by its name.
 $script:FirewallRuleSubject = {
+    [CmdletBinding()]
     param ([object]$FirewallRule)
 
     if ($null -ne $FirewallRule.Id -and $FirewallRule.Id -notmatch $script:FirewallRuleGuidPattern) {

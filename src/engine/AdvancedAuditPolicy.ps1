@@ -64,6 +64,7 @@ $script:AuditLetter = @(foreach ($one in $script:AuditData.letters) {
 # A mask's one spelling (decision 215): fullControl, else every bundle wholly inside it, then each
 # right no listed bundle covers, in the dialog's order.
 $script:AuditRightsWord = {
+    [CmdletBinding()]
     param ([string]$List, [uint32]$Mask)
 
     $table = $script:AuditList[$List]
@@ -94,6 +95,7 @@ $script:AuditRightsWord = {
 # A declared rights list's mask; refused unless every word is the list's and the list is the mask's
 # one spelling.
 $script:AuditRightsMask = {
+    [CmdletBinding()]
     param ([string]$List, [string[]]$Word, [string]$Where)
 
     $table = $script:AuditList[$List]
@@ -134,6 +136,7 @@ $script:AuditRightsMask = {
 
 # A mask as GPMC writes it: a registry whole-mask code when one matches, else letters in bit order.
 $script:AuditRightsCode = {
+    [CmdletBinding()]
     param ([string]$List, [uint32]$Mask)
 
     $named = @($script:AuditList[$List].Named | Where-Object -FilterScript { $_.Mask -eq $Mask })
@@ -148,6 +151,7 @@ $script:AuditRightsCode = {
 
 # What a global audit entry is compared by: its list, its principal and its audit types.
 $script:AuditEntryKey = {
+    [CmdletBinding()]
     param ([object]$Entry)
 
     "$($Entry.List)|$($Entry.Key)|$($Entry.Audit)"
@@ -155,6 +159,7 @@ $script:AuditEntryKey = {
 
 # A global audit entry's principal as a drift item's subject and a table read it.
 $script:AuditEntrySubject = {
+    [CmdletBinding()]
     param ([object]$Entry)
 
     $who = if ($Entry.Principal -is [string]) {
@@ -171,6 +176,7 @@ $script:AuditEntrySubject = {
 # Every SID a GPO definition's content declares in a global audit entry, for plan's lookup: read
 # leniently, since load refuses what is malformed.
 $script:AuditDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -192,6 +198,7 @@ $script:AuditDeclaredSid = {
 # ADR-0009 rule 4 on the declared global audit entries: each principal with a SID is named as the
 # directory names it, and a dead one is refused, never stripped (rule 7).
 $script:AuditCheck = {
+    [CmdletBinding()]
     param ([object[]]$GlobalAuditEntry, [System.Collections.IDictionary]$NtAccountName, [string]$Gpo)
 
     $adr = 'docs/adr/0009-security-template-settings.md'
@@ -223,6 +230,7 @@ $script:AuditCheck = {
 # read, or $null when there is nothing to declare. A dead entry is left out and listed as a cleanup
 # (ADR-0009 rule 7).
 $script:AuditContent = {
+    [CmdletBinding()]
     param ([object[]]$AuditSubcategory, [object[]]$GlobalAuditEntry, [List[object]]$Cleanup)
 
     $block = [ordered]@{}
@@ -277,6 +285,7 @@ $script:AuditContent = {
 # empty when computer.advancedAuditPolicy is absent. The same principal and audit twice in one list
 # is refused, Category Schema.
 $script:AuditDeclared = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -321,6 +330,7 @@ $script:AuditDeclared = {
 # Each row checked against the shapes GPMC writes (ADR-0020 rule 2), as its kind: Subcategory, or
 # the global SACL's list key.
 $script:AuditRowKind = {
+    [CmdletBinding()]
     param ([object]$Row)
 
     $where = "Advanced audit policy row $($Row.Position)"

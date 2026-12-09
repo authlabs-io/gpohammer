@@ -66,6 +66,26 @@ If left out: Not configured in this GPO; apply removes the setting if the GPO ho
 
 Search words: enable guest, disable guest, built-in guest.
 
+### Accounts: Rename administrator account
+
+`computer.securityTemplate.systemAccess.NewAdministratorName`: text, matching `^[^"]+$`; optional.
+
+The name the local Administrator account has on each computer, in place of Administrator. It is text, without a double quote.
+
+If left out: Not configured in this GPO; apply removes the setting if the GPO holds it.
+
+Search words: rename administrator, administrator name.
+
+### Accounts: Rename guest account
+
+`computer.securityTemplate.systemAccess.NewGuestName`: text, matching `^[^"]+$`; optional.
+
+The name the local Guest account has on each computer, in place of Guest. It is text, without a double quote.
+
+If left out: Not configured in this GPO; apply removes the setting if the GPO holds it.
+
+Search words: rename guest, guest name.
+
 ### Security Options
 
 `computer.securityTemplate.registryValues`: a map; optional.

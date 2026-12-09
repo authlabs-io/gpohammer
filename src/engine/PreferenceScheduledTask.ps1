@@ -41,6 +41,8 @@ $script:PreferenceScheduledTaskAction = @(
 # Decision 188: a new Delete with no held task of its name to keep takes the probe's a-delete task,
 # GPMC's defaults for a new task (stage 12). A new map each call, so no caller shares one.
 $script:PreferenceScheduledTaskDeleteTask = {
+    [CmdletBinding()]
+    param ()
     [ordered]@{
         description = ''
         principal   = [ordered]@{ logonType = 'interactive'; userId = 'NT AUTHORITY\System'; runLevel = 'limited' }
@@ -218,6 +220,7 @@ $script:PreferenceScheduledTaskRange = @{
 # Decision 180: a duration's length in seconds, or $null when it is not a day-time duration (years,
 # months, weeks, fractions and signs are not).
 $script:PreferenceScheduledTaskSeconds = {
+    [CmdletBinding()]
     param ([string]$Duration)
 
     $pattern = '^P(?=[0-9]|T[0-9])(?:([0-9]{1,9})D)?' +
@@ -240,6 +243,7 @@ $script:PreferenceScheduledTaskSeconds = {
 
 # What is wrong with a duration for a field, or $null: not a duration, or outside the field's range.
 $script:PreferenceScheduledTaskDurationProblem = {
+    [CmdletBinding()]
     param ([string]$Duration, [string]$Name)
 
     $seconds = & $script:PreferenceScheduledTaskSeconds -Duration $Duration
@@ -259,6 +263,7 @@ $script:PreferenceScheduledTaskDurationProblem = {
 # Decision 173: what is wrong with a time, or $null. A time is a date and a time to the second, with
 # no zone, or a trailing Z where Zone allows it.
 $script:PreferenceScheduledTaskTimeProblem = {
+    [CmdletBinding()]
     param ([string]$Time, [bool]$Zone)
 
     $digits = $Time
@@ -281,6 +286,7 @@ $script:PreferenceScheduledTaskTimeProblem = {
 
 # What is wrong with an account name, or $null: it is a name, kept as written (decision 174).
 $script:PreferenceScheduledTaskAccountProblem = {
+    [CmdletBinding()]
     param ([string]$Account)
 
     if ($Account.Length -eq 0) {
@@ -292,6 +298,7 @@ $script:PreferenceScheduledTaskAccountProblem = {
 
 # A list in a stable order, for meaning: sets compare whatever order they are written in.
 $script:PreferenceScheduledTaskSorted = {
+    [CmdletBinding()]
     param ([object[]]$Value)
 
     $list = [System.Collections.Generic.List[string]]::new()
@@ -307,6 +314,7 @@ $script:PreferenceScheduledTaskSorted = {
 # A task's fields as they mean, recursively: durations as seconds, accounts in lower case, sets
 # sorted, a task description of only whitespace as '' (decision 186).
 $script:PreferenceScheduledTaskCanonical = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Name)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -339,6 +347,7 @@ $script:PreferenceScheduledTaskCanonical = {
 # One scheduled task, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167); Author is the held one, or null for a declared task (decision 177).
 $script:PreferenceScheduledTaskNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceScheduledTaskAction | Where-Object -FilterScript {
@@ -368,6 +377,7 @@ $script:PreferenceScheduledTaskNew = {
 # What a scheduled task means: its kind, name, action, task by meaning, Common tab and targets, so
 # two are equal exactly when they mean the same. Image follows the action; Author is stamped.
 $script:PreferenceScheduledTaskMeaning = {
+    [CmdletBinding()]
     param ([object]$ScheduledTask)
 
     # Decision 188: a delete means its name; the task GPMC stores with it is not compared.
@@ -392,6 +402,7 @@ $script:PreferenceScheduledTaskMeaning = {
 
 # How a drift item names a scheduled task: its name and its position.
 $script:PreferenceScheduledTaskSubject = {
+    [CmdletBinding()]
     param ([object]$ScheduledTask)
 
     "$($ScheduledTask.Name) at $($ScheduledTask.Position)"
@@ -404,6 +415,7 @@ $script:PreferenceScheduledTaskRerun = (
 # A held element's children by name, each once: refused when one is not listed or is written twice,
 # when a required one is missing, when it holds text beside them, or has an attribute not listed.
 $script:PreferenceScheduledTaskChildren = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [string[]]$Required, [string[]]$Optional, [string[]]$Attribute,
         [scriptblock]$Refuse, [string]$Repeated = '')
 
@@ -449,6 +461,7 @@ $script:PreferenceScheduledTaskChildren = {
 
 # A held leaf element's text, '' for none; refused when it has attributes or children.
 $script:PreferenceScheduledTaskText = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [scriptblock]$Refuse)
 
     if (@($Node.Attribute).Count -gt 0 -or @($Node.Child).Count -gt 0) {
@@ -460,6 +473,7 @@ $script:PreferenceScheduledTaskText = {
 
 # A held true-or-false element.
 $script:PreferenceScheduledTaskHeldFlag = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [scriptblock]$Refuse)
 
     $text = & $script:PreferenceScheduledTaskText -Node $Node -Path $Path -Refuse $Refuse
@@ -473,6 +487,7 @@ $script:PreferenceScheduledTaskHeldFlag = {
 
 # A held duration element, checked against its field's range (decision 180).
 $script:PreferenceScheduledTaskHeldDuration = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [string]$Name, [scriptblock]$Refuse)
 
     $text = & $script:PreferenceScheduledTaskText -Node $Node -Path $Path -Refuse $Refuse
@@ -487,6 +502,7 @@ $script:PreferenceScheduledTaskHeldDuration = {
 
 # A held whole number from Low to High, written as digits without a leading zero.
 $script:PreferenceScheduledTaskHeldNumber = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [int]$Low, [int]$High, [scriptblock]$Refuse)
 
     $text = & $script:PreferenceScheduledTaskText -Node $Node -Path $Path -Refuse $Refuse
@@ -500,6 +516,7 @@ $script:PreferenceScheduledTaskHeldNumber = {
 
 # A held list of named empty elements (days, months) as their declared names, in file order.
 $script:PreferenceScheduledTaskHeldNames = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [System.Collections.IDictionary]$Name, [scriptblock]$Refuse)
 
     $children = & $script:PreferenceScheduledTaskChildren -Node $Node -Path $Path -Required @() -Optional @(
@@ -528,6 +545,7 @@ $script:PreferenceScheduledTaskHeldNames = {
 # A held list of numbered elements (Day, Week) as numbers, and whether it names Last. The element
 # repeats, one per number, where every other child is held once.
 $script:PreferenceScheduledTaskHeldNumbers = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [string]$Element, [int]$High, [scriptblock]$Refuse)
 
     $childArgs = @{ Node = $Node; Path = $Path; Required = @(); Optional = @(); Attribute = @() }
@@ -557,6 +575,7 @@ $script:PreferenceScheduledTaskHeldNumbers = {
 # A held repetition, as its declaration: interval, duration ('' for indefinitely; decision 180) and
 # stopAtDurationEnd.
 $script:PreferenceScheduledTaskHeldRepetition = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [scriptblock]$Refuse)
 
     $childArgs = @{
@@ -594,6 +613,7 @@ $script:PreferenceScheduledTaskHeldRepetition = {
 
 # A held trigger, as its declaration (decisions 170, 173, 179, 185).
 $script:PreferenceScheduledTaskHeldTrigger = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [scriptblock]$Refuse)
 
     $kind = $null
@@ -850,6 +870,7 @@ $script:PreferenceScheduledTaskHeldTrigger = {
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceScheduledTaskValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -865,6 +886,7 @@ $script:PreferenceScheduledTaskValue = {
 
 # The declared name a stored one has in a table, or $null.
 $script:PreferenceScheduledTaskDeclared = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Table, [string]$Stored)
 
     $found = $null
@@ -881,6 +903,7 @@ $script:PreferenceScheduledTaskDeclared = {
 # A held principal, as its declaration (decision 175): interactive and s4u name a user, group a
 # group, and each a run level.
 $script:PreferenceScheduledTaskHeldPrincipal = {
+    [CmdletBinding()]
     param ([object]$Node, [scriptblock]$Refuse)
 
     $path = 'Task/Principals/Principal'
@@ -956,6 +979,7 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
 # A held Settings, as its declaration; an immediate task's fixed two are checked, not declared
 # (decision 178).
 $script:PreferenceScheduledTaskHeldSettings = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Kind, [string]$Compatibility, [scriptblock]$Refuse)
 
     $path = 'Task/Settings'
@@ -1094,6 +1118,7 @@ $script:PreferenceScheduledTaskHeldSettings = {
 
 # A held Task, as its declaration (decision 184).
 $script:PreferenceScheduledTaskHeldTask = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Kind, [scriptblock]$Refuse)
 
     $taskArgs = @{
@@ -1263,6 +1288,7 @@ $script:PreferenceScheduledTaskHeldTask = {
 # A declared map's keys, each listed and present: refused when it is not a map, or has a key not
 # listed or misses one.
 $script:PreferenceScheduledTaskMap = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Path, [string[]]$Key, [scriptblock]$Refuse)
 
     if ($Value -isnot [System.Collections.IDictionary]) {
@@ -1285,6 +1311,7 @@ $script:PreferenceScheduledTaskMap = {
 # A declared value checked by kind: text, a flag, a duration or time ('' allowed when Blank), a
 # whole number, an account, or a name from a table. Returns the value as held reads give it.
 $script:PreferenceScheduledTaskCheck = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Path, [string]$As, [bool]$Blank, [object]$Range, [scriptblock]$Refuse)
 
     $name = @($Path -split '\.')[-1]
@@ -1340,6 +1367,7 @@ $script:PreferenceScheduledTaskCheck = {
 
 # A declared list of names from a table, or of numbers to High, each once; Empty allows none.
 $script:PreferenceScheduledTaskCheckList = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Path, [object]$Table, [int]$High, [bool]$Empty, [scriptblock]$Refuse)
 
     if ($Value -isnot [System.Collections.IList]) {
@@ -1373,6 +1401,7 @@ $script:PreferenceScheduledTaskCheckList = {
 # A declared repetition: '' for none, or interval, duration ('' for indefinitely) and
 # stopAtDurationEnd.
 $script:PreferenceScheduledTaskDeclaredRepetition = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Path, [scriptblock]$Refuse)
 
     if ($Value -is [string] -and $Value.Length -eq 0) {
@@ -1396,6 +1425,7 @@ $script:PreferenceScheduledTaskDeclaredRepetition = {
 
 # A declared trigger (decisions 170, 173, 179, 185), in the shape held reads give.
 $script:PreferenceScheduledTaskDeclaredTrigger = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Path, [scriptblock]$Refuse)
 
     if ($Value -isnot [System.Collections.IDictionary]) {
@@ -1476,6 +1506,7 @@ $script:PreferenceScheduledTaskDeclaredTrigger = {
 
 # A declared task (decision 184), in the shape held reads give.
 $script:PreferenceScheduledTaskDeclaredTask = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Kind, [scriptblock]$Refuse)
 
     $taskKeys = @($script:PreferenceScheduledTaskTaskField | Where-Object -FilterScript {
@@ -1646,6 +1677,7 @@ $script:PreferenceScheduledTaskDeclaredTask = {
 
 # A node, for the writer.
 $script:PreferenceScheduledTaskElement = {
+    [CmdletBinding()]
     param ([string]$Name, [object]$Text, [object[]]$Child, [object[]]$Attribute)
 
     [pscustomobject]@{
@@ -1663,6 +1695,7 @@ $script:PreferenceScheduledTaskElement = {
 
 # A trigger's elements, in the order GPMC writes a new one's (probe stages 2, 3, 6 and 9).
 $script:PreferenceScheduledTaskTriggerNode = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Trigger)
 
     $element = $script:PreferenceScheduledTaskElement
@@ -1791,6 +1824,7 @@ $script:PreferenceScheduledTaskTriggerNode = {
 # (decision 177). A delete states no task (decision 188): it keeps the Properties of the first held
 # task of its kind and name, as GPMC's flip to Delete does (probe stage 16), else takes a-delete's.
 $script:PreferenceScheduledTaskNode = {
+    [CmdletBinding()]
     param ([object]$ScheduledTask, [string]$Uid, [string]$Changed, [string]$Author, [object[]]$Held = @())
 
     $element = $script:PreferenceScheduledTaskElement
@@ -2017,10 +2051,15 @@ $script:PreferenceScheduledTaskNode = {
     }
 }
 
+# An account holding a preference variable, such as the XP conversion's '%LogonDomain%\%LogonUser%',
+# is expanded by the client when the task registers, so plan does not look it up (decision 545).
+$script:PreferenceScheduledTaskVariable = '%[A-Za-z]+%'
+
 # Every account name a GPO definition's content declares in scheduled tasks, for plan's lookup
 # (decision 174): each principal's userId and groupId and each trigger's userId. Read leniently,
 # since load refuses what is malformed; a delete declares no task (decision 188).
 $script:PreferenceScheduledTaskDeclaredAccount = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -2045,7 +2084,8 @@ $script:PreferenceScheduledTaskDeclaredAccount = {
                     foreach ($field in $script:PreferenceScheduledTaskAccountField) {
                         $account = if ($holder -is $map) { $holder[$field] } else { $null }
 
-                        if ($account -is [string] -and $account.Length -gt 0) {
+                        if ($account -is [string] -and $account.Length -gt 0 -and
+                            $account -notmatch $script:PreferenceScheduledTaskVariable) {
                             $account
                         }
                     }
@@ -2058,6 +2098,7 @@ $script:PreferenceScheduledTaskDeclaredAccount = {
 # Decision 174 on a side's declared tasks: each account a task names must resolve to an account, or
 # a client fails to register the task on every targeted machine, invisibly.
 $script:PreferenceScheduledTaskAccountCheck = {
+    [CmdletBinding()]
     param ([object[]]$ScheduledTask, [System.Collections.IDictionary]$NtAccountSid, [string]$Part)
 
     $adr = $script:PreferenceScheduledTaskAdr
@@ -2083,7 +2124,8 @@ $script:PreferenceScheduledTaskAccountCheck = {
             foreach ($pair in $named) {
                 $account = $pair[1]
 
-                if (-not [string]::IsNullOrEmpty($account)) {
+                if (-not [string]::IsNullOrEmpty($account) -and
+                    $account -notmatch $script:PreferenceScheduledTaskVariable) {
                     if (-not $NtAccountSid.Contains($account)) {
                         $text = "No SID lookup result for '$account'"
                         throw [GpoHammerException]::new($text, 'Precondition', $adr)
@@ -2136,6 +2178,7 @@ $script:PreferenceScheduledTaskXpHiddenVersion = @('XP', '2K3', '2K3R2')
 # A whole number attribute from Low to High, written as digits (leading zeros allowed: GPMC pads), or
 # $null when it is absent and not Needed.
 $script:PreferenceScheduledTaskXpWhole = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [string]$Field, [long]$Low, [long]$High, [bool]$Needed,
         [scriptblock]$Refuse)
 
@@ -2156,6 +2199,7 @@ $script:PreferenceScheduledTaskXpWhole = {
 
 # A 0-or-1 attribute as true or false; absent is Default.
 $script:PreferenceScheduledTaskXpFlag = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Path, [string]$Field, [bool]$Default, [scriptblock]$Refuse)
 
     $held = & $script:PreferenceScheduledTaskValue -Node $Node -Name $Field
@@ -2174,6 +2218,7 @@ $script:PreferenceScheduledTaskXpFlag = {
 # A length in seconds as a Task Scheduler duration, in days, hours, minutes and seconds (PT10M, PT1H,
 # PT7H45M, P1D), as a GPMC-written value reads.
 $script:PreferenceScheduledTaskXpDuration = {
+    [CmdletBinding()]
     param ([long]$Seconds)
 
     $days = [long][math]::Floor($Seconds / 86400)
@@ -2210,6 +2255,7 @@ $script:PreferenceScheduledTaskXpDuration = {
 
 # The names whose bit is set in a mask, in the order of the bits.
 $script:PreferenceScheduledTaskXpBitName = {
+    [CmdletBinding()]
     param ([long]$Mask, [string[]]$Order)
 
     $names = @(for ($bit = 0; $bit -lt $Order.Count; $bit++) {
@@ -2224,6 +2270,7 @@ $script:PreferenceScheduledTaskXpBitName = {
 # uses are read: GPMC's dialog leaves the previous schedule's on the next. Emits the trigger, whether it
 # has an end, and an IDLE trigger's idle minutes (dropped, item 7).
 $script:PreferenceScheduledTaskXpTrigger = {
+    [CmdletBinding()]
     param ([object]$Node, [int]$Index, [scriptblock]$Refuse)
 
     $path = "Properties/Triggers/Trigger[$Index]"
@@ -2390,6 +2437,7 @@ $script:PreferenceScheduledTaskXpTrigger = {
 # and 7): the task is disabled, no limit unless maxRunTime says, a battery flag absent is 1 and every
 # other absent flag 0. Emits what the conversion drops, as the text of its note.
 $script:PreferenceScheduledTaskXpSettings = {
+    [CmdletBinding()]
     param ([object]$Node, [System.Collections.IDictionary]$Settings, [bool]$Immediate, [bool]$HasEnd,
         [scriptblock]$Refuse)
 
@@ -2462,6 +2510,7 @@ $script:PreferenceScheduledTaskXpSettings = {
 # Whether a node is the hidden FilterCollection an XP Immediate Task carries: hidden, AND, not off,
 # holding exactly the three FilterOs rows (NT; XP, 2K3, 2K3R2; the second and third OR).
 $script:PreferenceScheduledTaskXpHiddenFilterIs = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     $is = {
@@ -2499,6 +2548,7 @@ $script:PreferenceScheduledTaskXpHiddenFilterIs = {
 # Windows 7 default of its side with the item's fields laid over it, settings.enabled false, and
 # Converted saying what the conversion changes. Emits the GpoHammer.PreferenceScheduledTask.
 $script:PreferenceScheduledTaskXpItem = {
+    [CmdletBinding()]
     param ([object]$Item, [string]$Side, [string]$Where, [scriptblock]$Refuse,
         [System.Collections.IDictionary]$NtAccountName)
 

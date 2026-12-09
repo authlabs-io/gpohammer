@@ -58,6 +58,7 @@ $script:BlueprintFixedRidName = @{
 # { sid } { sid, name } where Account names the SID, a certificate's placeholder its file; text keeps
 # each ${valueNN} as written.
 $script:BlueprintReportValue = {
+    [CmdletBinding()]
     param ([object]$Value, [System.Collections.IDictionary]$Account)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -98,6 +99,7 @@ $script:BlueprintReportValue = {
 # header, its WMI filter by name, each value shaped by BlueprintReportValue with Account, the
 # well-known SIDs' names.
 $script:BlueprintReportContent = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [System.Collections.IDictionary]$Account)
 
     $shaped = [ordered]@{}
@@ -183,6 +185,7 @@ $script:BlueprintSnippet = 40
 # backslash (CONTOSO\svc_backup, \\CONTOSO\SYSVOL, not a registry key's Policies\CONTOSO\), a distinguished name
 # ending in the domain's whole, and a domain SID with its RID.
 $script:BlueprintPattern = {
+    [CmdletBinding()]
     param ([object]$Domain)
 
     $options = [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
@@ -206,6 +209,7 @@ $script:BlueprintPattern = {
 # $null: the NetBIOS name (its pattern matches it alone), the DNS name with no host before it, and
 # the distinguished name with no RDN before it (a leading RDN adds a comma, escaped ones more).
 $script:BlueprintDomainName = {
+    [CmdletBinding()]
     param ([string]$Found, [object]$Domain)
 
     if ($Found -ieq $Domain.NetBiosName) {
@@ -222,6 +226,7 @@ $script:BlueprintDomainName = {
 # (decision 418); else the next number of its prefix, in order of first appearance (decision 119
 # item 2), above every kept one.
 $script:BlueprintPlaceholder = {
+    [CmdletBinding()]
     param ([object]$State, [string]$Prefix, [string]$Key, [object]$Value)
 
     $seen = $State.Seen[$Prefix]
@@ -244,6 +249,7 @@ $script:BlueprintPlaceholder = {
 # The name of a kept placeholder not yet taken whose value is this one (decision 418), or nothing:
 # an account name and a thumbprint ignore case, value text does not.
 $script:BlueprintKeptName = {
+    [CmdletBinding()]
     param ([object]$State, [string]$Prefix, [object]$Value)
 
     $compare = [StringComparison]::OrdinalIgnoreCase
@@ -275,6 +281,7 @@ $script:BlueprintKeptName = {
 # for the domain's own name (decision 349). A string that already holds '${' is refused (decision
 # 119 item 10).
 $script:BlueprintText = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Location, [bool]$Key, [object]$State)
 
     if ($Text.Contains('${')) {
@@ -300,6 +307,7 @@ $script:BlueprintText = {
 
 # Text with each part that names the domain replaced by its placeholder; nothing else changes.
 $script:BlueprintReplace = {
+    [CmdletBinding()]
     param ([string]$Text, [object]$State)
 
     $found = [List[System.Text.RegularExpressions.Match]]::new()
@@ -336,6 +344,7 @@ $script:BlueprintReplace = {
 # Each script entry naming a stored script's file (decision 202), in the order written:
 # <side>.scripts.<event>.<list>[] with file:, in a GPO definition or a blueprint alike.
 $script:BlueprintScriptEntry = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($side in 'computer', 'user') {
@@ -357,6 +366,7 @@ $script:BlueprintScriptEntry = {
 
 # Each stored script's file name the content names, once each, ignoring case, in the order written.
 $script:BlueprintScriptName = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $named = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -372,6 +382,7 @@ $script:BlueprintScriptName = {
 # rest is exact UTF-16, else byte for byte (ISO-8859-1), which keeps ANSI and UTF-8 exact since the
 # domain's names are ASCII. Encoding and Preamble turn it back ($script:BlueprintScriptByte).
 $script:BlueprintScriptText = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $read = [pscustomobject]@{
@@ -401,6 +412,7 @@ $script:BlueprintScriptText = {
 
 # A script file's bytes from its text, as $script:BlueprintScriptText read them.
 $script:BlueprintScriptByte = {
+    [CmdletBinding()]
     param ([object]$Read, [string]$Text)
 
     , [byte[]]($Read.Preamble + $Read.Encoding.GetBytes($Text))
@@ -408,6 +420,7 @@ $script:BlueprintScriptByte = {
 
 # The line a position of a text is on, counted from 1.
 $script:BlueprintLine = {
+    [CmdletBinding()]
     param ([string]$Text, [int]$Index)
 
     $line = 1
@@ -422,6 +435,7 @@ $script:BlueprintLine = {
 # Each script file rewritten with the domain's names as placeholders (decision 350), sharing the
 # body's header; a script that already holds a placeholder's own text is an error.
 $script:BlueprintScriptRewrite = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$ScriptFile, [object]$State)
 
     $rewritten = [ordered]@{}
@@ -445,6 +459,7 @@ $script:BlueprintScriptRewrite = {
 
 # A value carrying a comment, as Set-DeclarationText writes it.
 $script:BlueprintComment = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Comment)
 
     [pscustomobject]@{ PSTypeName = $script:BlueprintCommented; Value = $Value; Comment = $Comment }
@@ -452,6 +467,7 @@ $script:BlueprintComment = {
 
 # An account name without the domain's own NetBIOS name, as the target domain will spell it.
 $script:BlueprintAccount = {
+    [CmdletBinding()]
     param ([string]$Name, [object]$State)
 
     $own = $State.Domain.NetBiosName + '\'
@@ -468,6 +484,7 @@ $script:BlueprintAccount = {
 # local name held bare as { name }; any other as { placeholder } named by its class; a bare name with
 # no class as { name: '${valueNN}' } (decision 351).
 $script:BlueprintPrincipal = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Principal, [string]$Location, [object]$State)
 
     $sid = $null
@@ -548,6 +565,7 @@ $script:BlueprintPrincipal = {
 # A certificate entry as a blueprint writes it (decision 119 items 4 and 21): its file and thumbprint
 # become a cert placeholder, one per thumbprint; its store, owner and key provider stay.
 $script:BlueprintCertificate = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [string]$Shape, [string]$Location, [object]$State)
 
     $thumbprint = [string]$Entry['thumbprint']
@@ -573,6 +591,7 @@ $script:BlueprintCertificate = {
 # Whether a later entry repeats an allow entry exactly, with no deny between them. The later copy
 # grants the same, so the blueprint leaves this one out, as AD stores the list (decision 271).
 $script:BlueprintCustomRepeated = {
+    [CmdletBinding()]
     param ([object[]]$Entry, [int]$At)
 
     $first = $Entry[$At]
@@ -595,6 +614,7 @@ $script:BlueprintCustomRepeated = {
 # with an empty last field, once its trustee is checked to be the principal. A repeated allow entry is
 # left out (decision 271).
 $script:BlueprintCustom = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [string]$Location, [object]$State)
 
     $where = "$Location.principal"
@@ -633,6 +653,7 @@ $script:BlueprintCustom = {
 
 # One value of the definition as the blueprint writes it.
 $script:BlueprintNode = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Shape, [string]$Location, [object]$State)
 
     if ($Shape -ceq $script:BlueprintCustomShape) {
@@ -975,6 +996,8 @@ $script:BlueprintReferencePattern = '\$\{(value[0-9]{2,}|' + (@($script:Blueprin
 # The permissions New-GPO gives a GPO, as blueprint principals (decision 353): what export wrote for
 # a GPO left at them (2026-11-05). CREATOR OWNER is never declared.
 $script:BlueprintNewGpoPermission = {
+    [CmdletBinding()]
+    param ()
     $full = 'EditDeleteModifySecurity'
 
     [ordered]@{
@@ -993,6 +1016,7 @@ $script:BlueprintNewGpoPermission = {
 # with New-GPO's where a GPO definition holds them: before its settings (decision 353). A
 # blueprint's own permissions replace the stand-in in place.
 $script:BlueprintWithNewGpoPermission = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $with = [ordered]@{}
@@ -1016,6 +1040,7 @@ $script:BlueprintWithNewGpoPermission = {
 # placeholder by the target domain's name. A reference with no text given is an error, and stays as
 # written.
 $script:BlueprintFill = {
+    [CmdletBinding()]
     param ([string]$Text, [System.Collections.IDictionary]$Placeholder, [object]$State)
 
     $filled = [System.Text.StringBuilder]::new()
@@ -1042,6 +1067,7 @@ $script:BlueprintFill = {
 
 # A resolution the caller gave, or an error naming what is missing.
 $script:BlueprintResolved = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Map, [string]$Key, [string]$What, [object]$State)
 
     if ($Map.Contains($Key)) {
@@ -1055,6 +1081,7 @@ $script:BlueprintResolved = {
 # A blueprint principal as the definition writes it (items 27.4 to 27.7): a placeholder, a fixed RID
 # and a well-known SID become { sid, name } as resolved; a built-in { name } is copied.
 $script:BlueprintDefinitionPrincipal = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Principal, [object]$State)
 
     $resolved = $null
@@ -1095,6 +1122,7 @@ $script:BlueprintDefinitionPrincipal = {
 # A blueprint certificate entry as the definition writes it (item 27.10): its placeholder becomes the
 # file and thumbprint resolved; its store, owner and key provider stay.
 $script:BlueprintDefinitionCertificate = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [string]$Shape, [object]$State)
 
     $key = [string]$Entry['placeholder']
@@ -1120,6 +1148,7 @@ $script:BlueprintDefinitionCertificate = {
 # A blueprint custom entry as the definition writes it: its principal resolved, and the principal's
 # SID as each entry's trustee.
 $script:BlueprintDefinitionCustom = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [object]$State)
 
     $principal = & $script:BlueprintDefinitionPrincipal -Principal $Entry['principal'] -State $State
@@ -1140,6 +1169,7 @@ $script:BlueprintDefinitionCustom = {
 
 # One value of the blueprint as the definition writes it.
 $script:BlueprintDefinitionNode = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Shape, [object]$State)
 
     if ($Shape -ceq $script:BlueprintCustomShape) {

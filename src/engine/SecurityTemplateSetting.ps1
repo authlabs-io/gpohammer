@@ -42,6 +42,7 @@ $script:SettingKeyRoots = @('MACHINE\', 'USERS\', 'CLASSES_ROOT\')
 # one access list compare equal (decision 120 item 7, closing PRD-0005 decision 5's note). No domain
 # SID: the list applies on the client, and a domain alias compares as written.
 $script:SettingSddlKey = {
+    [CmdletBinding()]
     param ([string]$Sddl)
 
     Set-SecurityDescriptor -SecurityDescriptor (Get-SecurityDescriptor -Text $Sddl)
@@ -81,6 +82,7 @@ $script:SettingDriftOrder = @(
 
 # Import's reason for a dead SID, which plan's drift item carries as well (project decision 49).
 $script:SettingDeadSidReason = {
+    [CmdletBinding()]
     param ([string]$Sid)
 
     "$Sid resolves to no account; apply removes it"
@@ -88,6 +90,7 @@ $script:SettingDeadSidReason = {
 
 # One principal: a SID with its name, or a bare name with no SID.
 $script:SettingPrincipal = {
+    [CmdletBinding()]
     param ([object]$Sid, [object]$Name)
 
     [pscustomobject]@{
@@ -99,6 +102,7 @@ $script:SettingPrincipal = {
 
 # What a principal is compared by: its SID, or its bare name ignoring case.
 $script:SettingPrincipalId = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     if ([string]::IsNullOrEmpty($Principal.Sid)) {
@@ -110,6 +114,7 @@ $script:SettingPrincipalId = {
 
 # How a principal is written in the file: '*SID', or the bare name.
 $script:SettingPrincipalText = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     if ([string]::IsNullOrEmpty($Principal.Sid)) {
@@ -121,6 +126,7 @@ $script:SettingPrincipalText = {
 
 # The section name as this layer spells it, or $null when the section is not supported.
 $script:SettingSectionName = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $found = $null
@@ -136,6 +142,7 @@ $script:SettingSectionName = {
 
 # Every principal a setting names, its group included.
 $script:SettingPrincipals = {
+    [CmdletBinding()]
     param ([object]$Setting)
 
     if ($Setting.Kind -in 'PrincipalList', 'GroupMembership') {
@@ -152,6 +159,7 @@ $script:SettingPrincipals = {
 # entries, the sections $script:SettingPrincipals reads. Read leniently and each SID once, since
 # load refuses what is malformed.
 $script:SecurityTemplateDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -190,6 +198,7 @@ $script:SecurityTemplateDeclaredSid = {
 # A Registry Values type 7 list: bare commas separate items, and a quoted '","' is a literal comma
 # (probe-sec-03). Quotes are syntax only; an odd number of them is not a list.
 $script:SettingMultiString = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Key, [string]$Category)
 
     $items = [List[string]]::new()
@@ -208,8 +217,8 @@ $script:SettingMultiString = {
     }
 
     if ($quoted) {
-        $text = "Registry Values '$Key' type 7 data has an unclosed double quote"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        $errorText = "Registry Values '$Key' type 7 data has an unclosed double quote"
+        throw [GpoHammerException]::new($errorText, $Category, $script:SettingAdr)
     }
 
     if ($Text.Length -gt 0) {
@@ -222,6 +231,7 @@ $script:SettingMultiString = {
 # The caller's SID-to-name map as one case-insensitive dictionary. A generic Dictionary passed as an
 # IDictionary offers no callable Contains() in PowerShell, so lookups go through this copy only.
 $script:SettingNameMap = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Names)
 
     $map = [Dictionary[string, object]]::new($script:SettingCompare)
@@ -236,6 +246,7 @@ $script:SettingNameMap = {
 # A list's principals with their names from the map. A SID the map names $null or '' is dead: left
 # out and reported (ADR-0009 rule 7). A SID missing from the map is a refusal.
 $script:SettingResolve = {
+    [CmdletBinding()]
     param ([string]$Text, [System.Collections.IDictionary]$Names, [string]$Category)
 
     $alive = [List[object]]::new()
@@ -245,8 +256,8 @@ $script:SettingResolve = {
         if ([string]::IsNullOrEmpty($principal.Sid)) {
             $alive.Add($principal)
         } elseif (-not $Names.ContainsKey($principal.Sid)) {
-            $text = "No name lookup result for $($principal.Sid)"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+            $errorText = "No name lookup result for $($principal.Sid)"
+            throw [GpoHammerException]::new($errorText, 'Precondition', $script:SettingAdr)
         } elseif ([string]::IsNullOrEmpty($Names[$principal.Sid])) {
             $dead.Add($principal.Sid)
         } else {
@@ -263,6 +274,7 @@ $script:SettingResolve = {
 # One typed setting. Identity is what two settings are matched by: section and key, or section,
 # group and relation, compared ignoring case.
 $script:SettingNew = {
+    [CmdletBinding()]
     param ([hashtable]$Part)
 
     $setting = [ordered]@{
@@ -296,6 +308,7 @@ $script:SettingNew = {
 
 # One line of one section as a typed setting (Get-SecurityTemplateSetting's Line set).
 $script:SettingRead = {
+    [CmdletBinding()]
     param ([string]$Section, [object]$Line, [System.Collections.IDictionary]$Names, [string]$Category)
 
     $name = & $script:SettingSectionName -Name $Section
@@ -391,6 +404,9 @@ $script:SettingRead = {
         }
 
         & $script:SettingNew -Part $part
+    } elseif ($script:SettingKeys.string.PSObject.Properties.Name -contains $name -and
+        @($script:SettingKeys.string.$name) -contains $Line.Key) {
+        & $script:SettingText -Section $name -Line $Line -Category $Category
     } else {
         & $script:SettingInteger -Section $name -Line $Line -Category $Category
     }
@@ -398,6 +414,7 @@ $script:SettingRead = {
 
 # A Registry Values line: 'MACHINE\...=type,data' with type 1, 3 (captured shape), 4 or 7.
 $script:SettingRegistry = {
+    [CmdletBinding()]
     param ([object]$Line, [string]$Category)
 
     $key = $Line.Key
@@ -468,6 +485,7 @@ $script:SettingRegistry = {
 # (probe-sec-05, -06). Mode 0 propagate, 1 do not allow replacing, 2 replace. A key is under one of
 # the roots GPMC writes; the access list must be one the security descriptor codec reads.
 $script:SettingObject = {
+    [CmdletBinding()]
     param ([string]$Section, [object]$Line, [string]$Category)
 
     if ($Line.Kind -ne 'Entry' -or $Line.Value -notmatch $script:SettingServicePattern) {
@@ -485,7 +503,8 @@ $script:SettingObject = {
     }
 
     $rooted = @($script:SettingKeyRoots | Where-Object -FilterScript {
-            $objectPath.StartsWith($_, [StringComparison]::Ordinal)
+            $objectPath.StartsWith($_, [StringComparison]::Ordinal) -or
+            $objectPath -ceq $_.TrimEnd('\')
         })
 
     if ($Section -eq 'Registry Keys' -and $rooted.Count -eq 0) {
@@ -510,24 +529,34 @@ $script:SettingObject = {
     }
 }
 
+# A text key's line in an integer section (System Access's two local account names): GPMC writes the
+# value in double quotes (probe-sec-08), so an unquoted, empty or numeric value is refused.
+$script:SettingText = {
+    [CmdletBinding()]
+    param ([string]$Section, [object]$Line, [string]$Category)
+
+    if ($Line.Value -notmatch '^"([^"]+)"$') {
+        $text = "[$Section] key '$($Line.Key)' value '$($Line.Value)' is not text in double quotes"
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+    }
+
+    & $script:SettingNew -Part @{
+        Section = $Section
+        Kind    = 'Text'
+        Key     = $Line.Key
+        Value   = $Matches[1]
+        Line    = $Line
+    }
+}
+
 # An integer section line: System Access, Kerberos Policy, Event Audit or an event log, keys from
 # MS-GPSB 2.2.
 $script:SettingInteger = {
+    [CmdletBinding()]
     param ([string]$Section, [object]$Line, [string]$Category)
 
     $key = $Line.Key
     $value = $Line.Value
-    $uncaptured = @()
-
-    if ($script:SettingKeys.uncaptured.PSObject.Properties.Name -contains $Section) {
-        $uncaptured = @($script:SettingKeys.uncaptured.$Section)
-    }
-
-    if ($uncaptured -contains $key) {
-        $text = "[$Section] key '$key' is not supported: no capture shows its value shape"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
-    }
-
     if (@($script:SettingKeys.integer.$Section) -notcontains $key) {
         $text = "[$Section] key '$key' is not one MS-GPSB 2.2 lists"
         throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
@@ -552,6 +581,7 @@ $script:SettingInteger = {
 # The declared settings of one section the template does not hold yet, in declaration order, each
 # marked used. A restricted group's Memberof comes before its Members (PRD-0005 decision 4).
 $script:SettingAppend = {
+    [CmdletBinding()]
     param ([object[]]$Order, [string]$Section, [HashSet[string]]$Used)
 
     $groups = [List[string]]::new()
@@ -905,6 +935,10 @@ function New-SecurityTemplateSetting {
         .PARAMETER Integer
             The integer setting's value.
 
+        .PARAMETER TextValue
+            The text setting's value (System Access's NewAdministratorName or NewGuestName), written in
+            double quotes as GPMC writes it; a double quote in it is refused.
+
         .PARAMETER Right
             The user right, for example SeBackupPrivilege.
 
@@ -961,18 +995,25 @@ function New-SecurityTemplateSetting {
     param (
         # An integer section.
         [Parameter(Mandatory, ParameterSetName = 'Integer')]
+        [Parameter(Mandatory, ParameterSetName = 'Text')]
         [ValidateSet('System Access', 'Kerberos Policy', 'Event Audit',
             'Application Log', 'Security Log', 'System Log')]
         [string]$Section,
 
         # The integer setting's key.
         [Parameter(Mandatory, ParameterSetName = 'Integer')]
+        [Parameter(Mandatory, ParameterSetName = 'Text')]
         [ValidateNotNullOrEmpty()]
         [string]$Key,
 
         # The integer setting's value.
         [Parameter(Mandatory, ParameterSetName = 'Integer')]
         [long]$Integer,
+
+        # The text setting's value, written in double quotes.
+        [Parameter(Mandatory, ParameterSetName = 'Text')]
+        [ValidateNotNullOrEmpty()]
+        [string]$TextValue,
 
         # The user right.
         [Parameter(Mandatory, ParameterSetName = 'Right')]
@@ -1061,6 +1102,9 @@ function New-SecurityTemplateSetting {
                     'Integer' {
                         @{ Section = $Setting.Section; Key = $Setting.Key; Integer = $Setting.Value }
                     }
+                    'Text' {
+                        @{ Section = $Setting.Section; Key = $Setting.Key; TextValue = $Setting.Value }
+                    }
                     'PrincipalList' {
                         @{ Right = $Setting.Key; Principal = @($Setting.Value) }
                     }
@@ -1115,6 +1159,15 @@ function New-SecurityTemplateSetting {
             'Integer' {
                 $lineSection = $Section
                 $raw = "$Key = $Integer"
+            }
+            'Text' {
+                if ($TextValue.Contains('"')) {
+                    $message = "[$Section] key '$Key' cannot be written: its value contains a double quote"
+                    throw [GpoHammerException]::new($message, 'Schema', $script:SettingAdr)
+                }
+
+                $lineSection = $Section
+                $raw = "$Key = " + '"' + $TextValue + '"'
             }
             'Service' {
                 if ($Service.Contains('"') -or $Sddl.Contains('"')) {
@@ -1269,6 +1322,9 @@ function Test-SecurityTemplateSetting {
             }
             'Integer' {
                 $Current.Value -eq $Desired.Value
+            }
+            'Text' {
+                [string]::Equals($Current.Value, $Desired.Value, [StringComparison]::Ordinal)
             }
             default {
                 $want = [HashSet[string]]::new([string[]]@($Desired.Value | ForEach-Object -Process {

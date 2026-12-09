@@ -22,12 +22,16 @@ $script:InstallerScriptWaitMs = 20
 
 # The pwsh that runs the script: this process's own. A spec replaces it.
 $script:InstallerScriptHost = {
+    [CmdletBinding()]
+    param ()
     [System.Environment]::ProcessPath
 }
 
 # The encoding a child pwsh writes its lines in: the code page of its console, which, for a console with no
 # window, is the system's OEM code page (HKLM Nls\CodePage OEMCP: 437 on a machine whose culture says 850).
 $script:InstallerScriptEncoding = {
+    [CmdletBinding()]
+    param ()
     $codePage = 0
     $nls = 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage'
     $stored = Get-ItemProperty -LiteralPath $nls -Name 'OEMCP' -ErrorAction Ignore
@@ -41,6 +45,7 @@ $script:InstallerScriptEncoding = {
 
 # Takes the lines one stream of a running script has finished, from the state Start keeps. Emits them.
 $script:InstallerScriptDrain = {
+    [CmdletBinding()]
     param ([hashtable]$State, [string]$Stream)
 
     $taskKey = $Stream + 'Task'
@@ -62,6 +67,7 @@ $script:InstallerScriptDrain = {
 # the lines each stream printed since the last call, and, once both streams have ended, Done and the exit code.
 # Refuses when pwsh cannot be started. A spec replaces it.
 $script:InstallerScriptStart = {
+    [CmdletBinding()]
     param ([string]$Script, [string[]]$Argument = @())
 
     $program = & $script:InstallerScriptHost
@@ -121,6 +127,8 @@ $script:InstallerScriptStart = {
 
 # The DNS names of the domains of this computer's forest.
 $script:InstallerScriptForest = {
+    [CmdletBinding()]
+    param ()
     @((Get-ADForest -Current LocalComputer).Domains)
 }
 
@@ -128,6 +136,7 @@ $script:InstallerScriptForest = {
 # Refuses an exit code other than 0 or 4 (quoting its last error line), output that is not JSON, and JSON of
 # another format version.
 $script:InstallerScriptCheck = {
+    [CmdletBinding()]
     param ([string]$Script, [string[]]$Argument = @())
 
     $checked = Invoke-InstallerScript -Script $Script -ArgumentList (@('-Check') + @($Argument))

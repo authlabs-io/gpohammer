@@ -43,6 +43,7 @@ $script:ScriptsIniEmpty = [byte[]]@(0xFF, 0xFE, 0x0D, 0x00, 0x0A, 0x00)
 # Whether an ini's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
 # and section headers, as UTF-16LE after FF FE or as single-byte text without it.
 $script:ScriptsIniNoSetting = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {

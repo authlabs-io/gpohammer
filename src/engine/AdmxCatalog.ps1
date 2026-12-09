@@ -46,7 +46,8 @@ function ConvertTo-AdmxCatalog {
             policy of class Both. An entry has id (the declaration's RFC 9535 JSONPath, project
             decision 330), side, policy, label (GPMC's name), display (what a declaration's display
             holds), gpmc (the full GPMC path), node, description (the help text), unsupported
-            (import's reasons, empty when import takes it), presentation (the dialog's lines in
+            (import's reasons, in either state, empty when import takes it), states (Enabled,
+            Disabled, both or neither: the states no reason rules out), presentation (the dialog's lines in
             order, each { text } or { element }) and elements, in the dialog's order and then any
             element it does not show (PRD-0030). Each element has id, element, label (the
             presentation's, else the element id), type (the shape a declaration holds), the
@@ -125,6 +126,7 @@ function ConvertTo-AdmxCatalog {
 # describes. The policy name always sits in a single-quoted RFC 9535 string with \ and ' escaped, and
 # an element id that is not a plain name is written ['<id>'].
 $script:AdmxCatalogEntry = {
+    [CmdletBinding()]
     param ([object]$Definition, [string]$Side)
 
     $quoted = $Definition.Name.Replace('\', '\\').Replace("'", "\'")
@@ -243,6 +245,12 @@ $script:AdmxCatalogEntry = {
         }
     }
 
+    # The states a declaration can take: those no uncaptured shape rules out (ADR-0008 rule 8).
+    $offered = @(
+        if (@($Definition.UnsupportedEnabled).Count -eq 0) { 'Enabled' }
+        if (@($Definition.UnsupportedDisabled).Count -eq 0) { 'Disabled' }
+    )
+
     [ordered]@{
         id           = $id
         side         = $Side
@@ -253,6 +261,7 @@ $script:AdmxCatalogEntry = {
         node         = "$Side.policies.admin-templates"
         description  = $Definition.Explain
         unsupported  = @($Definition.Unsupported)
+        states       = $offered
         presentation = @($presentation)
         elements     = @($elements)
     }
@@ -263,6 +272,7 @@ $script:AdmxCatalogEntry = {
 # showed (project decision 425): a_b before aa, co-op before coal, an accented letter beside its
 # own, item10 before item9. Texts equal but for case keep their ADML order (a stable sort).
 $script:AdmxCatalogSuggestion = {
+    [CmdletBinding()]
     param ([object]$Element)
 
     $texts = [System.Collections.Generic.List[string]]::new()

@@ -25,6 +25,7 @@ $script:TeamsFileReader = [pscustomobject]@{
 
 # One value with its position: Value, Line and Column, the value's own (the key's when Key is set).
 $script:TeamsFileValue = {
+    [CmdletBinding()]
     param ([object]$Entry, [object]$Value, [string[]]$Segment, [bool]$Key = $false)
 
     $position = & $script:DeclarationPosition -Root $Entry.Root -Segment $Segment -Key $Key
@@ -38,6 +39,7 @@ $script:TeamsFileValue = {
 
 # A list of strings at a path, each with its position, as an array (empty when the key is absent).
 $script:TeamsFileList = {
+    [CmdletBinding()]
     param ([object]$Entry, [object]$Parent, [string]$Name, [string[]]$Segment)
 
     $items = [System.Collections.Generic.List[object]]::new()
@@ -56,6 +58,7 @@ $script:TeamsFileList = {
 
 # The GpoHammer.TeamsFile for a parse that passed the schema.
 $script:TeamsFileObject = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     $content = $Entry.Content
@@ -114,6 +117,7 @@ $script:TeamsFileObject = {
 # ScopesFileReadAll does: Errors, its error records, each with its Adr, and Entry, its parse, null for
 # no file or one with an error. Without Collect, a YAML syntax error refuses at once, its cause kept.
 $script:TeamsFileReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Collect)
 
     $errors = [System.Collections.Generic.List[object]]::new()

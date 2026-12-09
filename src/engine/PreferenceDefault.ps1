@@ -25,6 +25,7 @@ $script:PreferenceDefaultSide = [ordered]@{ computer = 'Machine'; user = 'User' 
 
 # A copy of a declared value: each map and list copied, so the caller's content is never changed.
 $script:PreferenceDefaultCopy = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -50,6 +51,7 @@ $script:PreferenceDefaultCopy = {
 
 # A default as a declaration holds it: a whole number as an int, an empty list as a new list.
 $script:PreferenceDefaultValue = {
+    [CmdletBinding()]
     param ([object]$Default)
 
     if ($Default -is [System.Collections.IList]) {
@@ -63,6 +65,7 @@ $script:PreferenceDefaultValue = {
 
 # Whether a value is a number of any width.
 $script:PreferenceDefaultNumber = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     $null -ne $Value -and [int][System.Type]::GetTypeCode($Value.GetType()) -ge 5 -and
@@ -72,6 +75,7 @@ $script:PreferenceDefaultNumber = {
 # Whether a declared value is a default: a tick box the same tick, a number the same number, text
 # the same text (case counts), a list empty when the default is.
 $script:PreferenceDefaultSame = {
+    [CmdletBinding()]
     param ([object]$Declared, [object]$Default)
 
     if ($Default -is [bool] -or $Declared -is [bool]) {
@@ -90,6 +94,7 @@ $script:PreferenceDefaultSame = {
 
 # A dotted field of an item: Found, and its Value when found.
 $script:PreferenceDefaultRead = {
+    [CmdletBinding()]
     param ([object]$Map, [string]$Field)
 
     $node = $Map
@@ -116,6 +121,7 @@ $script:PreferenceDefaultRead = {
 # The table's fields for an item of a type: its kind's, by the item's kind (a task's type); none
 # when the table has no such kind.
 $script:PreferenceDefaultField = {
+    [CmdletBinding()]
     param ([string]$Key, [System.Collections.IDictionary]$Item)
 
     $kind = ''
@@ -137,6 +143,7 @@ $script:PreferenceDefaultField = {
 # needs declared (needs) and at their values (when). Found, and the Default. A delete has only the
 # Common tab's. One field's entries never hold together (they differ by side or by a when value).
 $script:PreferenceDefaultFor = {
+    [CmdletBinding()]
     param ([object[]]$Fields, [string]$Field, [System.Collections.IDictionary]$Item, [string]$Side)
 
     $hit = $null
@@ -190,6 +197,7 @@ $script:PreferenceDefaultFor = {
 # item, 'a.' for the map at a): built once an item, as Put asked for it at each level of each field
 # took 13 of the 17 seconds one 90-item GPO cost (decision 396).
 $script:PreferenceDefaultOrder = {
+    [CmdletBinding()]
     param ([object[]]$Fields)
 
     $orders = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
@@ -217,6 +225,7 @@ $script:PreferenceDefaultOrder = {
 # table's order (Order, from PreferenceDefaultOrder) puts it among the keys already there. A field
 # under something not a map is left out.
 $script:PreferenceDefaultPut = {
+    [CmdletBinding()]
     param ([object]$Order, [System.Collections.IDictionary]$Item, [string]$Field, [object]$Value)
 
     $parts = @($Field -split '\.')
@@ -262,6 +271,7 @@ $script:PreferenceDefaultPut = {
 
 # Takes a dotted field out of an item, and each map that leaves empty.
 $script:PreferenceDefaultTake = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Item, [string]$Field)
 
     $parts = @($Field -split '\.')
@@ -284,6 +294,7 @@ $script:PreferenceDefaultTake = {
 
 # One item expanded or compacted: a copy, every default written out or left out.
 $script:PreferenceDefaultItem = {
+    [CmdletBinding()]
     param ([string]$Key, [string]$Side, [System.Collections.IDictionary]$Item, [bool]$Compact)
 
     $copy = & $script:PreferenceDefaultCopy -Value $Item
@@ -340,6 +351,7 @@ $script:PreferenceDefaultItem = {
 # A definition's content with each side's preference items expanded or compacted; everything else
 # the same values.
 $script:PreferenceDefaultContent = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [bool]$Compact)
 
     $result = [ordered]@{}

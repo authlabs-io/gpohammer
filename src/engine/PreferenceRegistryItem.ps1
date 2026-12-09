@@ -79,6 +79,7 @@ $script:PreferenceRegistryItemBinaryPattern = '^([0-9A-Fa-f]{2})*$'
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceRegistryItemValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $value = $null
@@ -94,6 +95,7 @@ $script:PreferenceRegistryItemValue = {
 
 # A hex number's value, without its 0x, or $null when it does not fit in 64 bits.
 $script:PreferenceRegistryItemHex = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $digits = $Text.Substring(2).TrimStart('0')
@@ -109,6 +111,7 @@ $script:PreferenceRegistryItemHex = {
 
 # The last part of a key's path: the name GPMC gives an item for a key or its default value.
 $script:PreferenceRegistryItemLeaf = {
+    [CmdletBinding()]
     param ([string]$KeyPath)
 
     @($KeyPath -split '\\')[-1]
@@ -118,6 +121,7 @@ $script:PreferenceRegistryItemLeaf = {
 # type (decision 167): the held read gives the held type's, whatever the item holds; for a declared
 # one it is the writer's, REG_SZ for a delete.
 $script:PreferenceRegistryItemNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = $Field['Image']
@@ -154,13 +158,44 @@ $script:PreferenceRegistryItemNew = {
         ApplyOnce            = $Field['ApplyOnce']
         Target               = $Field['Target']
         Collection           = [string[]]@(if ($null -ne $Field['Collection']) { $Field['Collection'] })
+        Rewrite              = $Field['Rewrite']
         Item                 = $Item
     }
+}
+
+# A held item with the item attributes Label names set to its values, everything else kept: the
+# labels GPMC writes, which apply writes (decision 546). The held item's Rewrite says why.
+$script:PreferenceRegistryItemRelabelled = {
+    [CmdletBinding()]
+    param ([object]$Item, [System.Collections.IDictionary]$Label)
+
+    $node = $Item.Node.PSObject.Copy()
+    $node.Attribute = @(foreach ($attribute in $Item.Node.Attribute) {
+            if ($Label.Contains($attribute.Name)) {
+                [pscustomobject]@{
+                    PSTypeName = 'GpoHammer.PreferenceAttribute'
+                    Name       = $attribute.Name
+                    Value      = $Label[$attribute.Name]
+                }
+            } else {
+                $attribute
+            }
+        })
+    $kept = $Item.PSObject.Copy()
+    $kept.Node = $node
+
+    # The held item mirrors its node's name.
+    if ($Label.Contains('name')) {
+        $kept.Name = $Label['name']
+    }
+
+    $kept
 }
 
 # What a value means (decision 148): a number by its value and the base it is shown in, binary by
 # its bytes, any other as it is.
 $script:PreferenceRegistryItemDataMeaning = {
+    [CmdletBinding()]
     param ([object]$Type, [object]$Data)
 
     if ($null -eq $Data) {
@@ -181,6 +216,7 @@ $script:PreferenceRegistryItemDataMeaning = {
 # What a registry item means: every declared field, its value and targets by what they mean, so
 # two are equal exactly when they mean the same.
 $script:PreferenceRegistryItemMeaning = {
+    [CmdletBinding()]
     param ([object]$RegistryItem)
 
     $fields = [ordered]@{}
@@ -201,6 +237,7 @@ $script:PreferenceRegistryItemMeaning = {
 
 # How a drift item names a registry item: its hive and key, its value name, and its position.
 $script:PreferenceRegistryItemSubject = {
+    [CmdletBinding()]
     param ([object]$RegistryItem)
 
     $text = "$($RegistryItem.Hive)\$($RegistryItem.KeyPath)"
@@ -220,6 +257,7 @@ $script:PreferenceRegistryItemSubject = {
 
 # A number as GPMC writes it: its digits in upper-case hex, as wide as its type.
 $script:PreferenceRegistryItemNumberText = {
+    [CmdletBinding()]
     param ([string]$Type, [object]$Data)
 
     $value = if ($Data -is [string]) { & $script:PreferenceRegistryItemHex -Text $Data } else { [uint64]$Data }
@@ -228,6 +266,7 @@ $script:PreferenceRegistryItemNumberText = {
 
 # A new Registry item for a declared registry item, stamped as GPMC stamps an item it saves.
 $script:PreferenceRegistryItemNode = {
+    [CmdletBinding()]
     param ([object]$RegistryItem, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {
@@ -362,6 +401,7 @@ $script:PreferenceRegistryItemNode = {
 # A held value's data in its declared form, or a refusal: a number in decimal, or in lower-case hex
 # with no leading zeros when GPMC shows it in hex; binary as written; REG_MULTI_SZ as its Values.
 $script:PreferenceRegistryItemHeldData = {
+    [CmdletBinding()]
     param ([string]$Type, [string]$Value, [string]$Display, [object]$Values, [scriptblock]$Refuse)
 
     if ($Type -cne 'REG_MULTI_SZ' -and $null -ne $Values) {
@@ -411,6 +451,7 @@ $script:PreferenceRegistryItemHeldData = {
 
 # A declared value's data, checked against its type (decision 148), or a refusal.
 $script:PreferenceRegistryItemDeclaredData = {
+    [CmdletBinding()]
     param ([string]$Type, [object]$Data, [scriptblock]$Refuse)
 
     if ($Type -cin 'REG_DWORD', 'REG_QWORD') {
@@ -482,21 +523,23 @@ function Get-PreferenceRegistryItem {
             the held type, whatever the item holds; decision 167), Hive, KeyPath, ValueName ((Default) for the
             key's default value, null for a key on its own), ValueType and ValueData (null for a key
             on its own and for a Delete), Description (decision 151), StopOnError, RunAsUser,
-            RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget) and Item, the
-            GpoHammer.PreferenceItem it was read from. A number is its value when GPMC shows it in
-            decimal, or text in lower-case hex with 0x and no leading zeros when in hex; binary is
-            its hex as written; REG_MULTI_SZ a list (decision 148).
+            RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget), Rewrite and Item,
+            the GpoHammer.PreferenceItem it was read from. An item whose name or status is not the
+            one GPMC writes, a label no client reads, reads as GPMC writes it: Rewrite gives the
+            cleanup reason and Item holds GPMC's labels; Rewrite is null otherwise. A number is its
+            value when GPMC shows it in decimal, or text in lower-case hex with 0x and no leading
+            zeros when in hex; binary is its hex as written; REG_MULTI_SZ a list (decision 148).
 
-            Only what the Registry probes and a test domain's files captured is read. Refused, Category Codec,
-            naming the file and item: an attribute or child not captured (a disabled item); what
-            Get-PreferenceTarget refuses; a hidden target (decision 143); a Properties attribute
-            missing or not captured; no image; an action, hive, type, default or displayDecimal
-            value not captured; a key path that is empty or starts or ends with a backslash; a name or
-            status other than GPMC's; a value named (Default) (decision 149); a key on its own with
-            a type or data GPMC does not write; data not in GPMC's form for its type; Values on a
-            type but REG_MULTI_SZ, or not matching the value; Remove this item when it is no longer
-            applied without Replace or with apply once; and userContext, removePolicy or
-            bypassErrors written other than as captured.
+            Only what the Registry probes and a test domain's files captured is read. Refused,
+            Category Codec, naming the file and item: an attribute or child not captured (a
+            disabled item); what Get-PreferenceTarget refuses; a hidden target (decision 143); a
+            Properties attribute missing or not captured; no image; an action, hive, type, default
+            or displayDecimal value not captured; a key path that is empty or starts or ends with a
+            backslash; a value named (Default) (decision 149); a key on its own with a type or data
+            GPMC does not write; data not in GPMC's form for its type; Values on a type but
+            REG_MULTI_SZ, or not matching the value; Remove this item when it is no longer applied
+            without Replace or with apply once; and userContext, removePolicy or bypassErrors
+            written other than as captured.
 
         .PARAMETER PreferenceFile
             A Registry preference file, from Get-PreferenceFile.
@@ -694,6 +737,11 @@ function Get-PreferenceRegistryItem {
                 $status = $heldName
             }
 
+            # Decision 546: a name or status GPMC would not write is a label no client reads. The item
+            # reads as GPMC writes it, and the cleanup says apply rewrites the label.
+            $relabel = [ordered]@{}
+            $relabelReason = [System.Collections.Generic.List[string]]::new()
+
             foreach ($pair in @(@('name', $name), @('status', $status))) {
                 $written = & $value -Of $node -Name $pair[0]
 
@@ -703,7 +751,8 @@ function Get-PreferenceRegistryItem {
                 }
 
                 if ($written -cne $pair[1]) {
-                    & $refuse -Text "has $($pair[0]) '$written'; GPMC writes '$($pair[1])'"
+                    $relabel[$pair[0]] = $pair[1]
+                    $relabelReason.Add("has $($pair[0]) '$written', where GPMC writes '$($pair[1])'")
                 }
             }
 
@@ -748,7 +797,14 @@ function Get-PreferenceRegistryItem {
                 $field['ValueData'] = $read
             }
 
-            & $script:PreferenceRegistryItemNew -Position $item.Position -Field $field -Item $item
+            $kept = $item
+
+            if ($relabel.Count -gt 0) {
+                $field['Rewrite'] = ($relabelReason -join ' and ') + '; apply rewrites it'
+                $kept = & $script:PreferenceRegistryItemRelabelled -Item $item -Label $relabel
+            }
+
+            & $script:PreferenceRegistryItemNew -Position $item.Position -Field $field -Item $kept
         }
     }
 }

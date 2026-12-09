@@ -71,6 +71,7 @@ $script:SourceFile = @(
     'engine/EmptyContentFile.ps1'
     'engine/GroupPolicyTemplate.ps1'
     'engine/RegistryPolFile.ps1'
+    'engine/RegistryPolEffect.ps1'
     'engine/DefinitionName.ps1'
     'engine/LinkOrderFileName.ps1'
     'engine/CodeOwnersFile.ps1'

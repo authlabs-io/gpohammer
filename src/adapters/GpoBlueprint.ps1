@@ -44,6 +44,7 @@ $script:GpoBlueprintPrincipalKey = @('placeholder', 'domainRid', 'sid')
 # body's order: every map holding one principal key alone, wherever the GPO definition holds a
 # principal (decision 343), so no list of slots is kept here.
 $script:GpoBlueprintSlotUnder = {
+    [CmdletBinding()]
     param ([object]$Value, [string[]]$Segment)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -64,6 +65,7 @@ $script:GpoBlueprintSlotUnder = {
 # Each principal slot in a body that passed the schema, as its segments. The header holds text and
 # certificate files, never a principal key alone, so it needs no skipping.
 $script:GpoBlueprintPrincipalSlot = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($segment in @(& $script:GpoBlueprintSlotUnder -Value $Content -Segment @())) {
@@ -74,6 +76,7 @@ $script:GpoBlueprintPrincipalSlot = {
 # Every string in a value, map keys included, that holds '${': its segments, whether it is a key,
 # and its text.
 $script:GpoBlueprintString = {
+    [CmdletBinding()]
     param ([object]$Value, [string[]]$Segment)
 
     if ($Value -is [System.Collections.IDictionary]) {
@@ -98,6 +101,7 @@ $script:GpoBlueprintString = {
 # Every placeholder the body names: Name, Segment and Key (where to report it), or, for a '${' that
 # does not begin '${valueNN}' or a reserved placeholder, Name $null and the text that does not.
 $script:GpoBlueprintUse = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($segment in @(& $script:GpoBlueprintPrincipalSlot -Content $Content)) {
@@ -161,6 +165,7 @@ $script:GpoBlueprintUse = {
 # Each script file the body names, read beside the blueprint (decision 350 item 4): ScriptFile, its
 # bytes by file name, and Errors, a record at each name whose file is missing.
 $script:GpoBlueprintScriptRead = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     $folder = Split-Path -Path $Path -Parent
@@ -186,6 +191,7 @@ $script:GpoBlueprintScriptRead = {
 # Each placeholder a script file names, ${valueNN} or a reserved one, as Name, Line and Column; any
 # other '${' is the script's own (decision 350 item 3).
 $script:GpoBlueprintScriptUse = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $text = (& $script:BlueprintScriptText -Byte $Byte).Text
@@ -212,6 +218,7 @@ $script:GpoBlueprintScriptUse = {
 # reserved placeholder has no header entry (decision 349). A script file's placeholders are uses too
 # (decision 350 item 4). Emits error records.
 $script:GpoBlueprintCheck = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry, [System.Collections.IDictionary]$ScriptFile)
 
     $content = $Entry.Content
@@ -291,6 +298,7 @@ $script:GpoBlueprintCheck = {
 # records, in the order found), Entry (its parse: Path, Root, Content; null when it does not parse) and
 # ScriptFile. Text, where given, is read in place of the file's; script files are read beside Path.
 $script:GpoBlueprintReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Text = $null)
 
     $parseArgs = @{ File = 0; Path = $Path; Reader = $script:GpoBlueprintReader; Text = $Text; Collect = $true }
@@ -325,6 +333,7 @@ $script:GpoBlueprintReadAll = {
 # Reads and checks one GPO blueprint, and emits its parse (Entry: Path, Root, Content) and ScriptFile.
 # Any error refuses, every one listed.
 $script:GpoBlueprintRead = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $all = & $script:GpoBlueprintReadAll -Path $Path
@@ -349,6 +358,7 @@ $script:GpoBlueprintRequestReader = [pscustomobject]@{
 # Reads and checks one GPO blueprint request against Kind's schema (gpo-blueprint-import or
 # gpo-blueprint-export), and emits its content. Any error refuses, every one listed.
 $script:GpoBlueprintRequestRead = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Kind)
 
     $parseArgs = @{ File = 0; Path = $Path; Reader = $script:GpoBlueprintRequestReader; Collect = $true }
@@ -379,6 +389,7 @@ $script:GpoBlueprintRequestRead = {
 # thumbprint, description, usedAt }. Emits Header (name to value, a cert's { file, thumbprint }) and
 # Note (name to { Description, UsedAt }), both in the order written.
 $script:GpoBlueprintHeaderRead = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Written)
 
     $header = [ordered]@{}

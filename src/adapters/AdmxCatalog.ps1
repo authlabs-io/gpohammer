@@ -18,6 +18,7 @@ $script:AdmxCatalogFileName = 'admx-catalog.json'
 # Where a policy folder's catalog lives: <repo>/.gpohammer/admx-catalog.json, <repo> being the policy
 # folder's parent (decision 332 item 2). Takes the policy folder's full path.
 $script:AdmxCatalogFile = {
+    [CmdletBinding()]
     param ([string]$PolicyPath)
 
     $repo = Split-Path -Path $PolicyPath.TrimEnd('\', '/') -Parent
@@ -28,6 +29,7 @@ $script:AdmxCatalogFile = {
 # A header's or a file's time as the header writes it. ConvertFrom-Json reads an ISO 8601 string as a
 # DateTime, so a time read back is turned into text again.
 $script:AdmxCatalogTime = {
+    [CmdletBinding()]
     param ([object]$Time)
 
     if ($Time -is [datetime]) {

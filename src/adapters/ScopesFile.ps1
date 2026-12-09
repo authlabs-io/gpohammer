@@ -28,6 +28,7 @@ $script:ScopesFileReader = [pscustomobject]@{
 # A distinguished name's canonical key: each RDN's type and unescaped value, joined; $null for text
 # that is not a distinguished name of single-valued type=value parts. Compare keys ignoring case.
 $script:ScopesFileKey = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $whole = '^(?:' + $script:LinkOrderFileNameRdn + ')+$'
@@ -45,6 +46,7 @@ $script:ScopesFileKey = {
 # Where a scope sits in tree order (decision 405 item 3): Rank 0 for the domain head, 1 for an OU, 2
 # for a site, 3 for any other shape; Level, its names from the top (each OU, or the site's name).
 $script:ScopesFilePlace = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $rdns = @(& $script:LinkOrderFileNameSplit -DistinguishedName $DistinguishedName)
@@ -99,6 +101,7 @@ $script:ScopesFileOrder = [System.Comparison[object]] {
 
 # Objects with a DistinguishedName, sorted into tree order, as a new list.
 $script:ScopesFileSorted = {
+    [CmdletBinding()]
     param ([object[]]$Scope)
 
     $sorted = [System.Collections.Generic.List[object]]::new([object[]]@($Scope))
@@ -109,6 +112,7 @@ $script:ScopesFileSorted = {
 # The checks the schema cannot make, for a file that passed it: a dn that is not a distinguished name,
 # and a dn or guid an earlier scope already has (at the later value). Emits error records.
 $script:ScopesFileCheck = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
@@ -160,6 +164,7 @@ $script:ScopesFileCheck = {
 # error records, each with its Adr, and Entry, its parse, null for no file or one with an error.
 # Without Collect, a YAML syntax error refuses at once, its cause kept.
 $script:ScopesFileReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Collect)
 
     $errors = [System.Collections.Generic.List[object]]::new()
@@ -196,6 +201,7 @@ $script:ScopesFileReadAll = {
 
 # The GpoHammer.ScopesFile for a parse, or for no file when Entry is null and Exists is false.
 $script:ScopesFileObject = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Exists, [object]$Entry)
 
     $recorded = [System.Collections.Generic.List[object]]::new()

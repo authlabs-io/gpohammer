@@ -33,7 +33,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
             - [Script Rules](computer.policies.windows.security.application-control.applocker.script.md) (35 settings)
             - [Packaged app Rules](computer.policies.windows.security.application-control.applocker.packaged-app.md) (35 settings)
             - [DLL Rules](computer.policies.windows.security.application-control.applocker.dll.md) (35 settings)
-        - [Windows Defender Firewall with Advanced Security](computer.policies.windows.security.firewall.md) (62 settings)
+        - [Windows Defender Firewall with Advanced Security](computer.policies.windows.security.firewall.md) (69 settings)
           - [Inbound Rules](computer.policies.windows.security.firewall.inbound-rules.md) (46 settings)
           - [Outbound Rules](computer.policies.windows.security.firewall.outbound-rules.md) (46 settings)
           - [Connection Security Rules](computer.policies.windows.security.firewall.connection-security-rules.md) (18 settings)
@@ -45,7 +45,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
         - Local Policies
           - [Audit Policy](computer.policies.windows.security.local-policies.audit-policy.md) (10 settings)
           - [User Rights Assignment](computer.policies.windows.security.local-policies.user-rights-assignment.md) (133 settings)
-          - [Security Options](computer.policies.windows.security.local-policies.security-options.md) (8 settings)
+          - [Security Options](computer.policies.windows.security.local-policies.security-options.md) (10 settings)
         - [Event Log](computer.policies.windows.security.event-log.md) (15 settings)
         - [Restricted Groups](computer.policies.windows.security.restricted-groups.md) (10 settings)
         - [System Services](computer.policies.windows.security.system-services.md) (4 settings)
@@ -56,28 +56,28 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
       - [Deployed Printers](computer.policies.windows.deployed-printers.md) (1 settings)
       - [Scripts (Startup/Shutdown)](computer.policies.windows.scripts.md) (25 settings)
     - Administrative Templates
-      - [All Settings](computer.policies.admin-templates.all-settings.md) (7 settings)
-      - [Extra Registry Settings](computer.policies.admin-templates.extra-registry-settings.md) (5 settings)
+      - [All Settings](computer.policies.admin-templates.all-settings.md) (8 settings)
+      - [Extra Registry Settings](computer.policies.admin-templates.extra-registry-settings.md) (9 settings)
   - Preferences
     - Windows Settings
-      - [Files](computer.preferences.windows.files.md) (77 settings)
-      - [Folders](computer.preferences.windows.folders.md) (78 settings)
-      - [Registry](computer.preferences.windows.registry.md) (75 settings)
-      - [Registry collections](computer.preferences.windows.registry-collections.md) (69 settings)
-      - [Shortcuts](computer.preferences.windows.shortcuts.md) (79 settings)
-      - [Environment](computer.preferences.windows.environment.md) (80 settings)
-      - [Ini Files](computer.preferences.windows.ini-files.md) (80 settings)
-      - [Network Shares](computer.preferences.windows.network-shares.md) (85 settings)
+      - [Files](computer.preferences.windows.files.md) (112 settings)
+      - [Folders](computer.preferences.windows.folders.md) (113 settings)
+      - [Registry](computer.preferences.windows.registry.md) (110 settings)
+      - [Registry collections](computer.preferences.windows.registry-collections.md) (104 settings)
+      - [Shortcuts](computer.preferences.windows.shortcuts.md) (114 settings)
+      - [Environment](computer.preferences.windows.environment.md) (115 settings)
+      - [Ini Files](computer.preferences.windows.ini-files.md) (115 settings)
+      - [Network Shares](computer.preferences.windows.network-shares.md) (120 settings)
     - Control Panel Settings
-      - [Scheduled Tasks](computer.preferences.control-panel.scheduled-tasks.md) (128 settings)
-      - [Local Users and Groups](computer.preferences.control-panel.local-users-and-groups.md) (162 settings)
-      - [Data Sources](computer.preferences.control-panel.data-sources.md) (81 settings)
-      - [Devices](computer.preferences.control-panel.devices.md) (81 settings)
-      - [Folder Options](computer.preferences.control-panel.folder-options.md) (106 settings)
-      - [Network Options](computer.preferences.control-panel.network-options.md) (84 settings)
-      - [Power Options](computer.preferences.control-panel.power-options.md) (132 settings)
-      - [Printers](computer.preferences.control-panel.printers.md) (99 settings)
-      - [Services](computer.preferences.control-panel.services.md) (91 settings)
+      - [Scheduled Tasks](computer.preferences.control-panel.scheduled-tasks.md) (163 settings)
+      - [Local Users and Groups](computer.preferences.control-panel.local-users-and-groups.md) (232 settings)
+      - [Data Sources](computer.preferences.control-panel.data-sources.md) (116 settings)
+      - [Devices](computer.preferences.control-panel.devices.md) (116 settings)
+      - [Folder Options](computer.preferences.control-panel.folder-options.md) (141 settings)
+      - [Network Options](computer.preferences.control-panel.network-options.md) (119 settings)
+      - [Power Options](computer.preferences.control-panel.power-options.md) (167 settings)
+      - [Printers](computer.preferences.control-panel.printers.md) (134 settings)
+      - [Services](computer.preferences.control-panel.services.md) (126 settings)
 - User Configuration
   - Policies
     - Software Settings
@@ -101,28 +101,28 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
         - [Saved Games](user.policies.windows.folder-redirection.saved-games.md) (13 settings)
       - [Scripts (Logon/Logoff)](user.policies.windows.scripts.md) (25 settings)
     - Administrative Templates
-      - [All Settings](user.policies.admin-templates.all-settings.md) (7 settings)
-      - [Extra Registry Settings](user.policies.admin-templates.extra-registry-settings.md) (5 settings)
+      - [All Settings](user.policies.admin-templates.all-settings.md) (8 settings)
+      - [Extra Registry Settings](user.policies.admin-templates.extra-registry-settings.md) (9 settings)
   - Preferences
     - Windows Settings
-      - [Drive Maps](user.preferences.windows.drive-maps.md) (76 settings)
-      - [Files](user.preferences.windows.files.md) (77 settings)
-      - [Folders](user.preferences.windows.folders.md) (78 settings)
-      - [Registry](user.preferences.windows.registry.md) (75 settings)
-      - [Registry collections](user.preferences.windows.registry-collections.md) (69 settings)
-      - [Shortcuts](user.preferences.windows.shortcuts.md) (79 settings)
-      - [Environment](user.preferences.windows.environment.md) (80 settings)
-      - [Ini Files](user.preferences.windows.ini-files.md) (80 settings)
+      - [Drive Maps](user.preferences.windows.drive-maps.md) (111 settings)
+      - [Files](user.preferences.windows.files.md) (112 settings)
+      - [Folders](user.preferences.windows.folders.md) (113 settings)
+      - [Registry](user.preferences.windows.registry.md) (110 settings)
+      - [Registry collections](user.preferences.windows.registry-collections.md) (104 settings)
+      - [Shortcuts](user.preferences.windows.shortcuts.md) (114 settings)
+      - [Environment](user.preferences.windows.environment.md) (115 settings)
+      - [Ini Files](user.preferences.windows.ini-files.md) (115 settings)
     - Control Panel Settings
-      - [Scheduled Tasks](user.preferences.control-panel.scheduled-tasks.md) (128 settings)
-      - [Local Users and Groups](user.preferences.control-panel.local-users-and-groups.md) (162 settings)
-      - [Data Sources](user.preferences.control-panel.data-sources.md) (81 settings)
-      - [Devices](user.preferences.control-panel.devices.md) (81 settings)
-      - [Folder Options](user.preferences.control-panel.folder-options.md) (106 settings)
-      - [Network Options](user.preferences.control-panel.network-options.md) (84 settings)
-      - [Power Options](user.preferences.control-panel.power-options.md) (132 settings)
-      - [Printers](user.preferences.control-panel.printers.md) (99 settings)
-      - [Regional Options](user.preferences.control-panel.regional-options.md) (79 settings)
+      - [Scheduled Tasks](user.preferences.control-panel.scheduled-tasks.md) (163 settings)
+      - [Local Users and Groups](user.preferences.control-panel.local-users-and-groups.md) (232 settings)
+      - [Data Sources](user.preferences.control-panel.data-sources.md) (116 settings)
+      - [Devices](user.preferences.control-panel.devices.md) (116 settings)
+      - [Folder Options](user.preferences.control-panel.folder-options.md) (141 settings)
+      - [Network Options](user.preferences.control-panel.network-options.md) (119 settings)
+      - [Power Options](user.preferences.control-panel.power-options.md) (167 settings)
+      - [Printers](user.preferences.control-panel.printers.md) (134 settings)
+      - [Regional Options](user.preferences.control-panel.regional-options.md) (114 settings)
 - Group Policy Objects
   - [Details](gpo.details.md) (4 settings)
   - [Scope](gpo.scope.md) (4 settings)
@@ -136,7 +136,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
 
 | Kind | Entries | Described |
 |---|---|---|
-| `gpo` | 4190 | 4190 |
+| `gpo` | 5469 | 5469 |
 | `wmi-filter` | 6 | 6 |
 | `link-order` | 9 | 9 |
 | `bindings` | 4 | 4 |

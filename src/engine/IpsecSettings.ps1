@@ -35,6 +35,7 @@ $script:IpsecKeyOnlyReason = 'is a key-only record, which GPMC leaves when a def
 
 # Throws an IPsec refusal.
 $script:IpsecRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:IpsecAdr)
@@ -42,6 +43,7 @@ $script:IpsecRefuse = {
 
 # One stored value of a set: its name and its text (every set value is a REG_SZ, probe-ipsec-04).
 $script:IpsecPair = {
+    [CmdletBinding()]
     param ([string]$Name, [string]$Data)
 
     [pscustomobject]@{ Name = $Name; Data = $Data }
@@ -49,6 +51,7 @@ $script:IpsecPair = {
 
 # A switch as a set stores it.
 $script:IpsecFlag = {
+    [CmdletBinding()]
     param ([bool]$On)
 
     if ($On) { 'TRUE' } else { 'FALSE' }
@@ -57,6 +60,7 @@ $script:IpsecFlag = {
 # Refuses a declared mapping that is empty, holds a key outside Required and Optional, or lacks a
 # Required one.
 $script:IpsecShape = {
+    [CmdletBinding()]
     param ([object]$Value, [string[]]$Required, [string[]]$Optional, [string]$ShapeWhere)
 
     $all = @($Required) + @($Optional)
@@ -81,6 +85,7 @@ $script:IpsecShape = {
 
 # The table row of a declared word.
 $script:IpsecWord = {
+    [CmdletBinding()]
     param ([object[]]$Row, [object]$Word, [string]$WordWhere)
 
     $found = @(if ($Word -is [string]) { $Row | Where-Object -Property word -CEQ -Value $Word })
@@ -95,6 +100,7 @@ $script:IpsecWord = {
 
 # The word of a stored value, from its table.
 $script:IpsecStored = {
+    [CmdletBinding()]
     param ([object[]]$Row, [object]$Stored, [string]$StoredWhere)
 
     $found = @($Row | Where-Object -FilterScript {
@@ -111,6 +117,7 @@ $script:IpsecStored = {
 
 # Whether a table row's value is written under its 2_1 name.
 $script:IpsecNewer = {
+    [CmdletBinding()]
     param ([object]$Row)
 
     $null -ne $Row.PSObject.Properties['newer'] -and $Row.newer
@@ -118,6 +125,7 @@ $script:IpsecNewer = {
 
 # A declared true or false.
 $script:IpsecSwitch = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$SwitchWhere)
 
     if ($Value -isnot [bool]) {
@@ -129,6 +137,7 @@ $script:IpsecSwitch = {
 
 # A declared whole number from Low up.
 $script:IpsecNumber = {
+    [CmdletBinding()]
     param ([object]$Value, [long]$Low, [string]$NumberWhere)
 
     if (-not ($Value -is [int] -or $Value -is [long]) -or $Value -lt $Low -or $Value -gt [int]::MaxValue) {
@@ -141,6 +150,7 @@ $script:IpsecNumber = {
 
 # A stored number, as the declared one it reads as.
 $script:IpsecStoredNumber = {
+    [CmdletBinding()]
     param ([object]$Text, [string]$StoredWhere)
 
     $number = 0
@@ -155,6 +165,7 @@ $script:IpsecStoredNumber = {
 # The SkipVersion of a method or a set: the highest version among the candidates, $null for none
 # (probe-ipsec-07).
 $script:IpsecSkip = {
+    [CmdletBinding()]
     param ([string[]]$Candidate)
 
     $highest = $null
@@ -172,6 +183,7 @@ $script:IpsecSkip = {
 # Version and Name; Row, one { Value } per method subkey (0000 up); Meaning, what it is compared by.
 # Subkey, Version, SetName and Record are a held set's.
 $script:IpsecSet = {
+    [CmdletBinding()]
     param ([string]$Kind, [object]$Word, [object[]]$Head, [object[]]$Row)
 
     [pscustomobject]@{
@@ -192,6 +204,7 @@ $script:IpsecSet = {
 # the order GPMC writes them (probe-ipsec-04, -06); Meaning, those values as text. Side is first or
 # second.
 $script:IpsecMethod = {
+    [CmdletBinding()]
     param ([object]$Entry, [string]$Side, [string]$MethodWhere)
 
     $rows = @($script:IpsecData.authentication.$Side)
@@ -307,6 +320,7 @@ $script:IpsecMethod = {
 # A held method's stored values as the declared method they read as. Refused, Category
 # Precondition: a value repeated, missing, or not one a probe captured.
 $script:IpsecMethodWord = {
+    [CmdletBinding()]
     param ([object[]]$Value, [string]$Side, [string]$ReadWhere)
 
     $data = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -412,6 +426,7 @@ $script:IpsecMethodWord = {
 
 # A declared list of authentication methods as a set. Side is first or second.
 $script:IpsecAuthentication = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$Side, [string]$SetWhere)
 
     if ($Declaration -isnot [System.Collections.IList] -or $Declaration.Count -eq 0) {
@@ -439,6 +454,8 @@ $script:IpsecAuthentication = {
 
 # GPMC's EmptySet: a second authentication set holding no method (probe-ipsec-05).
 $script:IpsecEmptySet = {
+    [CmdletBinding()]
+    param ()
     $set = & $script:IpsecSet -Kind 'secondAuthentication' -Word @() -Head @() -Row @()
     $set.Meaning = '[]'
     $set
@@ -447,6 +464,7 @@ $script:IpsecEmptySet = {
 # A declared key exchange (main mode) default as a set (probe-ipsec-04, -07): methods in order, each
 # value under its 2_1 or 2_16 name, each SkipVersion derived from the method and the first method.
 $script:IpsecKeyExchange = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$SetWhere)
 
     $required = @('methods', 'keyLifetimeMinutes', 'keyLifetimeSessions', 'useDiffieHellmanForEnhancedSecurity')
@@ -549,6 +567,7 @@ $script:IpsecKeyExchange = {
 # rows, then the integrity and encryption rows, as GPMC's two lists; requireEncryption stands in for
 # an integrity list (both store no integrity-only row).
 $script:IpsecDataProtection = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$SetWhere)
 
     $optional = @('requireEncryption', 'integrity')
@@ -701,6 +720,7 @@ $script:IpsecDataProtection = {
 
 # A set's values as text, sorted, to compare a held set with the one its words write.
 $script:IpsecValueText = {
+    [CmdletBinding()]
     param ([object[]]$Value)
 
     $texts = [List[string]]::new()
@@ -717,6 +737,7 @@ $script:IpsecValueText = {
 # Version, SetName and Record kept. Refused, Category Precondition: a version above v2.33, a value
 # no probe captured, and a set whose values are not exactly those its words write.
 $script:IpsecSetRead = {
+    [CmdletBinding()]
     param ([object]$Raw, [string]$ReadWhere)
 
     $head = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -904,6 +925,7 @@ $script:IpsecSetRead = {
 # The SDDL alias GPMC writes for a SID: a fixed alias, a domain alias against DomainSid, else the
 # SID (probe-ipsec-04).
 $script:IpsecAlias = {
+    [CmdletBinding()]
     param ([string]$Sid, [string]$DomainSid)
 
     $data = $script:SecurityDescriptorData
@@ -932,6 +954,7 @@ $script:IpsecAlias = {
 # A declared tunnel authorization list (ADR-0009): Word, { authorized, exceptions } as declared;
 # Entry, { Type (A or D), Sid } in declared order; Meaning, the entries sorted.
 $script:IpsecTunnel = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string]$TunnelWhere)
 
     $pairArgs = @{ Declaration = $Declaration; Field = 'Tunnel'; PrincipalWhere = $TunnelWhere }
@@ -957,6 +980,7 @@ $script:IpsecTunnel = {
 # A tunnel authorization list as GPMC writes it: owner LS, deny entries first, then allow, each
 # trustee as its alias (probe-ipsec-04).
 $script:IpsecTunnelText = {
+    [CmdletBinding()]
     param ([object]$Tunnel, [string]$DomainSid)
 
     $text = [System.Text.StringBuilder]::new('O:LSD:')
@@ -974,6 +998,7 @@ $script:IpsecTunnelText = {
 # probe captured, a domain alias read without the domain's SID, and a SID the map names no account
 # for.
 $script:IpsecTunnelRead = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$DomainSid, [Dictionary[string, object]]$Names, [string]$ReadWhere)
 
     $descriptorArgs = @{ Text = $Text }
@@ -989,8 +1014,8 @@ $script:IpsecTunnelRead = {
     $null -ne $descriptor.Dacl -and @($descriptor.Dacl.Flag).Count -eq 0 -and $null -eq $descriptor.Sacl
 
     if (-not $wellFormed) {
-        $text = "$ReadWhere is '$Text', not O:LSD: and a list of entries, which no probe captured"
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        $refusalText = "$ReadWhere is '$Text', not O:LSD: and a list of entries, which no probe captured"
+        & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
     }
 
     $word = [ordered]@{}
@@ -999,13 +1024,14 @@ $script:IpsecTunnelRead = {
         if ($entry.Type -cnotin 'A', 'D' -or @($entry.Flag).Count -gt 0 -or
             [uint32]$entry.Mask -ne $createChild -or
             $null -ne $entry.ObjectType -or $null -ne $entry.InheritedObjectType) {
-            $text = "$ReadWhere holds '$($entry.Raw)', not an allow or deny of CC alone, which no probe captured"
-            & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            $refusalText = "$ReadWhere holds '$($entry.Raw)', not an allow or deny of CC alone, " +
+            'which no probe captured'
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
         }
 
         if ($null -eq $entry.Sid) {
-            $text = "$ReadWhere holds '$($entry.Trustee)', a domain alias, read without the domain's SID"
-            & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            $refusalText = "$ReadWhere holds '$($entry.Trustee)', a domain alias, read without the domain's SID"
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
         }
 
         if (-not $Names.ContainsKey($entry.Sid)) {
@@ -1015,8 +1041,8 @@ $script:IpsecTunnelRead = {
         $name = $Names[$entry.Sid]
 
         if ([string]::IsNullOrEmpty($name)) {
-            $text = "$ReadWhere names $($entry.Sid), which resolves to no account"
-            & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            $refusalText = "$ReadWhere names $($entry.Sid), which resolves to no account"
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
         }
 
         $list = if ($entry.Type -ceq 'A') { 'authorized' } else { 'exceptions' }
@@ -1041,22 +1067,194 @@ $script:IpsecTunnelRead = {
 
 # One part of the IPsec settings, as compare sees it.
 $script:IpsecPart = {
+    [CmdletBinding()]
     param ([object]$Word, [string]$Meaning, [object]$Set)
 
     [pscustomobject]@{ Word = $Word; Meaning = $Meaning; Set = $Set }
 }
 
-# The IPsec settings' parts and their declaration, from their pieces: Exempt ICMP, the tunnel lists
-# (computers, users) and the default sets by kind.
+# A global setting's value as the word compare and drift show it: a number or a boolean as text, a
+# list of words joined, none for an empty one.
+$script:IpsecGlobalWord = {
+    [CmdletBinding()]
+    param ([object]$Value)
+
+    if ($Value -is [array]) {
+        if ($Value.Count -eq 0) { 'none' } else { $Value -join ', ' }
+    } elseif ($Value -is [bool]) {
+        if ($Value) { 'true' } else { 'false' }
+    } else {
+        [string]$Value
+    }
+}
+
+# A declared global setting's canonical value, or a Schema refusal: Row is its src/data/firewall.json
+# globals row, Given what the declaration holds. A list comes back as a string[] in the row's order.
+$script:IpsecGlobalCheck = {
+    [CmdletBinding()]
+    param ([object]$Row, [object]$Given, [string]$GlobalWhere)
+
+    $named = "$GlobalWhere.$($Row.word)"
+
+    switch ($Row.kind) {
+        'number' {
+            $isWhole = $Given -is [int] -or $Given -is [long]
+
+            if (-not $isWhole -or $Given -lt $Row.min -or $Given -gt $Row.max) {
+                $text = "$named is a whole number of seconds from $($Row.min) to $($Row.max), not $Given"
+                & $script:IpsecRefuse -Text $text -Category 'Schema'
+            }
+
+            [int]$Given
+        }
+        'choice' {
+            $words = @($Row.choices.word)
+
+            if ($Given -isnot [string] -or $words -cnotcontains $Given) {
+                $text = "$named is one of $($words -join ', '), not '$Given'"
+                & $script:IpsecRefuse -Text $text -Category 'Schema'
+            }
+
+            $Given
+        }
+        'inverted' {
+            if ($Given -isnot [bool]) {
+                & $script:IpsecRefuse -Text "$named is true or false, not '$Given'" -Category 'Schema'
+            }
+
+            $Given
+        }
+        'bits' {
+            $words = @($Row.bits.word)
+            $listText = "$named is a list of $($words -join ', ')"
+
+            if ($Given -isnot [System.Collections.IList]) {
+                & $script:IpsecRefuse -Text "$listText, not '$Given'" -Category 'Schema'
+            }
+
+            $seen = [List[string]]::new()
+
+            foreach ($entry in $Given) {
+                if ($entry -isnot [string] -or $words -cnotcontains $entry) {
+                    & $script:IpsecRefuse -Text "$listText, not '$entry'" -Category 'Schema'
+                }
+
+                if ($seen.Contains($entry)) {
+                    & $script:IpsecRefuse -Text "$named lists $entry twice" -Category 'Schema'
+                }
+
+                $seen.Add($entry)
+            }
+
+            , [string[]]@($words | Where-Object -FilterScript { $seen.Contains($_) })
+        }
+    }
+}
+
+# A global setting's stored number, from its canonical value.
+$script:IpsecGlobalStore = {
+    [CmdletBinding()]
+    param ([object]$Row, [object]$Value)
+
+    switch ($Row.kind) {
+        'number' { [int]$Value }
+        'choice' { [int]@($Row.choices | Where-Object -Property word -CEQ -Value $Value)[0].stored }
+        'inverted' { if ($Value) { 0 } else { 1 } }
+        'bits' {
+            $sum = 0
+
+            foreach ($bit in $Row.bits) {
+                if (@($Value) -ccontains $bit.word) {
+                    $sum += $bit.stored
+                }
+            }
+
+            $sum
+        }
+    }
+}
+
+# A held global setting's canonical value, from its record, or a Precondition refusal naming the value.
+$script:IpsecGlobalRead = {
+    [CmdletBinding()]
+    param ([object]$Row, [object]$Record, [string]$Named)
+
+    $number = & $script:FirewallProfileNumber -Record $Record
+    $label = $Row.label
+
+    if ($null -eq $number) {
+        & $script:IpsecRefuse -Text "$Named is not one DWORD ($label)" -Category 'Precondition'
+    }
+
+    switch ($Row.kind) {
+        'number' {
+            if ($number -lt $Row.min -or $number -gt $Row.max) {
+                $text = "$Named is $number, outside $($Row.min) to $($Row.max) seconds ($label)"
+                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            }
+
+            [int]$number
+        }
+        'choice' {
+            $found = @($Row.choices | Where-Object -Property stored -EQ -Value $number)
+
+            if ($found.Count -ne 1) {
+                $text = "$Named is $number, not one of $(@($Row.choices.stored) -join ', ') ($label), " +
+                'the values a probe captured'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            }
+
+            $found[0].word
+        }
+        'inverted' {
+            if ($number -gt 1) {
+                & $script:IpsecRefuse -Text "$Named is $number, not 0 or 1 ($label)" -Category 'Precondition'
+            }
+
+            $number -eq 0
+        }
+        'bits' {
+            $mask = 0
+
+            foreach ($bit in $Row.bits) {
+                $mask = $mask -bor $bit.stored
+            }
+
+            if (($number -band (-bnot $mask)) -ne 0) {
+                $text = "$Named is $number, which sets a bit no probe captured (the bits are " +
+                "$(@($Row.bits.stored) -join ', ')) ($label)"
+                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            }
+
+            , [string[]]@($Row.bits | Where-Object -FilterScript { ($number -band $_.stored) -ne 0 } |
+                    ForEach-Object -MemberName word)
+        }
+    }
+}
+
+# The IPsec settings' parts and their declaration, from their pieces: the global settings (Global,
+# word to canonical value), the certificate revocation check, the tunnel lists (computers, users) and
+# the default sets by kind.
 $script:IpsecAssemble = {
-    param ([bool]$ExemptIcmp, [System.Collections.IDictionary]$Tunnel, [System.Collections.IDictionary]$Default)
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Global, [string]$CrlCheck, [System.Collections.IDictionary]$Tunnel,
+        [System.Collections.IDictionary]$Default)
 
     $setting = [ordered]@{}
     $part = [ordered]@{}
 
-    if ($ExemptIcmp) {
-        $setting.exemptIcmp = $true
-        $part['exemptIcmp'] = & $script:IpsecPart -Word $true -Meaning 'true' -Set $null
+    foreach ($row in $script:IpsecData.globals) {
+        if ($Global.Contains($row.word)) {
+            $value = $Global[$row.word]
+            $setting[$row.word] = $value
+            $text = & $script:IpsecGlobalWord -Value $value
+            $part[$row.word] = & $script:IpsecPart -Word $text -Meaning $text -Set $null
+        }
+    }
+
+    if ($CrlCheck.Length -gt 0) {
+        $setting.crlCheck = $CrlCheck
+        $part['crlCheck'] = & $script:IpsecPart -Word $CrlCheck -Meaning $CrlCheck -Set $null
     }
 
     $tunnelWords = [ordered]@{}
@@ -1111,9 +1309,12 @@ $script:IpsecAssemble = {
 
 # An IPsec settings object.
 $script:IpsecSettingsObject = {
-    param ([bool]$ExemptIcmp, [System.Collections.IDictionary]$Tunnel, [System.Collections.IDictionary]$Default)
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Global, [string]$CrlCheck, [System.Collections.IDictionary]$Tunnel,
+        [System.Collections.IDictionary]$Default)
 
-    $assembled = & $script:IpsecAssemble -ExemptIcmp $ExemptIcmp -Tunnel $Tunnel -Default $Default
+    $assembleArgs = @{ Global = $Global; CrlCheck = $CrlCheck; Tunnel = $Tunnel; Default = $Default }
+    $assembled = & $script:IpsecAssemble @assembleArgs
     $sets = @{}
 
     foreach ($kind in $script:IpsecKind) {
@@ -1124,7 +1325,8 @@ $script:IpsecSettingsObject = {
         PSTypeName = 'GpoHammer.IpsecSettings'
         Setting    = $assembled.Setting
         Part       = $assembled.Part
-        ExemptIcmp = $ExemptIcmp
+        Global     = $Global
+        CrlCheck   = $CrlCheck
         Tunnel     = $Tunnel
         Default    = $Default
         Set        = $sets
@@ -1144,14 +1346,22 @@ function New-IpsecSettings {
             Returns one GpoHammer.IpsecSettings (PRD-0018) from computer.firewall.ipsecSettings:
             Setting, the declaration in its canonical form (what import writes: a part at default
             is left out, as is a false certificate option); Part, each declared part by name
-            (exemptIcmp, tunnelAuthorization.computers and .users, defaults.keyExchange,
-            .dataProtection, .authentication.first and .second) with its Word and Meaning; ExemptIcmp;
+            (saIdleTimeSeconds, presharedKeyEncoding, ipsecThroughNat, exemptions, statefulFtp,
+            statefulPptp, packetQueuing, crlCheck, tunnelAuthorization.computers and .users,
+            defaults.keyExchange, .dataProtection, .authentication.first and .second) with its Word and
+            Meaning; Global, each declared global setting's canonical value by name (a list is a string[]
+            in the order of src/data/firewall.json, an empty one meaning none);
+            CrlCheck, the certificate revocation check word or an empty string;
             Tunnel, the lists by name; Default, each default set by kind (keyExchange,
             dataProtection, firstAuthentication, secondAuthentication), or null for Windows' default.
             Set, Index, KeyOnly and Root are a held GPO's and are empty here.
 
             Refused, Category Schema, naming the setting: a part that is not a mapping or list, or
-            is empty; exemptIcmp other than true; a principal without a SID or listed twice; a word
+            is empty; an idle time that is not a whole number of seconds from 300 to 3600; a word
+            outside the captured set for presharedKeyEncoding, ipsecThroughNat, exemptions or
+            packetQueuing, a list word given twice; statefulFtp or statefulPptp that is
+            not a boolean; crlCheck other than none, attempt or require; a
+            principal without a SID or listed twice; a word
             outside the captured set (src/data/firewall.json); a list GPMC will not save empty;
             requireEncryption with an integrity list; an AES-GCM integrity with another encryption;
             a method or algorithm listed twice.
@@ -1186,17 +1396,29 @@ function New-IpsecSettings {
 
     process {
         $settingsWhere = $script:IpsecWhere
-        $optional = @('exemptIcmp', 'tunnelAuthorization', 'defaults')
+        $optional = @($script:IpsecData.globals.word) + @('crlCheck', 'tunnelAuthorization', 'defaults')
         & $script:IpsecShape -Value $Declaration -Required @() -Optional $optional -ShapeWhere $settingsWhere
-        $exempt = $false
+        $globalGiven = [ordered]@{}
 
-        if ($Declaration.Contains('exemptIcmp')) {
-            if ($Declaration['exemptIcmp'] -isnot [bool] -or -not $Declaration['exemptIcmp']) {
-                $text = "$settingsWhere.exemptIcmp is true or left out; GPMC's No was not captured"
+        foreach ($row in $script:IpsecData.globals) {
+            if ($Declaration.Contains($row.word)) {
+                $checkArgs = @{ Row = $row; Given = $Declaration[$row.word]; GlobalWhere = $settingsWhere }
+                $globalGiven[$row.word] = & $script:IpsecGlobalCheck @checkArgs
+            }
+        }
+
+        $crlCheck = ''
+
+        if ($Declaration.Contains('crlCheck')) {
+            $crlWords = @($script:IpsecData.crlChecks.word)
+            $crlGiven = $Declaration['crlCheck']
+
+            if ($crlGiven -isnot [string] -or $crlWords -cnotcontains $crlGiven) {
+                $text = "$settingsWhere.crlCheck is one of $($crlWords -join ', '), not '$crlGiven'"
                 & $script:IpsecRefuse -Text $text -Category 'Schema'
             }
 
-            $exempt = $true
+            $crlCheck = $crlGiven
         }
 
         $tunnel = @{ computers = $null; users = $null }
@@ -1269,7 +1491,8 @@ function New-IpsecSettings {
             }
         }
 
-        & $script:IpsecSettingsObject -ExemptIcmp $exempt -Tunnel $tunnel -Default $default
+        $objectArgs = @{ Global = $globalGiven; CrlCheck = $crlCheck; Tunnel = $tunnel; Default = $default }
+        & $script:IpsecSettingsObject @objectArgs
     }
 }
 
@@ -1281,7 +1504,9 @@ function Get-IpsecSettings {
 
         .DESCRIPTION
             Returns one GpoHammer.IpsecSettings (see New-IpsecSettings) from the records under
-            WindowsFirewall that hold IPsec settings: the root values IPSecExempt and the two tunnel
+            WindowsFirewall that hold IPsec settings: the root values of the global settings
+            (SAIdlTime, PresharedKeyEncoding, IPsecThroughNAT, IPSecExempt, DisableStatefulFTP,
+            DisableStatefulPPTP, EnablePacketQueue), StrongCRLCheck and the two tunnel
             authorization lists, and the four set keys (Phase1AuthenticationSets,
             Phase2AuthenticationSets, Phase1CryptoSet, Phase2CryptoSets). Beside the declaration it
             keeps what apply and the cleanups need: Set, every held set by kind and subkey (each a
@@ -1289,8 +1514,11 @@ function Get-IpsecSettings {
             index record by kind; KeyOnly, the key-only records GPMC leaves when a default is set
             back; Root, the root records by value name.
 
-            Refused, Category Precondition, naming the key and value: IPSecExempt other than DWORD
-            2; a tunnel list in a form no probe captured, with a domain alias and no -DomainSid, or
+            Refused, Category Precondition, naming the key and value: a global setting that is not one
+            DWORD, or stored outside what a probe captured (SAIdlTime outside 300 to 3600, a choice
+            outside its stored numbers, a stateful value above 1, a bit field above its bits);
+            StrongCRLCheck other than DWORD 0, 1 or 2; a tunnel list in a form no probe captured,
+            with a domain alias and no -DomainSid, or
             naming a dead SID; a value that is not one REG_SZ string; a key deeper than a set's
             method subkeys; an index value that is not a default's well-known ID, or that names a
             subkey the GPO does not hold; a crypto set other than the default (no GPMC dialog
@@ -1348,7 +1576,8 @@ function Get-IpsecSettings {
             $keyKind[$script:IpsecData.keys.$kind] = $kind
         }
 
-        $exempt = $false
+        $globalHeld = [ordered]@{}
+        $crlCheck = ''
         $tunnel = @{ computers = $null; users = $null }
         $root = @{}
         $index = @{}
@@ -1377,17 +1606,27 @@ function Get-IpsecSettings {
             if ($parts.Count -eq 0) {
                 $root[$item.Value] = $item
 
-                if ($item.Value -ieq $script:IpsecData.exemptValue) {
-                    $number = & $script:FirewallProfileNumber -Record $item
+                $globalRow = @($script:IpsecData.globals | Where-Object -Property value -EQ -Value $item.Value)
 
-                    if ($number -ne $script:IpsecData.exemptIcmp) {
-                        $text = "$named is not DWORD $($script:IpsecData.exemptIcmp) (Exempt ICMP: Yes), " +
-                        'the one ' +
-                        'value a probe captured'
+                if ($globalRow.Count -eq 1) {
+                    $globalArgs = @{ Row = $globalRow[0]; Record = $item; Named = $named }
+                    $globalHeld[$globalRow[0].word] = & $script:IpsecGlobalRead @globalArgs
+                } elseif ($item.Value -ieq $script:IpsecData.crlValue) {
+                    $number = & $script:FirewallProfileNumber -Record $item
+                    $crlRow = @($script:IpsecData.crlChecks | Where-Object -Property stored -EQ -Value $number)
+
+                    if ($null -eq $number -or $crlRow.Count -ne 1) {
+                        $crlStored = @($script:IpsecData.crlChecks.stored) -join ', '
+                        $text = if ($null -eq $number) {
+                            "$named is not one DWORD (Certificate revocation check)"
+                        } else {
+                            "$named is $number, not one of $crlStored (Certificate revocation check), " +
+                            'the values a probe captured'
+                        }
                         & $script:IpsecRefuse -Text $text -Category 'Precondition'
                     }
 
-                    $exempt = $true
+                    $crlCheck = $crlRow[0].word
                 } else {
                     $list = @($script:IpsecData.tunnelLists | Where-Object -Property value -EQ -Value $item.Value)
 
@@ -1548,7 +1787,8 @@ function Get-IpsecSettings {
             }
         }
 
-        $settings = & $script:IpsecSettingsObject -ExemptIcmp $exempt -Tunnel $tunnel -Default $default
+        $objectArgs = @{ Global = $globalHeld; CrlCheck = $crlCheck; Tunnel = $tunnel; Default = $default }
+        $settings = & $script:IpsecSettingsObject @objectArgs
         $settings.Set = $sets
         $settings.Index = $index
         $settings.KeyOnly = $keyOnly.ToArray()
@@ -1565,8 +1805,10 @@ function Compare-IpsecSettings {
 
         .DESCRIPTION
             Emits GpoHammer.DriftItem objects, Part computer.firewall.ipsecSettings, one per part
-            that differs (exemptIcmp, tunnelAuthorization.computers and .users, defaults.keyExchange,
-            .dataProtection, .authentication.first and .second), in the definition's order then the
+            that differs (saIdleTimeSeconds, presharedKeyEncoding, ipsecThroughNat, exemptions,
+            statefulFtp, statefulPptp, packetQueuing, crlCheck, tunnelAuthorization.computers and
+            .users, defaults.keyExchange, .dataProtection, .authentication.first and .second), in the
+            definition's order then the
             GPO's: Add for a part only declared, Remove for one only held (a default set back to
             Windows' default), Change for one whose meaning differs. Current and Desired are the
             part's words. A set's Version and Name are not compared (decision 276 item 8). Then one
@@ -1666,6 +1908,7 @@ function Compare-IpsecSettings {
 # One record of the firewall block from the IPsec writer: Rest, the key below WindowsFirewall ('' for
 # the key itself); Fresh, whether it is newly built (written in built order, not the GPO's).
 $script:IpsecRecord = {
+    [CmdletBinding()]
     param ([string]$Rest, [string]$Value, [int]$Type, [object]$Data, [bool]$Fresh)
 
     [pscustomobject]@{ Rest = $Rest; Value = $Value; Type = $Type; Data = $Data; Fresh = $Fresh }
@@ -1673,6 +1916,7 @@ $script:IpsecRecord = {
 
 # A held record, unchanged.
 $script:IpsecHeldRecord = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     $rest = $Item.Key.Substring($script:IpsecRoot.Length).TrimStart('\')
@@ -1682,6 +1926,7 @@ $script:IpsecHeldRecord = {
 # A set's records at a subkey: Version, Name when it has one, its own values, then each method
 # subkey's values (probe-ipsec-04).
 $script:IpsecSetRecord = {
+    [CmdletBinding()]
     param ([object]$Set, [string]$Subkey, [string]$Version, [object]$SetName)
 
     $base = "$($script:IpsecData.keys.($Set.Kind))\$Subkey"
@@ -1705,6 +1950,7 @@ $script:IpsecSetRecord = {
 
 # The version GPMC writes a new set with (decision 276 item 8).
 $script:IpsecNewVersion = {
+    [CmdletBinding()]
     param ([string]$Kind)
 
     if ($Kind -in 'keyExchange', 'dataProtection') {
@@ -1722,21 +1968,44 @@ $script:IpsecNewVersion = {
 # and EmptySet kept as held when the GPO holds them). A default declared as default, a set no rule
 # names and a key-only record are left out, so apply removes them.
 $script:IpsecKept = {
+    [CmdletBinding()]
     param ([object]$HeldSettings, [object]$Settings, [object[]]$HeldRule, [object[]]$Rule, [string]$DomainSid,
         [scriptblock]$NewId)
 
     $out = [List[object]]::new()
     $root = $HeldSettings.Root
 
-    if ($null -ne $Settings -and $Settings.ExemptIcmp) {
-        $exemptName = $script:IpsecData.exemptValue
-        $heldExempt = @($root.Keys | Where-Object -FilterScript { $_ -ieq $exemptName })
+    if ($null -ne $Settings -and $Settings.CrlCheck.Length -gt 0) {
+        $crlName = $script:IpsecData.crlValue
+        $heldCrl = @($root.Keys | Where-Object -FilterScript { $_ -ieq $crlName })
+        $crlRow = @($script:IpsecData.crlChecks | Where-Object -Property word -CEQ -Value $Settings.CrlCheck)
 
-        if ($HeldSettings.ExemptIcmp -and $heldExempt.Count -gt 0) {
-            $out.Add((& $script:IpsecHeldRecord -Item $root[$heldExempt[0]]))
+        if ($HeldSettings.CrlCheck -ceq $Settings.CrlCheck -and $heldCrl.Count -gt 0) {
+            $out.Add((& $script:IpsecHeldRecord -Item $root[$heldCrl[0]]))
         } else {
-            $exemptArgs = @{ Rest = ''; Value = $exemptName; Type = 4; Data = $script:IpsecData.exemptIcmp }
-            $out.Add((& $script:IpsecRecord @exemptArgs -Fresh $true))
+            $crlArgs = @{ Rest = ''; Value = $crlName; Type = 4; Data = $crlRow[0].stored }
+            $out.Add((& $script:IpsecRecord @crlArgs -Fresh ($heldCrl.Count -eq 0)))
+        }
+    }
+
+    foreach ($row in $script:IpsecData.globals) {
+        if ($null -eq $Settings -or -not $Settings.Global.Contains($row.word)) {
+            continue
+        }
+
+        $globalName = $row.value
+        $heldGlobal = @($root.Keys | Where-Object -FilterScript { $_ -ieq $globalName })
+        $wantedWord = & $script:IpsecGlobalWord -Value $Settings.Global[$row.word]
+        $heldWord = if ($HeldSettings.Global.Contains($row.word)) {
+            & $script:IpsecGlobalWord -Value $HeldSettings.Global[$row.word]
+        }
+
+        if ($heldWord -ceq $wantedWord -and $heldGlobal.Count -gt 0) {
+            $out.Add((& $script:IpsecHeldRecord -Item $root[$heldGlobal[0]]))
+        } else {
+            $stored = & $script:IpsecGlobalStore -Row $row -Value $Settings.Global[$row.word]
+            $globalArgs = @{ Rest = ''; Value = $globalName; Type = 4; Data = $stored }
+            $out.Add((& $script:IpsecRecord @globalArgs -Fresh ($heldGlobal.Count -eq 0)))
         }
     }
 
@@ -1904,6 +2173,7 @@ $script:IpsecKept = {
 
 # Every SID the IPsec settings' tunnel lists hold, for plan's and import's lookup.
 $script:IpsecRecordSid = {
+    [CmdletBinding()]
     param ([object[]]$Record, [string]$DomainSid)
 
     foreach ($item in $Record) {

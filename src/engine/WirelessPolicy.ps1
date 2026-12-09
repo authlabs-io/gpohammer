@@ -103,6 +103,7 @@ $script:WirelessPolicyShapeReason = 'are not in the form GPMC writes; apply rewr
 # An SSID as GPMC's hex: its Windows-1252 bytes, upper case (decision 321); $null when Windows-1252
 # cannot hold it.
 $script:WirelessPolicySsidHex = {
+    [CmdletBinding()]
     param ([string]$Ssid)
 
     $encoding = [System.Text.Encoding]::GetEncoding(1252)
@@ -115,6 +116,7 @@ $script:WirelessPolicySsidHex = {
 
 # A network list's lines: allowList or blockList, absent when empty.
 $script:WirelessPolicyListXml = {
+    [CmdletBinding()]
     param ([string]$Element, [object[]]$Network)
 
     if (@($Network).Count -gt 0) {
@@ -134,6 +136,7 @@ $script:WirelessPolicyListXml = {
 # One profile's lines (wireless probes 2, 7, 12, 13 and 15). HeldProfile, the GPO's profile of the same
 # name or $null, keeps the order of its ieee8021x thumbprints.
 $script:WirelessPolicyProfileXml = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$ProfileWord, [object]$HeldProfile)
 
     $space = $script:WirelessPolicyNamespace
@@ -220,6 +223,7 @@ $script:WirelessPolicyProfileXml = {
 # Held, the GPO's policy or $null, keeps each profile's thumbprint order. Under
 # useWindowsWlanAutoConfig false, the clean form: GPMC's defaults below it (decision 319).
 $script:WirelessPolicyXml = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Word, [object]$Held)
 
     $space = $script:WirelessPolicyNamespace
@@ -312,6 +316,7 @@ $script:WirelessPolicyXml = {
 
 # One wireless policy as an object; its Word is the declaration import writes.
 $script:WirelessPolicyObject = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$Word,
         [string[]]$Leftover,
@@ -334,6 +339,7 @@ $script:WirelessPolicyObject = {
 
 # A held networkFilter list as entries of ssid and type, in the held order.
 $script:WirelessPolicyListOf = {
+    [CmdletBinding()]
     param ([object]$Cursor, [string]$Element)
 
     $space = $script:WirelessPolicyNamespace
@@ -370,6 +376,7 @@ $script:WirelessPolicyListOf = {
 # One held WLANProfile as its Word; cleanups into Leftover. Refusals name the caller's $policyWhere
 # and the profile.
 $script:WirelessPolicyProfileOf = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$ProfileElement, [List[string]]$Leftover)
 
     $space = $script:WirelessPolicyNamespace
@@ -814,6 +821,7 @@ function Get-WirelessPolicy {
 # refusal goes through the caller's $refuseDeclared, Category Schema.
 # A declared SSID: text Windows-1252 can hold, 1 to 32 bytes, no control character (decision 321).
 $script:WirelessPolicyDeclaredSsid = {
+    [CmdletBinding()]
     param ([object]$Ssid, [string]$Where)
 
     if ($Ssid -isnot [string] -or $Ssid -ceq '') {
@@ -840,6 +848,7 @@ $script:WirelessPolicyDeclaredSsid = {
 
 # A declared allow or deny list as entries of ssid and type: a set (decision 318), each entry once.
 $script:WirelessPolicyDeclaredList = {
+    [CmdletBinding()]
     param ([object]$Block, [string]$Where, [string]$Field)
 
     $list = $Block[$Field]
@@ -871,6 +880,7 @@ $script:WirelessPolicyDeclaredList = {
 # A declared profile as its Word, in the reader's key order: only the keys GPMC's dialog shows for its
 # type and security (PRD-0026 build choice 4).
 $script:WirelessPolicyDeclaredProfile = {
+    [CmdletBinding()]
     param ([object]$Declared, [string]$Where)
 
     $fieldsOf = $script:WiredPolicyDeclaredFields
@@ -1156,6 +1166,7 @@ function New-WirelessPolicy {
 # build choice 2), the allow and deny lists as one sorted text, so they compare as sets (decision
 # 318); a policy's without its profiles, which Compare-WirelessPolicy keys by name.
 $script:WirelessPolicyKeyed = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Word)
 
     $copy = [ordered]@{}
@@ -1189,6 +1200,7 @@ $script:WirelessPolicyKeyed = {
 
 # The value at a dotted path in a Word, or $null; a list stays a list.
 $script:WirelessPolicyValueAt = {
+    [CmdletBinding()]
     param ([object]$Word, [string]$Path)
 
     $at = $Word
@@ -1207,6 +1219,7 @@ $script:WirelessPolicyValueAt = {
 # The fields two Words differ in, into Found, each Subject behind Prefix and holding the Words' own
 # values.
 $script:WirelessPolicyFound = {
+    [CmdletBinding()]
     param ([string]$Prefix, [object]$Now, [object]$Next, [List[object]]$Found)
 
     $part = [List[object]]::new()

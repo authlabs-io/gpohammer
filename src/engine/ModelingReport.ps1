@@ -18,6 +18,7 @@ $script:ModelingReportGroupNote = 'Groups in other domains are not read; a GPO f
 
 # A GPO as one walk item names it, the same GPO whatever scope links it.
 $script:ModelingReportIdentity = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     if ($Item.Foreign) {
@@ -29,6 +30,7 @@ $script:ModelingReportIdentity = {
 
 # One side's walk, with the side's subject, the path walked and the site scope.
 $script:ModelingReportWalk = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$Order,
         [System.Collections.IDictionary]$Definition,
@@ -53,6 +55,7 @@ $script:ModelingReportWalk = {
 # from it; a GPO the Second walk has that the First already applies is linked again (decision 469 item 5,
 # loopback Merge). Gives the applying items in precedence order, then the dropped ones.
 $script:ModelingReportMerge = {
+    [CmdletBinding()]
     param ([object[]]$First, [object[]]$Second)
 
     $applying = [System.Collections.Generic.List[object]]::new()
@@ -101,6 +104,7 @@ $script:ModelingReportMerge = {
 # '/computer/' or '/user/'; a definition absent from Row counts as none), applying or dropped; foreign
 # items stay. The applying items are numbered 1..n again, in their order.
 $script:ModelingReportTrim = {
+    [CmdletBinding()]
     param ([object[]]$Item, [string]$Half, [System.Collections.IDictionary]$RowByName)
 
     $prefix = if ($Half -ceq 'Computer') { '/computer/' } else { '/user/' }
@@ -141,6 +145,7 @@ $script:ModelingReportTrim = {
 # item 4): per scope, Block Inheritance, then each repo link (not linked live, enabled, enforced), then each
 # live link the repo does not declare. A live link is matched to a repo link by GUID, through the bindings.
 $script:ModelingReportDifference = {
+    [CmdletBinding()]
     param (
         [string[]]$Scope,
         [System.Collections.IDictionary]$Repo,

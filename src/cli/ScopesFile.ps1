@@ -37,6 +37,7 @@ $script:ScopesFileImportVerb = @{
 # read once per run for the stale note and the follow (decision 413). $null when policy/ holds no
 # scopes file (decision 405 item 13): then nothing more is read.
 $script:ScopesFileImportCompare = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Server)
 
     $file = Join-Path -Path $Path -ChildPath $script:ScopesFileLeaf
@@ -54,16 +55,17 @@ $script:ScopesFileImportCompare = {
 # One line of plan's and apply's note per scope created, renamed, moved or deleted since the scopes
 # file was written (decision 405 item 12), from the changes the compare above found.
 $script:ScopesFileImportStale = {
+    [CmdletBinding()]
     param ([object[]]$Change = @())
 
-    foreach ($change in $Change) {
-        if ($change.Change -cne 'Followed') {
-            $what = "'$($change.From)' $($script:ScopesFileImportVerb[$change.Change])"
+    foreach ($scopeChange in $Change) {
+        if ($scopeChange.Change -cne 'Followed') {
+            $what = "'$($scopeChange.From)' $($script:ScopesFileImportVerb[$scopeChange.Change])"
 
-            if ($change.Change -ceq 'Created') {
-                $what = "'$($change.To)' $($script:ScopesFileImportVerb['Created'])"
-            } elseif ($change.Change -cne 'Deleted') {
-                $what += " '$($change.To)'"
+            if ($scopeChange.Change -ceq 'Created') {
+                $what = "'$($scopeChange.To)' $($script:ScopesFileImportVerb['Created'])"
+            } elseif ($scopeChange.Change -cne 'Deleted') {
+                $what += " '$($scopeChange.To)'"
             }
 
             "policy/$($script:ScopesFileLeaf) is stale: $what; $script:ScopesFileImportRerun"
@@ -74,6 +76,7 @@ $script:ScopesFileImportStale = {
 # The note when no site was read: a domain that is not the forest root (decision 441). Every forest
 # holds at least one site, so the forest root's read always has one.
 $script:ScopesFileImportNoSite = {
+    [CmdletBinding()]
     param ([object[]]$Scope)
 
     $sites = @($Scope | Where-Object -FilterScript { [string]$_.ObjectClass -ceq 'site' })
@@ -87,6 +90,7 @@ $script:ScopesFileImportNoSite = {
 # The GPO definition name of each GPO a definition binds, by GUID: the bindings file's, for each
 # definition that exists (an orphan's binding names no file, so a link to it could not be read).
 $script:ScopesFileImportNameById = {
+    [CmdletBinding()]
     param ([object]$DeclarationSet)
 
     $byId = @{}
@@ -102,6 +106,7 @@ $script:ScopesFileImportNameById = {
 
 # A link order's content with its scope rewritten, every other key kept in place.
 $script:ScopesFileImportRescoped = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$DistinguishedName)
 
     $copy = [ordered]@{}
@@ -116,6 +121,7 @@ $script:ScopesFileImportRescoped = {
 
 # New-LinkOrderFileName's name, or $null where it refuses one.
 $script:ScopesFileImportFileName = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     try {
@@ -127,6 +133,7 @@ $script:ScopesFileImportFileName = {
 
 # One file the import result lists, as import's.
 $script:ScopesFileImportFile = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Kind, [string]$Action)
 
     [pscustomobject]@{
@@ -139,6 +146,7 @@ $script:ScopesFileImportFile = {
 
 # The text of one value as it stands at a line and 0-based column: its length, and its quote ('', '"' or '').
 $script:ScopesFileImportToken = {
+    [CmdletBinding()]
     param ([string]$Line, [int]$Start)
 
     $quote = ''
@@ -187,6 +195,7 @@ $script:ScopesFileImportToken = {
 
 # A distinguished name written as a value, in the quoting the old value had.
 $script:ScopesFileImportQuoted = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName, [string]$Quote)
 
     $single = [string][char]39
@@ -206,6 +215,7 @@ $script:ScopesFileImportQuoted = {
 # Where a list item or pin holding the value at Line (1-based) starts and ends, as 0-based line indexes
 # (End exclusive); $null when the value is not written as a block list item or a pin's scope.
 $script:ScopesFileImportItem = {
+    [CmdletBinding()]
     param ([string[]]$Line, [int]$At, [int]$Column, [bool]$Pin)
 
     $before = $Line[$At].Substring(0, $Column)
@@ -259,6 +269,7 @@ $script:ScopesFileImportItem = {
 # policy/teams.yaml edited as text for the scope changes: each old distinguished name rewritten in place,
 # a deleted scope's list item (or pin) removed. $null when the file is absent or nothing in it changes.
 $script:ScopesFileImportTeams = {
+    [CmdletBinding()]
     param ([string]$Path, [object[]]$Change, [bool]$Writing)
 
     $teams = $null

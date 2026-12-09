@@ -34,6 +34,7 @@ $script:AdvancedAuditPolicyField = @(
 # Whether a file's bytes hold no setting (decision 525): no bytes, or GPMC's header alone, either
 # one after an optional UTF-8 byte order mark and among any blank space and line endings.
 $script:AdvancedAuditPolicyNoSetting = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $start = 0
@@ -48,6 +49,7 @@ $script:AdvancedAuditPolicyNoSetting = {
 
 # One validated row from its seven field texts.
 $script:AdvancedAuditPolicyRow = {
+    [CmdletBinding()]
     param ([int]$Position, [string[]]$Field)
 
     if ($Field.Count -ne $script:AdvancedAuditPolicyField.Count) {

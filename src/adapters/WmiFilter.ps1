@@ -159,6 +159,7 @@ $script:WmiFilterWriteAuthor = 'GPOHammer'
 $script:WmiFilterWritable = @('msWMI-Name', 'msWMI-Parm1', 'msWMI-Parm2')
 
 $script:WmiFilterWriteDate = {
+    [CmdletBinding()]
     param ([datetime]$Date)
 
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture

@@ -20,6 +20,7 @@ $script:DefinitionNameMaximum = 64
 
 # The rule itself, shared with the link order file name: lower case, runs outside a-z0-9 as '-'.
 $script:DefinitionNameNormal = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     ($Text.ToLowerInvariant() -creplace $script:DefinitionNameOther, '-').Trim('-')
@@ -31,6 +32,7 @@ $script:DefinitionNameNormal = {
 # definition name two or more items make, in the order its first item came: Name, the definition
 # name, and Item, those items in the order given.
 $script:DefinitionNameClash = {
+    [CmdletBinding()]
     param ([object[]]$Item)
 
     $ordinal = [System.StringComparer]::Ordinal

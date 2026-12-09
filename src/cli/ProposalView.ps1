@@ -25,11 +25,15 @@ $script:ProposalViewLoaded = $script:TerminalUiPartLoaded
 
 # Who is signed in, for the banner. A spec replaces it.
 $script:ProposalViewAccount = {
+    [CmdletBinding()]
+    param ()
     [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 }
 
 # A new folder for the commit message and the notes, the files git and gh read. A spec replaces it.
 $script:ProposalViewScratch = {
+    [CmdletBinding()]
+    param ()
     $name = 'gpohammer-proposal-' + [guid]::NewGuid().ToString('N')
     Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath $name
 }
@@ -45,6 +49,7 @@ $script:ProposalViewKept = 'Fix it and run Invoke-Proposal again; the proposal i
 
 # What Quit asks before it leaves.
 $script:ProposalViewLeaving = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($View.RunDone) {
@@ -60,6 +65,7 @@ $script:ProposalViewHeadless = $script:TerminalUiPartHeadless
 
 # How long ago the Studio wrote the proposal, in words, or nothing when Created cannot be read.
 $script:ProposalViewAge = {
+    [CmdletBinding()]
     param ([string]$Created)
 
     $when = [System.DateTimeOffset]::MinValue
@@ -85,6 +91,7 @@ $script:ProposalViewAge = {
 
 # One argument as a person would type it: quoted when it is empty or holds a space or a quote.
 $script:ProposalViewQuoted = {
+    [CmdletBinding()]
     param ([string]$Argument)
 
     if ($Argument.Length -eq 0 -or $Argument -match '[\s"]') {
@@ -96,6 +103,7 @@ $script:ProposalViewQuoted = {
 
 # A command as one line.
 $script:ProposalViewLine = {
+    [CmdletBinding()]
     param ([object]$Command)
 
     $quote = $script:ProposalViewQuoted
@@ -105,6 +113,7 @@ $script:ProposalViewLine = {
 
 # The first line of a message.
 $script:ProposalViewFirstLine = {
+    [CmdletBinding()]
     param ([string]$Message)
 
     @($Message -split "`r?`n")[0]
@@ -112,6 +121,7 @@ $script:ProposalViewFirstLine = {
 
 # Writes a file, UTF-8 without a byte order mark, at a full path.
 $script:ProposalViewWrite = {
+    [CmdletBinding()]
     param ([string]$FilePath, [string]$Content)
 
     [System.IO.File]::WriteAllText($FilePath, $Content, [System.Text.UTF8Encoding]::new($false))
@@ -119,6 +129,7 @@ $script:ProposalViewWrite = {
 
 # The proposal with the admin's edits: a copy, so the proposal the caller passed is never changed.
 $script:ProposalViewEdited = {
+    [CmdletBinding()]
     param ([object]$Original, [hashtable]$Field)
 
     $fields = [ordered]@{ PSTypeName = 'GPOHammer.Proposal' }
@@ -375,6 +386,7 @@ $script:ProposalViewPage = @(
 
 # The proposal as the Show of a page leaves it: what the controls of the page being left held.
 $script:ProposalViewCollect = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     foreach ($name in $script:ProposalViewEditable) {
@@ -386,6 +398,7 @@ $script:ProposalViewCollect = {
 
 # Enables and names the buttons for the page and the state.
 $script:ProposalViewUpdate = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $page = $View.Pages[$View.Index]
@@ -408,6 +421,7 @@ $script:ProposalViewUpdate = {
 
 # The banner's repository: three folders above the proposal file (<repo>\.gpohammer\proposals\<Id>.json).
 $script:ProposalViewRepository = {
+    [CmdletBinding()]
     param ([object]$Source)
 
     $repository = ''

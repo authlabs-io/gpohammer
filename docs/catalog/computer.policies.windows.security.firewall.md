@@ -28,7 +28,8 @@ computer:
         firewallState: 'on'
         inboundConnections: blockAllConnections
     ipsecSettings:
-      exemptIcmp: true
+      exemptions:
+      - icmp
       tunnelAuthorization:
         computers:
           authorized:
@@ -486,25 +487,118 @@ Search words: log allowed traffic, allowed connections, firewall troubleshooting
 
 `ipsecSettings`: a block of keys; optional.
 
-The IPsec Settings tab of the firewall's Properties dialog: ICMP exemption, tunnel authorization and the IPsec defaults.
+The IPsec Settings tab of the firewall's Properties dialog: the global IPsec settings (security association idle time, preshared key encoding, IPsec through NAT, exemptions, stateful FTP and PPTP, packet queuing), certificate revocation check, tunnel authorization and the IPsec defaults.
 
 If left out: No IPsec setting is configured; apply removes any the GPO holds.
 
-Search words: IPsec, IPsec defaults, exempt ICMP, tunnel authorization.
+Search words: IPsec, IPsec defaults, IPsec exemptions, tunnel authorization.
 
-### Exempt ICMP from IPsec
+### Security association idle time
 
-`ipsecSettings.exemptIcmp`: one of the values below; optional.
+`ipsecSettings.saIdleTimeSeconds`: a whole number, at least 300 seconds, at most 3600 seconds; optional.
 
-Whether ICMP traffic is exempt from IPsec requirements. Only true can be declared; leave it out for Not configured.
-
-| Value | Label | Meaning |
-|---|---|---|
-| `True` | Yes | ICMP traffic is exempt from IPsec. |
+How many seconds IPsec keeps an idle security association before it deletes it, from 300 (5 minutes) to 3600 (60 minutes), as Set-NetFirewallSetting -MaxSAIdleTimeSeconds sets it.
 
 If left out: Not configured; apply removes the setting if the GPO holds it.
 
-Search words: ICMP exemption, ping exempt, ping and IPsec.
+Search words: SA idle time, security association, MaxSAIdleTimeSeconds, SAIdlTime.
+
+### Preshared key encoding
+
+`ipsecSettings.presharedKeyEncoding`: one of the values below; optional.
+
+The character encoding IPsec uses for a preshared key, as Set-NetFirewallSetting -PresharedKeyEncoding sets it.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `utf16` | UTF-16 | A preshared key is encoded as UTF-16. |
+| `utf8` | UTF-8 | A preshared key is encoded as UTF-8. |
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: preshared key, key encoding, PresharedKeyEncoding, UTF-8.
+
+### IPsec through NAT
+
+`ipsecSettings.ipsecThroughNat`: one of the values below; optional.
+
+Whether IPsec traffic may pass a network address translator, as Set-NetFirewallSetting -AllowIPsecThroughNAT sets it: not at all, when the server is behind it, or when the server or a client is.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `none` | Never | IPsec traffic is not allowed through a NAT. |
+| `server` | Server behind NAT | IPsec traffic is allowed when the server is behind a NAT. |
+| `both` | Server and client behind NAT | IPsec traffic is allowed when the server and a client are behind a NAT. |
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: NAT traversal, IPsec behind NAT, AllowIPsecThroughNAT, IPsecThroughNAT.
+
+### IPsec exemptions
+
+`ipsecSettings.exemptions`: a list, no repeats; optional.
+
+The traffic that is exempt from IPsec requirements, as Set-NetFirewallSetting -Exemptions sets it: neighborDiscovery (IPv6 neighbor discovery), icmp, routerDiscovery (IPv6 router discovery) and dhcp. An empty list sets no exemption.
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: ICMP exemption, ping exempt, ping and IPsec, DHCP exemption, neighbor discovery, router discovery, IPSecExempt.
+
+### Stateful FTP
+
+`ipsecSettings.statefulFtp`: true or false; optional.
+
+Whether the firewall tracks FTP connections so that the data connection a control connection opens is allowed, as Set-NetFirewallSetting -EnableStatefulFtp sets it. GPMC stores it inverted, as DisableStatefulFTP.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `True` | Yes | The firewall tracks FTP connections. |
+| `False` | No | The firewall does not track FTP connections. |
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: stateful FTP, FTP tracking, EnableStatefulFtp, DisableStatefulFTP.
+
+### Stateful PPTP
+
+`ipsecSettings.statefulPptp`: true or false; optional.
+
+Whether the firewall tracks PPTP connections so that the GRE traffic a control connection opens is allowed, as Set-NetFirewallSetting -EnableStatefulPptp sets it. GPMC stores it inverted, as DisableStatefulPPTP.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `True` | Yes | The firewall tracks PPTP connections. |
+| `False` | No | The firewall does not track PPTP connections. |
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: stateful PPTP, PPTP tracking, EnableStatefulPptp, DisableStatefulPPTP.
+
+### Packet queuing
+
+`ipsecSettings.packetQueuing`: a list, no repeats; optional.
+
+Which packets the firewall queues so that IPsec can reorder them, as Set-NetFirewallSetting -EnablePacketQueue sets it. The words are inbound and forward. An empty list queues none; no GPMC capture stores that.
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: packet queue, queue inbound, queue forwarded, EnablePacketQueue.
+
+### Certificate revocation check
+
+`ipsecSettings.crlCheck`: one of the values below; optional.
+
+Whether IPsec checks the certificate revocation list when it authenticates with a certificate, as Set-NetFirewallSetting -CertValidationLevel sets it: none does not check, attempt checks and accepts a certificate whose list cannot be reached, require checks and refuses it.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `none` | None | IPsec does not check the certificate revocation list. |
+| `attempt` | Attempt | IPsec checks the list and accepts a certificate when the list cannot be reached. |
+| `require` | Require | IPsec checks the list and refuses a certificate when the list cannot be reached. |
+
+If left out: Not configured; apply removes the setting if the GPO holds it.
+
+Search words: CRL check, certificate revocation, CertValidationLevel, StrongCRLCheck.
 
 ### IPsec tunnel authorization
 

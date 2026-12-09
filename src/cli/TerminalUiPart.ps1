@@ -35,6 +35,8 @@ $script:TerminalUiPartAdr = 'docs/adr/0006-output-and-errors.md'
 
 # Whether the terminal UI library is loaded in this process.
 $script:TerminalUiPartLoaded = {
+    [CmdletBinding()]
+    param ()
     $null -ne ('Terminal.Gui.Application' -as [type])
 }
 
@@ -56,6 +58,7 @@ $script:TerminalUiPartHeadlessSize = @(80, 24)
 
 # The headless drive: walks every page on the fake driver, the timers running, no keys.
 $script:TerminalUiPartHeadless = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     for ($step = 0; $step -lt $View.Pages.Count -and -not $View.Stopped; $step++) {
@@ -71,6 +74,7 @@ $script:TerminalUiPartHeadless = {
 
 # Starts Terminal.Gui: on the console, or headless on the fake driver at the headless size.
 $script:TerminalUiPartStart = {
+    [CmdletBinding()]
     param ([switch]$Headless)
 
     if ($Headless) {
@@ -92,6 +96,7 @@ $script:TerminalUiPartStart = {
 
 # An attribute pair for a colour scheme.
 $script:TerminalUiPartScheme = {
+    [CmdletBinding()]
     param ($Driver, $Normal, $Focus, $Hot, $HotFocus, $Disabled)
 
     $scheme = [Terminal.Gui.ColorScheme]::new()
@@ -105,6 +110,7 @@ $script:TerminalUiPartScheme = {
 
 # The theme: yellow on black, and the one-colour text schemes. Sets Terminal.Gui's own scheme tables too.
 $script:TerminalUiPartTheme = {
+    [CmdletBinding()]
     param ($Driver)
 
     $scheme = $script:TerminalUiPartScheme
@@ -161,6 +167,7 @@ $script:TerminalUiPartTheme = {
 
 # A label. Y is an object because it may be a Pos.
 $script:TerminalUiPartText = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string]$Value, [int]$X = 1, [object]$Y = 0, [string]$Tone = 'Plain')
 
     $label = [Terminal.Gui.Label]::new($Value)
@@ -172,6 +179,7 @@ $script:TerminalUiPartText = {
 
 # A one-line text field.
 $script:TerminalUiPartField = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string]$Value, [int]$X, [int]$Y)
 
     $field = [Terminal.Gui.TextField]::new($Value)
@@ -184,6 +192,7 @@ $script:TerminalUiPartField = {
 
 # A multi-line text box.
 $script:TerminalUiPartBox = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string]$Value, [int]$Y, [object]$Height, [switch]$ReadOnly)
 
     $box = [Terminal.Gui.TextView]::new()
@@ -206,6 +215,7 @@ $script:TerminalUiPartBox = {
 # A list row as Terminal.Gui can draw it: a blank line becomes one space, since ListView throws "start" drawing an
 # empty string (Terminal.Gui 1.19, ListWrapper.Render). Every row added to a list goes through it.
 $script:TerminalUiPartRow = {
+    [CmdletBinding()]
     param ([string]$Line)
 
     if ($Line.Length -eq 0) { ' ' } else { $Line }
@@ -215,6 +225,7 @@ $script:TerminalUiPartRow = {
 # the line's own indent, so no end is cut off (a refusal lost its reason at the frame, 2026-11-18). A width too
 # narrow to wrap in (a headless view's is 0) leaves the line whole.
 $script:TerminalUiPartLogRow = {
+    [CmdletBinding()]
     param ([string]$Line, [int]$Width)
 
     $parts = @($Line)
@@ -232,6 +243,7 @@ $script:TerminalUiPartLogRow = {
 # A scrolling list of rows, as @{ List; Rows }: change a row in Rows (through Row), then call
 # List.SetNeedsDisplay().
 $script:TerminalUiPartList = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string[]]$Row, [object]$Y, [object]$Height)
 
     $rows = [System.Collections.ArrayList]::new()
@@ -252,6 +264,7 @@ $script:TerminalUiPartList = {
 
 # Runs $Each every $Milliseconds until it returns $false or the page changes.
 $script:TerminalUiPartTicker = {
+    [CmdletBinding()]
     param ([hashtable]$View, [int]$Milliseconds, [scriptblock]$Each)
 
     $pageToken = $View.Token
@@ -269,6 +282,7 @@ $script:TerminalUiPartTicker = {
 
 # Turns the caller's checks into Text, Result and Detail, whether they are objects or hashtables.
 $script:TerminalUiPartItem = {
+    [CmdletBinding()]
     param ([object[]]$Source)
 
     foreach ($entry in $Source) {
@@ -297,6 +311,7 @@ $script:TerminalUiPartItem = {
 # Breaks a row at spaces into lines no wider than $Width; each line after the first starts with $Indent. A word
 # wider than a line is cut.
 $script:TerminalUiPartWrap = {
+    [CmdletBinding()]
     param ([string]$Line, [int]$Width, [string]$Indent)
 
     $lines = [System.Collections.Generic.List[string]]::new()
@@ -325,6 +340,7 @@ $script:TerminalUiPartWrap = {
 # A list of checks, shown one by one, each a dot and then its mark. A failed check holds Next back; the
 # summary names $Rerun, the command to run again once it is fixed.
 $script:TerminalUiPartCheckList = {
+    [CmdletBinding()]
     param ([hashtable]$View, $Page, [object[]]$Item, [int]$Top, [string]$Rerun)
 
     $mark = $script:TerminalUiPartMark
@@ -410,6 +426,7 @@ $script:TerminalUiPartCheckList = {
 
 # Draws a page: the steps column, the frame's title (the view's Heading, then the page's Title), the page.
 $script:TerminalUiPartShow = {
+    [CmdletBinding()]
     param ([hashtable]$View, [int]$Index)
 
     & $View.Collect -View $View
@@ -460,6 +477,7 @@ $script:TerminalUiPartShow = {
 # is an int default button and failed on the first button's name ("Stay"), so every Quit threw.
 $script:TerminalUiPartQuery = {
     # $BoxType: Terminal.Gui's MessageBox, or a spec's stand-in with the same overloads.
+    [CmdletBinding()]
     param (
         [int]$Width, [int]$Height, [string]$Title, [string]$Message, [string[]]$Button, [switch]$Alarm,
         [type]$BoxType = ('Terminal.Gui.MessageBox' -as [type])
@@ -481,6 +499,7 @@ $script:TerminalUiPartQuery = {
 
 # Shows a refusal to the admin; headless, only records it.
 $script:TerminalUiPartProblem = {
+    [CmdletBinding()]
     param ([hashtable]$View, [string]$Message)
 
     $View.Problems.Add($Message)
@@ -493,6 +512,7 @@ $script:TerminalUiPartProblem = {
 
 # Ends the Terminal.Gui loop; headless, there is none.
 $script:TerminalUiPartStop = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $View.Stopped = $true
@@ -504,6 +524,7 @@ $script:TerminalUiPartStop = {
 
 # Next: leaves the page, unless it holds a problem to fix first.
 $script:TerminalUiPartNext = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($View.Ready) {
@@ -527,6 +548,7 @@ $script:TerminalUiPartNext = {
 
 # Back: one page, when the page allows it.
 $script:TerminalUiPartBack = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($View.BackButton.Enabled) {
@@ -536,6 +558,7 @@ $script:TerminalUiPartBack = {
 
 # Quit: asks the view's Leaving question, then ends the loop. Not while the view is busy.
 $script:TerminalUiPartQuit = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if (-not $View.Busy) {
@@ -556,6 +579,7 @@ $script:TerminalUiPartQuit = {
 
 # Spins the main loop until the page is idle, so a headless run has seen its timers fire.
 $script:TerminalUiPartPump = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     for ($spin = 0; $spin -lt 2000 -and $View.Busy; $spin++) {

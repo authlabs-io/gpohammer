@@ -15,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 # A definition file's place and hash, carried on each row (decision 378): Path relative to the folder
 # holding policy/, with forward slashes, and the SHA-256 of Byte in lower-case hex.
 $script:SettingsReportSource = {
+    [CmdletBinding()]
     param ([string]$PolicyPath, [string]$File, [byte[]]$Byte)
 
     $repo = Split-Path -Path $PolicyPath -Parent
@@ -29,6 +30,7 @@ $script:SettingsReportSource = {
 # One GPO definition's rows, as Get-SettingsReport describes: the repo's ADMX catalog labels, its
 # certificate files' details, and Source on each row. Validate calls it for a draft (decision 378).
 $script:SettingsReportRead = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$Definition, [string]$PolicyPath, [object]$Source)
 
     $catalog = Get-Content -LiteralPath $script:SettingsCatalogFile -Raw | ConvertFrom-Json -AsHashtable
@@ -73,6 +75,7 @@ $script:SettingsReportRead = {
 # A blueprint row's Pointer as the blueprint file holds it (decision 419): a name or file the report
 # shaped from a { placeholder }, { domainRid } or { sid } points at that key instead.
 $script:SettingsReportBlueprintPointer = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$Pointer)
 
     $at = $Pointer.LastIndexOf('/')
@@ -103,6 +106,7 @@ $script:SettingsReportBlueprintPointer = {
 # folder is the repo, so Source.Path reads 'blueprints/<name>.yaml'. Content is the blueprint's, as
 # Get-GpoBlueprint reads it, and Byte its file's bytes, hashed for Source.
 $script:SettingsReportBlueprint = {
+    [CmdletBinding()]
     param ([string]$File, [System.Collections.IDictionary]$Content, [byte[]]$Byte)
 
     $catalog = Get-Content -LiteralPath $script:SettingsCatalogFile -Raw | ConvertFrom-Json -AsHashtable
@@ -125,6 +129,7 @@ $script:SettingsReportBlueprint = {
 
 # A GPO definition's rows, as Get-SettingsReport describes; Path as given, File its full path.
 $script:SettingsReportDefinition = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$File)
 
     $declaration = @(Get-Declaration -Path $Path)[0]
@@ -229,6 +234,7 @@ function Get-SettingsReport {
 # catalog version or ADMX catalog hash (CatalogChanged). Source is checked first. Fresh is the rows of
 # a new report of the file.
 $script:SettingsReportStale = {
+    [CmdletBinding()]
     param ([string]$Report, [object[]]$Fresh)
 
     $reason = 'Missing'

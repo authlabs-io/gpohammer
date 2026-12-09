@@ -92,6 +92,7 @@ $script:GroupPolicyTemplateScriptEvent = [ordered]@{
 
 # The server's own SYSVOL share. One place, so the spec can point it at a test tree.
 $script:GroupPolicyTemplateShare = {
+    [CmdletBinding()]
     param ([string]$Server)
 
     "\\$Server\SYSVOL"
@@ -99,6 +100,7 @@ $script:GroupPolicyTemplateShare = {
 
 # Refuses when the server's SYSVOL Policies folder does not answer. Get-DomainSnapshot asks it too.
 $script:GroupPolicyTemplateReach = {
+    [CmdletBinding()]
     param ([string]$Policies, [string]$Server)
 
     if (-not (Test-Path -LiteralPath $Policies -PathType Container)) {
@@ -110,6 +112,7 @@ $script:GroupPolicyTemplateReach = {
 # One GPT file through its codec, or null when the file is absent. A codec refusal keeps its category
 # and gains the GPO and the file; any other failure is a Precondition refusal with the cause.
 $script:GroupPolicyTemplateFile = {
+    [CmdletBinding()]
     param ([string]$Folder, [string]$File, [string]$Gpo, [scriptblock]$Decode)
 
     $path = $Folder + '\' + $File
@@ -133,6 +136,7 @@ $script:GroupPolicyTemplateFile = {
 # each a GpoHammer.StoredScript with its bytes. Anything else under <side>\Scripts\ is a shape GPMC
 # was not seen to write, refused by name: another file or folder, or a folder in an event folder.
 $script:GroupPolicyTemplateStoredScript = {
+    [CmdletBinding()]
     param ([string]$Folder, [string]$Side, [string]$Gpo)
 
     $scriptsFolder = $Folder + '\' + $Side + '\Scripts'
@@ -545,6 +549,7 @@ $script:GroupPolicyTemplateStoredScriptPattern = (
 
 # Refuses a folder or a file outside rule 9's scope.
 $script:GroupPolicyTemplateScope = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$File)
 
     if ($Path -notmatch $script:GroupPolicyTemplateWritePattern) {
@@ -564,6 +569,7 @@ $script:GroupPolicyTemplateScope = {
 # The path to write: an existing file keeps its own spelling (68 GPOs spell GPT.INI), so a write
 # never renames one.
 $script:GroupPolicyTemplateTarget = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$File)
 
     $target = $Path + '\' + $File

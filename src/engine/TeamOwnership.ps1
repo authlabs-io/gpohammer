@@ -25,6 +25,7 @@ $script:TeamOwnershipScopesFile = 'scopes.yaml'
 # A distinguished name's RDNs, leaf first, each type and unescaped value lower-cased, as one string[];
 # nothing when the text is not a distinguished name of single-valued RDNs.
 $script:TeamOwnershipRdn = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     $whole = '^(?:' + $script:LinkOrderFileNameRdn + ')+$'
@@ -38,6 +39,7 @@ $script:TeamOwnershipRdn = {
 
 # Whether the RDNs Inner name a scope inside or equal to the scope Outer names.
 $script:TeamOwnershipWithin = {
+    [CmdletBinding()]
     param ([string[]]$Inner, [string[]]$Outer)
 
     $gap = $Inner.Count - $Outer.Count
@@ -52,6 +54,7 @@ $script:TeamOwnershipWithin = {
 
 # Whether the RDNs Inner name a scope inside or equal to any of the scopes in Outer.
 $script:TeamOwnershipWithinAny = {
+    [CmdletBinding()]
     param ([string[]]$Inner, [object[]]$Outer)
 
     $isWithinAny = $false
@@ -68,6 +71,7 @@ $script:TeamOwnershipWithinAny = {
 # Each team as Team (the teams file's), Name, Prefix, and Scope and Exclude as the RDNs of each value
 # that is a distinguished name.
 $script:TeamOwnershipPrepared = {
+    [CmdletBinding()]
     param ([object[]]$Team)
 
     foreach ($one in $Team) {
@@ -97,6 +101,7 @@ $script:TeamOwnershipPrepared = {
 
 # The team owning a scope by its RDNs: the first whose subtrees hold it; nothing for the AD team.
 $script:TeamOwnershipScopeOwner = {
+    [CmdletBinding()]
     param ([object]$Key, [object[]]$Prepared)
 
     $scopeOwner = $null
@@ -118,6 +123,7 @@ $script:TeamOwnershipScopeOwner = {
 
 # The team owning a definition by its name: the first whose prefix starts it; nothing for the AD team.
 $script:TeamOwnershipDefinitionOwner = {
+    [CmdletBinding()]
     param ([string]$Name, [object[]]$Prepared)
 
     $definitionOwner = $null
@@ -133,6 +139,7 @@ $script:TeamOwnershipDefinitionOwner = {
 
 # A owner as messages name it.
 $script:TeamOwnershipLabel = {
+    [CmdletBinding()]
     param ([object]$Owner)
 
     if ($null -eq $Owner) {
@@ -144,6 +151,7 @@ $script:TeamOwnershipLabel = {
 
 # 'the domain root' or 'the site' for such a scope's RDNs; nothing for an OU.
 $script:TeamOwnershipHead = {
+    [CmdletBinding()]
     param ([string[]]$Key)
 
     $dc = 'dc' + [char]1
@@ -161,6 +169,7 @@ $script:TeamOwnershipHead = {
 # The link order file name import gives a scope, by New-LinkOrderFileName; nothing for a scope it
 # refuses (the same shape checks, made first so that nothing is thrown).
 $script:TeamOwnershipFileName = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     if ($null -ne (& $script:TeamOwnershipRdn -DistinguishedName $DistinguishedName)) {
@@ -196,6 +205,7 @@ $script:TeamOwnershipFileName = {
 
 # A finding at a teams file value.
 $script:TeamOwnershipFileFinding = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$At, [string]$Location, [string]$Text)
 
     $errorArgs = @{
@@ -210,6 +220,7 @@ $script:TeamOwnershipFileFinding = {
 
 # A finding at a declaration's field.
 $script:TeamOwnershipEntryFinding = {
+    [CmdletBinding()]
     param ([object]$Declaration, [string[]]$Segment, [string]$Text)
 
     $location = & $script:DeclarationLocation -Content $Declaration.Content -Segment $Segment
@@ -227,6 +238,7 @@ $script:TeamOwnershipEntryFinding = {
 # The teams file's prefixes and subtrees: no prefix starts another team's, and no scope of one team
 # is inside, equal to or holding a scope of another. Each at the later team's value.
 $script:TeamOwnershipOverlap = {
+    [CmdletBinding()]
     param ([object]$Owned, [object[]]$Prepared)
 
     $prefixRule = ', so a definition name could belong to both teams; no team''s prefix may start another''s'
@@ -296,6 +308,7 @@ $script:TeamOwnershipOverlap = {
 # the scopes file, each exclude inside its own team's scopes, each pin on a scope with a link order,
 # and each shared name a GPO definition carrying no team's prefix.
 $script:TeamOwnershipValue = {
+    [CmdletBinding()]
     param ([object]$Owned, [object[]]$Prepared, [object]$Recorded, [object]$LinkScope, [object]$GpoName)
 
     foreach ($one in $Prepared) {
@@ -373,6 +386,7 @@ $script:TeamOwnershipValue = {
 
 # One link order's rules: its file name, the GPOs it links, and its blockInheritance.
 $script:TeamOwnershipLinkOrder = {
+    [CmdletBinding()]
     param ([object]$Declaration, [object[]]$Prepared, [object]$Shared, [object]$Pin)
 
     $scope = [string]$Declaration.Content['scope']

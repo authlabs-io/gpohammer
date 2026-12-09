@@ -41,6 +41,7 @@ $script:SettingsFileDomainFix = '; fix it with Set-SettingsFile -Path <the polic
 # missing file is one error record with no position. Without Collect, a YAML syntax error refuses at
 # once, its cause kept.
 $script:SettingsFileReadAll = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$Collect)
 
     $errors = [System.Collections.Generic.List[object]]::new()
@@ -81,6 +82,7 @@ $script:SettingsFileReadAll = {
 
 # The GpoHammer.SettingsFile for a parse.
 $script:SettingsFileObject = {
+    [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
     $storeNamed = ''
@@ -130,6 +132,7 @@ $script:SettingsFileObject = {
 # The domain controller a command uses (decision 520): the run parameter when it is not empty, else the
 # one the settings file at Path names when that file exists and parses, else '' (the PDC emulator).
 $script:SettingsFileController = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Override)
 
     $chosen = ''
@@ -149,6 +152,7 @@ $script:SettingsFileController = {
 
 # What two DNS names are compared by: no trailing dot, any case.
 $script:SettingsFileDomainKey = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $Name.TrimEnd('.').ToLowerInvariant()
@@ -160,6 +164,7 @@ $script:SettingsFileDomainKey = {
 # file as validate does, so a file refused for another setting still holds its domain; a missing file, or
 # one that names none, gives the run parameter (Get-SettingsFile refuses it where the file is required).
 $script:SettingsFileDomain = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Domain)
 
     $chosen = $Domain
@@ -195,6 +200,7 @@ $script:SettingsFileDomain = {
 # taken from the repo, the folder that holds policy/. Empty for no entry (a missing or refused file) and
 # for a file that names none.
 $script:SettingsFileCentralStorePath = {
+    [CmdletBinding()]
     param ([object]$Entry, [string]$Repo)
 
     $named = ''
@@ -215,6 +221,7 @@ $script:SettingsFileCentralStorePath = {
 # A re-apply interval as a TimeSpan (decision 410): the schema has already held it to whole days and
 # hours, at least one hour.
 $script:SettingsFileInterval = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     [System.Xml.XmlConvert]::ToTimeSpan($Text)
@@ -238,6 +245,7 @@ $script:SettingsFileIntervalRule = (Get-Content -LiteralPath $script:SettingsFil
 
 # True when a value is an interval the schema takes.
 $script:SettingsFileIsInterval = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     $Value -is [string] -and $Value -cmatch $script:SettingsFileIntervalRule.pattern
@@ -245,6 +253,7 @@ $script:SettingsFileIsInterval = {
 
 # What two apply groups are compared by: the SID and name, or '' for none.
 $script:SettingsFilePrincipalKey = {
+    [CmdletBinding()]
     param ([object]$Principal)
 
     if ($null -eq $Principal) {
@@ -257,6 +266,7 @@ $script:SettingsFilePrincipalKey = {
 # Writes the settings file whole, as declaration text, and emits what it reads back (decision 408 item
 # 6). Refuses with Codec when it reads back another mode or interval.
 $script:SettingsFileWrite = {
+    [CmdletBinding()]
     param ([System.Management.Automation.PSCmdlet]$Cmdlet, [string]$Path, [string]$WorkingMode,
         [string]$Interval, [string]$CentralStore, [object]$ApplyGroup = $null,
         [string]$Role = 'manage', [string]$MirrorInterval = 'PT1H', [string]$OverridePdcEmulator = '',

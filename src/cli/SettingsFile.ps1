@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 
 # The default mode for a policy/ folder, and why: emits the mode, then the reason.
 $script:SettingsFileSetDefault = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     if (& $script:CleanTreeGateInRepository -Path $Path) {

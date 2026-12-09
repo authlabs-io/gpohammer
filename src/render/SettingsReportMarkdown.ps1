@@ -21,6 +21,7 @@ $script:SettingsReportMarkdownSpecial = '([\\`*_|<>\[\]])'
 $script:SettingsReportMarkdownDeepest = 6
 
 $script:SettingsReportMarkdownCell = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     ($Text -creplace '\r?\n', ' ') -creplace $script:SettingsReportMarkdownSpecial, '\$1'
@@ -29,6 +30,7 @@ $script:SettingsReportMarkdownCell = {
 # A path's rows as a tree: those headed only to this depth first, then each next heading's, in the
 # order it first came. Under a nested item's table, its parent's rows would read as the nested item's.
 $script:SettingsReportMarkdownOrder = {
+    [CmdletBinding()]
     param ([object[]]$Rows, [int]$Depth)
 
     $deeper = [ordered]@{}

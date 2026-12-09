@@ -20,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 # Decision 127: for each wanted meaning, the index of the held one it is paired with, or -1; the
 # pairs are a longest common subsequence of the two lists.
 $script:PreferenceFileEnginePair = {
+    [CmdletBinding()]
     param ([string[]]$Held, [string[]]$Wanted)
 
     $rows = $Wanted.Count + 1
@@ -63,6 +64,7 @@ $script:PreferenceFileEnginePair = {
 # one GPMC writes for it. The cleanup reason when the held node's image is another, and one for each
 # dead SID a read stripped (DeadSid, a local group's members; ADR-0009 rule 7), or nothing.
 $script:PreferenceFileEngineCleanup = {
+    [CmdletBinding()]
     param ([object]$Held)
 
     $wanted = $null
@@ -95,23 +97,99 @@ $script:PreferenceFileEngineCleanup = {
         }
     }
 
+    # A held shape a client reads as GPMC's own, which apply rewrites (decisions 552, 553); Item is
+    # already the rewritten form.
+    $rewrite = $Held.PSObject.Properties['Rewrite']
+
+    if ($null -ne $rewrite -and -not [string]::IsNullOrEmpty($rewrite.Value)) {
+        $reasons.Add([string]$rewrite.Value)
+    }
+
+    if ($null -ne $Held.PSObject.Properties['Item'] -and $null -ne $Held.Item) {
+        foreach ($filterName in @(& $script:PreferenceFileEngineFilterName -Node $Held.Item.Node)) {
+            $reasons.Add("An IP address range target has filterName '$filterName', which GPMC does not write " +
+                'and a client ignores; apply writes the target without it')
+        }
+    }
+
     if ($reasons.Count -gt 0) {
         $reasons -join '; '
     }
+}
+
+# The filterName values on a node's IP address range targets, at any depth, in document order. GPMC
+# writes no filterName and a client ignores it (decision 554), so a held one is a cleanup.
+$script:PreferenceFileEngineFilterName = {
+    [CmdletBinding()]
+    param ([object]$Node)
+
+    foreach ($child in @($Node.Child)) {
+        if ($child.Name -ceq 'FilterIpRange') {
+            foreach ($attribute in @($child.Attribute)) {
+                if ($attribute.Name -ceq 'filterName') {
+                    [string]$attribute.Value
+                }
+            }
+        }
+
+        & $script:PreferenceFileEngineFilterName -Node $child
+    }
+}
+
+# A node without filterName on its IP address range targets, at any depth (decision 554).
+$script:PreferenceFileEngineNoFilterName = {
+    [CmdletBinding()]
+    param ([object]$Node)
+
+    $copy = $Node.PSObject.Copy()
+
+    if ($Node.Name -ceq 'FilterIpRange') {
+        $copy.Attribute = @($Node.Attribute | Where-Object -FilterScript { $_.Name -cne 'filterName' })
+    }
+
+    $copy.Child = @(foreach ($child in @($Node.Child)) {
+            & $script:PreferenceFileEngineNoFilterName -Node $child
+        })
+    $copy
+}
+
+# A held item without the named Properties attributes, everything else kept: the form apply writes
+# for a shape a client reads as GPMC's own (decisions 552, 553). The held item's Rewrite says why.
+$script:PreferenceFileEngineDropped = {
+    [CmdletBinding()]
+    param ([object]$Item, [string[]]$Name)
+
+    $node = $Item.Node.PSObject.Copy()
+    $node.Child = @(foreach ($child in $Item.Node.Child) {
+            if ($child.Name -ceq 'Properties') {
+                $properties = $child.PSObject.Copy()
+                $properties.Attribute = @($child.Attribute | Where-Object -FilterScript {
+                        $_.Name -cnotin $Name
+                    })
+                $properties
+            } else {
+                $child
+            }
+        })
+    $kept = $Item.PSObject.Copy()
+    $kept.Node = $node
+    $kept
 }
 
 # A held item a declared one pairs with, as apply writes it: as it is, or with the image GPMC writes
 # (decision 167), its uid, changed time and every other attribute kept. A read that strips dead SIDs
 # gives Item without them.
 $script:PreferenceFileEngineKept = {
+    [CmdletBinding()]
     param ([object]$Held)
 
     if ($null -eq (& $script:PreferenceFileEngineCleanup -Held $Held)) {
         $Held.Item
     } else {
-        $node = $Held.Item.Node.PSObject.Copy()
+        $node = & $script:PreferenceFileEngineNoFilterName -Node $Held.Item.Node
+        $hasImage = $null -ne $Held.PSObject.Properties['Image']
         $node.Attribute = @(foreach ($attribute in $Held.Item.Node.Attribute) {
-                if ($attribute.Name -ceq 'image') {
+                if ($attribute.Name -ceq 'image' -and $hasImage) {
                     [pscustomobject]@{
                         PSTypeName = 'GpoHammer.PreferenceAttribute'; Name = 'image'; Value = $Held.Image
                     }
@@ -132,6 +210,7 @@ $script:PreferenceFileEngineKept = {
 # rule 7). No item carries a note (decision 133) but an
 # Add whose DesiredNote is given and not empty (decision 181).
 $script:PreferenceFileEngineDrift = {
+    [CmdletBinding()]
     param ([hashtable]$Where, [object[]]$Current, [object[]]$Desired, [string[]]$CurrentMeaning,
         [string[]]$DesiredMeaning, [string[]]$CurrentSubject, [string[]]$DesiredSubject,
         [string[]]$DesiredNote)
@@ -201,6 +280,7 @@ $script:PreferenceFileEngineOption = @('stopOnError', 'runAsUser', 'removeWhenNo
 # Type names the preference type, for a hidden target (decision 143). ZeroOff also reads
 # userContext and removePolicy written 0 as off, as a test domain's Scheduled Tasks hold them (decision 187).
 $script:PreferenceFileEngineHeldCommon = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Action, [string]$Where, [string]$Type, [scriptblock]$Refuse,
         [System.Collections.IDictionary]$NtAccountName, [bool]$ZeroOff)
 
@@ -271,6 +351,7 @@ $script:PreferenceFileEngineHeldCommon = {
 # false, removeWhenNotApplied with replace alone and never with applyOnce, and its targets through
 # the targeting layer, over the item's own preferenceTargets (decision 486). Where names the item.
 $script:PreferenceFileEngineDeclaredCommon = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$Action, [string]$Where, [scriptblock]$Refuse)
 
     $field = [ordered]@{ Description = $null }
@@ -351,6 +432,7 @@ $script:PreferenceFileEngineDeclaredCommon = {
 # The Common tab's attributes of a new item, in the order GPMC writes them on an item saved with its
 # Common tab set (Registry probe 02): desc, userContext, removePolicy, then bypassErrors.
 $script:PreferenceFileEngineCommonAttribute = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     $attribute = {

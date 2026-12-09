@@ -39,6 +39,7 @@ $script:ValidationSlot = [string[]]@(
 # Every item list and keyed object a definition holds, in $script:ValidationSlot's order: Segment,
 # its path; Node, the list or object; IsList.
 $script:ValidationSlotFind = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     foreach ($pattern in $script:ValidationSlot) {
@@ -83,6 +84,7 @@ $script:ValidationSlotRequired = [string[]]@(
 
 # Whether a slot's path matches a pattern of $script:ValidationSlot's form.
 $script:ValidationSlotMatch = {
+    [CmdletBinding()]
     param ([string[]]$Segment, [string]$Pattern)
 
     $parts = $Pattern.Split('/')
@@ -98,6 +100,7 @@ $script:ValidationSlotMatch = {
 # Node with Value at Segment from At on, each map on the way copied: the original is untouched.
 # Remove leaves the key out instead, and any map that leaves empty.
 $script:ValidationCopyAt = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Node, [string[]]$Segment, [int]$At, [object]$Value, [bool]$Remove)
 
     $clone = [ordered]@{}
@@ -136,6 +139,7 @@ $script:ValidationCopyAt = {
 # A copy of Content with each slot of Slot emptied, except slot Keep, which holds its entry Entry
 # alone (a list index or a key). With Trim, a copy holding no AppLocker rule leaves AppLocker out.
 $script:ValidationCopy = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [object[]]$Slot, [int]$Keep = -1, [object]$Entry = $null,
         [bool]$Trim = $true)
 
@@ -199,6 +203,7 @@ $script:ValidationCopy = {
 
 # The value layer on one content: its refusal, or nothing when it passes.
 $script:ValidationValue = {
+    [CmdletBinding()]
     param ([string]$Kind, [System.Collections.IDictionary]$Content, [object]$Store, [object]$Set)
 
     # The one catch (ADR-0006 rule 5, decision 376): a value refusal is an error of the result.
@@ -224,6 +229,7 @@ $script:ValidationValue = {
 # error once, and the whole definition's when it is none of those. NoStore: no central store copy,
 # so the policies lists are left out of every run (they are left to plan).
 $script:ValidationDefinition = {
+    [CmdletBinding()]
     param ([string]$Kind, [System.Collections.IDictionary]$Content, [object]$Store, [object]$Set, [bool]$NoStore)
 
     $slots = @(if ($Kind -ceq 'gpo') { & $script:ValidationSlotFind -Content $Content })
@@ -296,6 +302,7 @@ $script:ValidationDefinition = {
 # blueprint's folder; with none, the blueprint's settings report rows. Text, where given, stands in
 # for the file's.
 $script:ValidationBlueprint = {
+    [CmdletBinding()]
     param ([string]$File, [object]$Text)
 
     $repo = Split-Path -Path (Split-Path -Path $File -Parent) -Parent
@@ -333,6 +340,7 @@ $script:ValidationBlueprint = {
 
 # A path as the result gives it: relative to Repo, with forward slashes (decision 390).
 $script:ValidationFile = {
+    [CmdletBinding()]
     param ([string]$Repo, [string]$Path)
 
     $relative = $Path
@@ -346,6 +354,7 @@ $script:ValidationFile = {
 
 # One error of the result (decision 390).
 $script:ValidationError = {
+    [CmdletBinding()]
     param ([object]$RuleId, [string]$Category, [string]$File, [int]$Line, [int]$Column, [object]$Pointer,
         [object]$Given, [object]$Allowed, [string]$Message, [object]$Adr)
 
@@ -367,6 +376,7 @@ $script:ValidationError = {
 # What only plan can check (decisions 262, 390): every principal, scope and bound GUID the set
 # names, and with no central store copy every ADMX policy, each { Kind, Count, Subject }.
 $script:ValidationLeft = {
+    [CmdletBinding()]
     param ([object]$Set, [bool]$NoStore)
 
     $byKind = [ordered]@{}
@@ -445,6 +455,7 @@ $script:ValidationLeft = {
 # Each link order whose scope the scopes file does not record (decision 405 item 11), { Path, Scope },
 # compared canonically. Nothing when there is no scopes file, or it failed its own checks.
 $script:ValidationUnrecorded = {
+    [CmdletBinding()]
     param ([object]$Set, [object]$ScopesRead)
 
     if ($null -ne $ScopesRead.Entry) {
@@ -473,6 +484,7 @@ $script:ValidationUnrecorded = {
 # with a teams file, <repo>/.github/CODEOWNERS must be the text ConvertTo-CodeOwnersFile makes. Folder mode
 # has no .github, and no teams file means no check.
 $script:ValidationCodeOwners = {
+    [CmdletBinding()]
     param ([string]$Repo, [object]$WorkingMode)
 
     $teamsPath = [System.IO.Path]::Combine($Repo, 'policy', 'teams.yaml')
@@ -502,6 +514,7 @@ $script:ValidationCodeOwners = {
 }
 # Every principal's SID a content declares: a map's sid, at any depth.
 $script:ValidationSid = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     if ($Node -is [System.Collections.IDictionary]) {
@@ -521,6 +534,8 @@ $script:ValidationSid = {
 
 # A central store standing in for none: no policy, so the policies lists are left out of the runs.
 $script:ValidationNoStore = {
+    [CmdletBinding()]
+    param ()
     $compare = $script:CentralStoreCompare
     $claimType = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]
     [pscustomobject]@{
@@ -538,6 +553,7 @@ $script:ValidationNoStore = {
 # The central store copy validate uses (decisions 379, 387, 465): the parameter's, else the settings
 # file's centralStore, else <repo>/PolicyDefinitions/ when it exists, else none.
 $script:ValidationStorePlace = {
+    [CmdletBinding()]
     param ([string]$Repo, [string]$Given, [string]$Named)
 
     $conventional = Join-Path -Path $Repo -ChildPath 'PolicyDefinitions'
@@ -569,6 +585,7 @@ $script:ValidationStorePlace = {
 # What the value checks read from the central store (project decision 396): each ADMX policy the
 # definitions name, and each raw registry setting's key, whose claims New-RegistryPolFile checks.
 $script:ValidationStoreNeed = {
+    [CmdletBinding()]
     param ([object[]]$Definition)
 
     $policyNames = [System.Collections.Generic.List[string]]::new()

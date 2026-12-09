@@ -101,6 +101,7 @@ function Get-PdcEmulator {
 
 # The PDC emulator, read from the role and confirmed by the DC it names (ADR-0005 rule 1).
 $script:PdcEmulatorFind = {
+    [CmdletBinding()]
     param ([string]$Domain)
 
     $named = $null
@@ -155,6 +156,7 @@ $script:PdcEmulatorFind = {
 # The DC -OverridePdcEmulator names, in place of the PDC emulator (decision 344). Everything is read
 # through that DC, the PDC emulator's name for the information record included.
 $script:PdcEmulatorOverride = {
+    [CmdletBinding()]
     param ([string]$Domain, [string]$Controller)
 
     $flag = '-OverridePdcEmulator'

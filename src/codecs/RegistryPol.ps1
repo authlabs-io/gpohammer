@@ -155,6 +155,14 @@ function Set-RegistryPol {
             decoder enforces. Size is written from the length of Data, which is why a record whose
             declared Size disagrees with its Data is a typed failure rather than a corrupt file.
 
+            Before any byte is built, every record's data is checked against its type (decision
+            543 item 6), and the first bad record throws a Codec failure that names its position,
+            key, value and type, never its data: REG_NONE carries no data; REG_SZ and REG_EXPAND_SZ
+            an even length of at least 2 bytes ending in a null character; REG_BINARY anything;
+            REG_DWORD exactly 4 bytes; REG_DWORD_BIG_ENDIAN is refused; REG_MULTI_SZ an even length
+            of at least 4 bytes ending in two null characters; REG_QWORD exactly 8 bytes; any other
+            type is refused; and no record carries more than 65,535 bytes.
+
             Round-trip is asserted over the captures in tests/fixtures/pol/: decoding a capture and
             encoding it again reproduces its bytes exactly.
 
@@ -194,6 +202,16 @@ function Set-RegistryPol {
     }
 
     process {
+        # Every record is judged before the first byte is built, so a bad record late in the list
+        # returns nothing at all (decision 543 item 6).
+        foreach ($item in $Record) {
+            if ($item.PSObject.TypeNames -notcontains 'GpoHammer.RegistryPolRecord') {
+                continue
+            }
+
+            Test-RegistryPolRecord -Record $item
+        }
+
         $bytes.AddRange($script:RegistryPolSignature)
         $bytes.AddRange([System.BitConverter]::GetBytes($Version))
 
@@ -246,6 +264,90 @@ function Set-RegistryPol {
         }
 
         $bytes.ToArray()
+    }
+}
+
+
+function Test-RegistryPolRecord {
+    <#
+        .SYNOPSIS
+            Throws when a Registry.pol record's data does not fit its type.
+
+        .DESCRIPTION
+            The client stops reading the file at a REG_DWORD with no data and crashes the Group
+            Policy service on an unknown type (docs/reference/live-probes.md), so the encoder checks
+            the shape of each record's data before it writes. The failure names the record's
+            position, key, value and type, never its data. Returns nothing for a sound record.
+
+        .PARAMETER Record
+            A GpoHammer.RegistryPolRecord.
+
+        .EXAMPLE
+            Test-RegistryPolRecord -Record $file.Record[0]
+
+            Throws a Codec failure when the first record's data is the wrong size for its type.
+
+        .LINK
+            docs/adr/0005-sysvol-write-model.md
+    #>
+    [CmdletBinding()]
+    [OutputType()]
+    param (
+        # The record to check.
+        [Parameter(Mandatory)]
+        [object]$Record
+    )
+
+    process {
+        $type = [uint32]$Record.Type
+        $data = [byte[]]@($Record.Data)
+        $length = $data.Length
+        $last = $length - 1
+        $problem = ''
+
+        if ($length -gt $script:RegistryPolMaxDataLength) {
+            $problem = "it carries $length bytes and the most Registry.pol holds is 65535"
+        } elseif ($type -eq 0) {
+            if ($length -ne 0) {
+                $problem = "it carries $length bytes and a key-only record carries none"
+            }
+        } elseif ($type -eq 1 -or $type -eq 2) {
+            if ($length -lt 2 -or $length % 2 -ne 0) {
+                $problem = "it carries $length bytes and a string is an even number of at least 2"
+            } elseif ($data[$last] -ne 0 -or $data[$last - 1] -ne 0) {
+                $problem = 'its string does not end with a null character'
+            }
+        } elseif ($type -eq 4) {
+            if ($length -ne 4) {
+                $problem = "it carries $length bytes and a REG_DWORD is 4"
+            }
+        } elseif ($type -eq 5) {
+            $problem = 'big-endian numbers are not supported until a GPO has one'
+        } elseif ($type -eq 7) {
+            if ($length -lt 4 -or $length % 2 -ne 0) {
+                $problem = "it carries $length bytes and a multi-string is an even number of at least 4"
+            } elseif ($data[$last] -ne 0 -or $data[$last - 1] -ne 0 -or $data[$last - 2] -ne 0 -or
+                $data[$last - 3] -ne 0) {
+                $problem = 'its list does not end with two null characters'
+            }
+        } elseif ($type -eq 11) {
+            if ($length -ne 8) {
+                $problem = "it carries $length bytes and a REG_QWORD is 8"
+            }
+        } elseif ($type -ne 3) {
+            $problem = 'the client does not know that type'
+        }
+        if ($problem) {
+            $typeName = $script:RegistryPolTypeNames[[int]$type]
+            $label = "type $type"
+            if ($typeName) {
+                $label = $typeName
+            }
+
+            $name = "'$($Record.Key)\$($Record.Value)'"
+            $text = "Registry.pol record $($Record.Position) $name is $label but $problem"
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+        }
     }
 }
 
@@ -397,7 +499,8 @@ function Get-RegistryPolRecord {
             $typeName = $script:RegistryPolTypeNames[[int]$Type]
 
             if ($null -eq $typeName) {
-                $text = "Registry.pol record $Position has type $Type, outside the MS-GPREG type set"
+                $text = "Registry.pol record $Position ('$Key\$Value') has unknown type ${Type}: " +
+                'the Group Policy service on Windows 11 stops with an error when it reads it'
                 throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
             }
 

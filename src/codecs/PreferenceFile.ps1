@@ -42,6 +42,7 @@ $script:PreferenceFileEmptyPassword = @('Groups/User/Properties', 'DataSources/D
 
 # Who a message is about: the file by path, when it was read from one.
 $script:PreferenceFileWhere = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     if ([string]::IsNullOrEmpty($Path)) { 'Preference file' } else { "Preference file '$Path'" }
@@ -49,6 +50,7 @@ $script:PreferenceFileWhere = {
 
 # An attribute's value as written, or $null when the node has no such attribute.
 $script:PreferenceFileAttribute = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $value = $null
@@ -64,6 +66,7 @@ $script:PreferenceFileAttribute = {
 
 # Two clsids are the same when they are the same GUID; GPMC writes some hex digits in lower case.
 $script:PreferenceFileSameClsid = {
+    [CmdletBinding()]
     param ([object]$Written, [string]$Known)
 
     $Written -is [string] -and $Written -cmatch $script:PreferenceFileGuidPattern -and
@@ -75,6 +78,7 @@ $script:PreferenceFileSameClsid = {
 # shows an element's attributes and children as properties, so $element.Name is a drive's name="P:".
 # Trail is the path of elements above it, from the root, '' for the root itself.
 $script:PreferenceFileNode = {
+    [CmdletBinding()]
     param ([System.Xml.XmlElement]$Element, [string]$Where, [string]$Trail)
 
     $tag = $Element.get_Name()
@@ -163,6 +167,7 @@ $script:PreferenceFileNode = {
 # byte order mark. Emits GPMC's empty file for the type its name gives (Drives.xml: Drives), or
 # nothing when the bytes hold something or the name is no type's.
 $script:PreferenceFileNoSetting = {
+    [CmdletBinding()]
     param ([byte[]]$Byte, [string]$Path)
 
     $start = 0
@@ -195,6 +200,7 @@ $script:PreferenceFileNoSetting = {
 # Unstamped says the item may have no uid or changed time: any in a Registry file may, in a
 # collection or not, as the Registry Wizard writes neither (decisions 531, 537).
 $script:PreferenceFileItem = {
+    [CmdletBinding()]
     param (
         [object]$Child, [int]$Position, [string]$At, [object]$Kind, [string[]]$Before,
         [string[]]$InCollection, [bool]$Unstamped
@@ -245,6 +251,7 @@ $script:PreferenceFileItem = {
 # collection's name, or for the second and later of one name '<name> (2)', '(3)' and on, skipping
 # any name a sibling is written with and any key already given. One key per name, in order.
 $script:PreferenceFileCollectionKey = {
+    [CmdletBinding()]
     param ([object[]]$Name)
 
     $written = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
@@ -276,6 +283,7 @@ $script:PreferenceFileCollectionKey = {
 
 # The names of an element's Collection children, in order, for keying them.
 $script:PreferenceFileCollectionName = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     foreach ($inside in $Node.Child) {
@@ -289,6 +297,7 @@ $script:PreferenceFileCollectionName = {
 # top (no key) and a path of one empty key differ. Compare them ordinally: -ceq and a hashtable
 # compare by culture, which skips a NUL, so 'ab' and 'a / b' would be one path.
 $script:PreferenceFilePathText = {
+    [CmdletBinding()]
     param ([object[]]$Part)
 
     -join @($Part | Where-Object -FilterScript { $null -ne $_ } | ForEach-Object -Process {
@@ -302,6 +311,7 @@ $script:PreferenceFilePathText = {
 # sub-collections, each read the same way. Path is its parent's key path, Key its own key and
 # Position its place among its siblings; it is numbered in messages by its place in the file.
 $script:PreferenceFileCollection = {
+    [CmdletBinding()]
     param (
         [object]$Child, [string]$Where, [object]$Type, [string[]]$Before, [string[]]$Path, [string]$Key,
         [int]$Position, [hashtable]$State
@@ -424,6 +434,7 @@ $script:PreferenceFileCollection = {
 
 # The file's bytes to a GpoHammer.PreferenceFile, or a refusal naming what is wrong.
 $script:PreferenceFileParse = {
+    [CmdletBinding()]
     param ([byte[]]$Byte, [string]$Path)
 
     $where = & $script:PreferenceFileWhere -Path $Path
@@ -609,6 +620,7 @@ $script:PreferenceFileParse = {
 
 # One node and its children, through .NET's writer.
 $script:PreferenceFileWriteNode = {
+    [CmdletBinding()]
     param ([System.Xml.XmlWriter]$Writer, [object]$Node)
 
     if ($Node.Name -ceq $script:PreferenceFileComment) {
@@ -634,6 +646,7 @@ $script:PreferenceFileWriteNode = {
 
 # An item's collection key path, or an empty list at the top or for an item built without one.
 $script:PreferenceFileItemPath = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     , [string[]]@($Item.PSObject.Properties['Collection']?.Value | Where-Object -FilterScript { $null -ne $_ })
@@ -643,6 +656,7 @@ $script:PreferenceFileItemPath = {
 # (none for one built without it), Key its own (its Name when built without one), Own and Parent
 # those as path texts, Shown its key path for a message, and Number its place in the list given.
 $script:PreferenceFileWriteEntry = {
+    [CmdletBinding()]
     param ([object]$Collection, [int]$Number)
 
     $parentPath = [string[]]@($Collection.PSObject.Properties['Path']?.Value | Where-Object -FilterScript {
@@ -671,6 +685,7 @@ $script:PreferenceFileWriteEntry = {
 # collection is added to $Written as written. A collection's name is its Node's, or its Name when
 # its Node has none, written after the clsid.
 $script:PreferenceFileWriteLevel = {
+    [CmdletBinding()]
     param (
         [System.Xml.XmlWriter]$Writer, [string]$Parent, [object[]]$Entries, [object[]]$Items, [hashtable]$Written
     )

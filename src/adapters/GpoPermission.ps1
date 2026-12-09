@@ -47,6 +47,7 @@ $script:GpoPermissionCmdletLevel = @{
 
 # Refuses a Group Policy container's DN outside CN=Policies,CN=System.
 $script:GpoPermissionContainerScope = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     if ($DistinguishedName -notmatch $script:GpoPermissionContainerPattern) {
@@ -66,6 +67,7 @@ $script:GpoPermissionTargetType = 'Group'
 # back only when the change says so. With a check, reads the list back after the write: when the
 # check gives a refusal's text, writes the list as it was before the change and refuses (decision 270).
 $script:GpoPermissionDirectoryEdit = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$DistinguishedName, [scriptblock]$Change, [scriptblock]$Check)
 
     $drive = 'GpoHammer' + [guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -119,6 +121,7 @@ $script:GpoPermissionDirectoryEdit = {
 
 # The deny-apply entry GPMC writes for a SID: OD;;CR;<Apply-Group-Policy>, no inheritance.
 $script:GpoPermissionDenyRule = {
+    [CmdletBinding()]
     param ([string]$Sid)
 
     [System.DirectoryServices.ActiveDirectoryAccessRule]::new(
@@ -132,6 +135,7 @@ $script:GpoPermissionDenyRule = {
 # One access list entry from the security descriptor codec as a .NET entry: CommonAce for A and D,
 # ObjectAce for OA and OD, with the codec's flag bits and mask.
 $script:GpoPermissionAce = {
+    [CmdletBinding()]
     param ([object]$Entry)
 
     $flags = [System.Security.AccessControl.AceFlags][int]$Entry.FlagValue
@@ -164,6 +168,7 @@ $script:GpoPermissionAce = {
 
 # A SID's explicit entries in an access list object, in stored order, as a raw access list.
 $script:GpoPermissionOwnEntry = {
+    [CmdletBinding()]
     param ([object]$Acl, [string]$Sid)
 
     $identity = [System.Security.Principal.SecurityIdentifier]::new($Sid)
@@ -183,6 +188,7 @@ $script:GpoPermissionOwnEntry = {
 
 # A raw access list as SDDL, for a message: Windows' writer, so its aliases are the machine's.
 $script:GpoPermissionAclText = {
+    [CmdletBinding()]
     param ([System.Security.AccessControl.RawAcl]$List)
 
     $present = [System.Security.AccessControl.ControlFlags]::DiscretionaryAclPresent
@@ -192,6 +198,7 @@ $script:GpoPermissionAclText = {
 
 # A raw access list's bytes, to compare two.
 $script:GpoPermissionAclByte = {
+    [CmdletBinding()]
     param ([System.Security.AccessControl.RawAcl]$List)
 
     $bytes = [byte[]]::new($List.BinaryLength)
@@ -208,6 +215,7 @@ $script:GpoPermissionAclByte = {
 # before anything is written, when no place does, naming the
 # form it holds at the first place. Emits whether the list changed.
 $script:GpoPermissionCustomEdit = {
+    [CmdletBinding()]
     param ([object]$Acl, [string]$Sid, [object[]]$Entry, [string]$Side)
 
     $identity = [System.Security.Principal.SecurityIdentifier]::new($Sid)
@@ -281,6 +289,7 @@ $script:GpoPermissionCustomEdit = {
 # Nothing when an access list object holds a SID's explicit entries exactly as given, byte for byte;
 # otherwise the refusal's text, naming the form it holds and why.
 $script:GpoPermissionCustomHeld = {
+    [CmdletBinding()]
     param ([object]$Acl, [string]$Sid, [object[]]$Entry, [string]$Side, [string]$Why)
 
     $stored = & $script:GpoPermissionOwnEntry -Acl $Acl -Sid $Sid

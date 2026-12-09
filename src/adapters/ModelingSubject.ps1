@@ -17,6 +17,7 @@ $script:ModelingSubjectServerTrustAccount = 0x2000
 
 # The DN's components, split at each comma that is not escaped.
 $script:ModelingSubjectPart = {
+    [CmdletBinding()]
     param ([string]$DistinguishedName)
 
     [regex]::Split($DistinguishedName, '(?<!\\),')
@@ -25,6 +26,7 @@ $script:ModelingSubjectPart = {
 # A site's distinguished name, for a modeling report's -Site: its place in the configuration partition's
 # Sites container, found from the server's root DSE. The site is not read; a link order on it is.
 $script:ModelingSubjectSiteScope = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Site)
 
     try {

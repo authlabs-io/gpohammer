@@ -76,7 +76,7 @@ Search words: policy options, element values, ADMX elements.
 
 `[*].elements.*`: text or a whole number or true or false or a list or a map, at least 0 the option's own, as the policy states it, at most 4294967295 the option's own, as the policy states it, at least 1 item, repeats kept; optional.
 
-A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry, and none may be empty. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.
+A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry; no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.
 
 If left out: An option of an Enabled policy cannot be left out; it is refused.
 
@@ -84,13 +84,23 @@ Search words: option value, element value, setting value.
 
 ### Entry data
 
-`[*].elements.*.*`: text, at least 1 character; optional.
+`[*].elements.*.*`: text; optional.
 
-The data of one entry of a list that stores names; the key is the entry's name. Neither may be empty, and names must differ ignoring case.
+The data of one entry of a list that stores names; the key is the entry's name. The name may not be empty, the text may be, and names must differ ignoring case.
 
-If left out: An entry needs data; an empty one is refused.
+If left out: An entry needs data; empty text is written as an empty string.
 
 Search words: list entry, name and data, value name.
+
+### Client extension
+
+`[*].clientExtension`: text, matching `^(none|\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\})$`; optional.
+
+Replaces the template's client extension for this policy; none means no client extension.
+
+If left out: Must be stated to replace the template's client extension; left out, the template's own is used.
+
+Search words: client-side extension, CSE, extension GUID.
 
 ---
 

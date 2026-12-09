@@ -42,6 +42,7 @@ $script:PreferenceSettingNoAction = 'none'
 
 # Whether a table row has a field.
 $script:PreferenceSettingHas = {
+    [CmdletBinding()]
     param ([object]$Row, [string]$Name)
 
     $null -ne $Row.PSObject.Properties[$Name]
@@ -50,6 +51,7 @@ $script:PreferenceSettingHas = {
 # A number row's limits in the declared unit (decision 337): Minimum (0 when the row gives none),
 # Maximum, and Text naming them; $null for a row with no maximum.
 $script:PreferenceSettingLimit = {
+    [CmdletBinding()]
     param ([object]$Property)
 
     if (& $script:PreferenceSettingHas -Row $Property -Name 'maximum') {
@@ -76,6 +78,7 @@ $script:PreferenceSettingLimit = {
 # The value at a declared name in a declaration's properties (a dotted name one map down), as Has
 # and Value.
 $script:PreferenceSettingAt = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Map, [string]$Name)
 
     $first, $rest = $Name.Split('.', 2)
@@ -96,6 +99,7 @@ $script:PreferenceSettingAt = {
 
 # Sets the value at a declared name, making the map one down for a dotted name.
 $script:PreferenceSettingPut = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Map, [string]$Name, [object]$Value)
 
     $first, $rest = $Name.Split('.', 2)
@@ -113,6 +117,7 @@ $script:PreferenceSettingPut = {
 
 # A preference type's row in the table, or nothing.
 $script:PreferenceSettingTypeRow = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     foreach ($row in $script:PreferenceSettingData.types) {
@@ -122,8 +127,41 @@ $script:PreferenceSettingTypeRow = {
     }
 }
 
+# A kind's delete rule (decision 550), or nothing for a kind whose Delete holds every property.
+$script:PreferenceSettingDeleteRule = {
+    [CmdletBinding()]
+    param ([object]$Kind)
+
+    $found = $Kind.PSObject.Properties['delete']
+
+    if ($null -ne $found) {
+        $found.Value
+    }
+}
+
+# Whether a Properties attribute is kept on a Delete: in the rule's keeps.
+$script:PreferenceSettingDeleteKeeps = {
+    [CmdletBinding()]
+    param ([object]$Rule, [string]$Name)
+
+    $Name -cin @($Rule.keeps)
+}
+
+# The value a Delete writes for a Properties attribute (text, empty included), or nothing.
+$script:PreferenceSettingDeleteWrites = {
+    [CmdletBinding()]
+    param ([object]$Rule, [string]$Name)
+
+    $found = $Rule.writes.PSObject.Properties[$Name]
+
+    if ($null -ne $found) {
+        $found.Value
+    }
+}
+
 # The drift part of a type's items on a side.
 $script:PreferenceSettingPart = {
+    [CmdletBinding()]
     param ([string]$Side, [object]$Row)
 
     $block = if ($Side -ceq 'Machine') { 'computer' } else { 'user' }
@@ -132,6 +170,7 @@ $script:PreferenceSettingPart = {
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceSettingValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -148,6 +187,7 @@ $script:PreferenceSettingValue = {
 # A rule's text, each {attribute} replaced by its value as written, {attribute:leaf} by what
 # follows its last backslash.
 $script:PreferenceSettingTemplate = {
+    [CmdletBinding()]
     param ([string]$Text, [System.Collections.IDictionary]$Written)
 
     $out = $Text
@@ -163,6 +203,7 @@ $script:PreferenceSettingTemplate = {
 
 # The first rule whose when holds ('*' present, else the value written), or $null.
 $script:PreferenceSettingRule = {
+    [CmdletBinding()]
     param ([object[]]$Rule, [System.Collections.IDictionary]$Written)
 
     $found = $null
@@ -198,6 +239,7 @@ $script:PreferenceSettingRule = {
 # The image GPMC writes for an item: by its action, or by an attribute's value; none for a kind
 # GPMC writes none for.
 $script:PreferenceSettingImage = {
+    [CmdletBinding()]
     param ([object]$Kind, [System.Collections.IDictionary]$Written)
 
     if ($null -eq $Kind.image) {
@@ -212,6 +254,7 @@ $script:PreferenceSettingImage = {
 
 # A table node (name, attribute pairs, children) or a held node, as comparable text.
 $script:PreferenceSettingNodeText = {
+    [CmdletBinding()]
     param ([object]$Node, [bool]$Table)
 
     $shape = if ($Table) {
@@ -237,6 +280,7 @@ $script:PreferenceSettingNodeText = {
 
 # A table node as a GpoHammer.PreferenceNode, as GPMC writes it.
 $script:PreferenceSettingTableNode = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     [pscustomobject]@{
@@ -256,9 +300,28 @@ $script:PreferenceSettingTableNode = {
     }
 }
 
+# Whether Text is typed text a choice with an "other" option holds (tracker P3): non-empty, no brace
+# (a GUID shape stays refused), and not a word's GUID or word in other case, which would not read back.
+$script:PreferenceSettingTyped = {
+    [CmdletBinding()]
+    param ([object]$Property, [string]$Text)
+
+    $typed = (& $script:PreferenceSettingHas -Row $Property -Name 'other') -and $Text.Length -gt 0 -and
+    -not $Text.Contains('{')
+
+    if ($typed) {
+        $typed = @($Property.words.PSObject.Properties | Where-Object -FilterScript {
+                $Text -ieq $_.Value
+            }).Count -eq 0
+    }
+
+    $typed
+}
+
 # A Properties attribute's value as written, checked by its kind; Refuse names the item. Emits the
 # value as declared: true or false for a flag, a number, or the text.
 $script:PreferenceSettingRead = {
+    [CmdletBinding()]
     param ([object]$Property, [string]$Text, [scriptblock]$Refuse)
 
     switch ($Property.kind) {
@@ -293,7 +356,9 @@ $script:PreferenceSettingRead = {
         'choice' {
             $codes = @($Property.words.PSObject.Properties | ForEach-Object -Process { $_.Name })
 
-            if ($Text -cnotin $codes) {
+            $typedText = & $script:PreferenceSettingTyped -Property $Property -Text $Text
+
+            if ($Text -cnotin $codes -and -not $typedText) {
                 & $Refuse -Text "has $($Property.name) '$Text', which is not one captured ($($codes -join ', '))"
             }
 
@@ -309,12 +374,15 @@ $script:PreferenceSettingRead = {
 # its dialog word, a flag true or false (the dialog's opposite when inverted), a number in the
 # dialog's unit, or the text; Refuse names the item.
 $script:PreferenceSettingDeclared = {
+    [CmdletBinding()]
     param ([object]$Property, [string]$Text, [scriptblock]$Refuse)
 
     $value = & $script:PreferenceSettingRead -Property $Property -Text $Text -Refuse $Refuse
 
     if (& $script:PreferenceSettingHas -Row $Property -Name 'words') {
-        $Property.words.PSObject.Properties[$Text].Value
+        $word = $Property.words.PSObject.Properties[$Text]
+
+        if ($null -ne $word) { $word.Value } else { $Text }
     } elseif (& $script:PreferenceSettingHas -Row $Property -Name 'invert') {
         -not $value
     } elseif (& $script:PreferenceSettingHas -Row $Property -Name 'scale') {
@@ -332,14 +400,27 @@ $script:PreferenceSettingDeclared = {
 # or the text. Refuse names the item when the value is not one its kind holds; Shown is its
 # declared name.
 $script:PreferenceSettingWrittenText = {
+    [CmdletBinding()]
     param ([object]$Property, [object]$Value, [string]$Shown, [scriptblock]$Refuse)
 
     if (& $script:PreferenceSettingHas -Row $Property -Name 'words') {
+        $typedText = $false
         $codes = @($Property.words.PSObject.Properties | Where-Object -FilterScript {
                 $Value -is [string] -and $_.Value -ceq $Value
             })
 
-        if ($codes.Count -eq 0) {
+        if ($codes.Count -eq 0 -and $Value -is [string]) {
+            $codes = @($Property.words.PSObject.Properties | Where-Object -FilterScript {
+                    $Value -ieq $_.Value
+                })
+
+            $typedText = $codes.Count -eq 0 -and
+            (& $script:PreferenceSettingTyped -Property $Property -Text $Value)
+        }
+
+        if ($typedText) {
+            $Value
+        } elseif ($codes.Count -eq 0) {
             $words = @($Property.words.PSObject.Properties | ForEach-Object -Process { $_.Value })
 
             if (& $script:PreferenceSettingHas -Row $Property -Name 'absent') {
@@ -349,7 +430,7 @@ $script:PreferenceSettingWrittenText = {
             & $Refuse -Text "has property $Shown '$Value', which is not one of $($words -join ', ')"
         }
 
-        $codes[0].Name
+        if (-not $typedText) { $codes[0].Name }
     } elseif ($Property.kind -ceq 'flag') {
         if ($Value -isnot [bool]) {
             & $Refuse -Text "has property $Shown '$Value', which is not true or false"
@@ -390,6 +471,7 @@ $script:PreferenceSettingWrittenText = {
 # oneOf and presentWhen; Refuse names the item. Declared names each attribute and code as a
 # declaration does, by its dialog name and word; else as written.
 $script:PreferenceSettingCheck = {
+    [CmdletBinding()]
     param ([object]$Kind, [System.Collections.IDictionary]$Written, [scriptblock]$Refuse, [bool]$Declared)
 
     # The properties named by their dialog names and words, when Declared.
@@ -414,7 +496,8 @@ $script:PreferenceSettingCheck = {
 
         foreach ($one in @($shownProperties | Where-Object -FilterScript { $_.name -ceq $Name })) {
             if (& $script:PreferenceSettingHas -Row $one -Name 'words') {
-                $shown = $one.words.PSObject.Properties[$Code].Value
+                $word = $one.words.PSObject.Properties[$Code]
+                $shown = if ($null -ne $word) { $word.Value } else { $Code }
             }
 
             if ($one.kind -ceq 'flag') {
@@ -425,8 +508,15 @@ $script:PreferenceSettingCheck = {
         $shown
     }
 
+    $deleteRule = & $script:PreferenceSettingDeleteRule -Kind $Kind
+    $deleting = $null -ne $deleteRule -and $Written.Contains('action') -and $Written['action'] -ceq 'D'
+
     foreach ($property in $Kind.properties) {
         $optional = $null -ne $property.PSObject.Properties['optional'] -and $property.optional
+
+        if ($deleting) {
+            continue
+        }
 
         if (-not $optional -and -not $Written.Contains($property.name)) {
             & $Refuse -Text "has no $(& $label -Name $property.name); every $($Kind.element) captured has it"
@@ -436,6 +526,52 @@ $script:PreferenceSettingCheck = {
             $Written[$property.name] -cne $property.value) {
             & $Refuse -Text (
                 "has $($property.name) '$($Written[$property.name])'; GPMC writes '$($property.value)'")
+        }
+    }
+
+    if ($deleting) {
+        # A Delete holds the kept properties as any item does, each written one with GPMC's value, and
+        # no other (decision 550).
+        foreach ($property in $Kind.properties) {
+            $name = $property.name
+            $shown = & $label -Name $name
+            $kept = & $script:PreferenceSettingDeleteKeeps -Rule $deleteRule -Name $name
+            $fixedValue = @(& $script:PreferenceSettingDeleteWrites -Rule $deleteRule -Name $name)
+
+            if ($property.kind -ceq 'action') {
+                continue
+            }
+
+            if ($kept -and -not $Written.Contains($name)) {
+                & $Refuse -Text "has no $shown; every $($Kind.element) Delete captured has it"
+            } elseif ($fixedValue.Count -gt 0 -and -not $Written.Contains($name)) {
+                & $Refuse -Text "has no $shown; GPMC writes it on every Delete"
+            } elseif ($fixedValue.Count -gt 0 -and $Written[$name] -cne $fixedValue[0]) {
+                $given = & $wordOf -Name $name -Code $Written[$name]
+                & $Refuse -Text "has $shown '$given'; GPMC writes '$($fixedValue[0])' on a Delete"
+            } elseif (-not $kept -and $fixedValue.Count -eq 0 -and $Written.Contains($name)) {
+                & $Refuse -Text "has $shown; GPMC writes none on a Delete"
+            }
+        }
+
+        $typedNames = @()
+
+        if ($null -ne $deleteRule.PSObject.Properties['typed']) {
+            $typedNames = @($deleteRule.typed)
+        }
+
+        foreach ($name in $typedNames) {
+            $property = @($Kind.properties | Where-Object -FilterScript { $_.name -ceq $name })[0]
+            $builtIn = @($property.words.PSObject.Properties | Where-Object -FilterScript {
+                    $Written.Contains($name) -and $_.Name -ceq $Written[$name]
+                })
+
+            if ($builtIn.Count -gt 0) {
+                $given = & $wordOf -Name $name -Code $Written[$name]
+                $text = "has $(& $label -Name $name) '$given', which a Delete cannot name; " +
+                'GPMC cannot delete the built-in plans'
+                & $Refuse -Text $text
+            }
         }
     }
 
@@ -449,7 +585,7 @@ $script:PreferenceSettingCheck = {
         }
     }
 
-    if ($null -ne $Kind.PSObject.Properties['together']) {
+    if (-not $deleting -and $null -ne $Kind.PSObject.Properties['together']) {
         foreach ($group in $Kind.together) {
             $present = @($group | Where-Object -FilterScript { $Written.Contains($_) })
 
@@ -461,7 +597,7 @@ $script:PreferenceSettingCheck = {
         }
     }
 
-    if ($null -ne $Kind.PSObject.Properties['oneOf']) {
+    if (-not $deleting -and $null -ne $Kind.PSObject.Properties['oneOf']) {
         foreach ($group in $Kind.oneOf) {
             $present = @($group | Where-Object -FilterScript { $Written.Contains($_) })
 
@@ -472,7 +608,7 @@ $script:PreferenceSettingCheck = {
         }
     }
 
-    if ($null -ne $Kind.PSObject.Properties['presentWhen']) {
+    if (-not $deleting -and $null -ne $Kind.PSObject.Properties['presentWhen']) {
         foreach ($rule in $Kind.presentWhen) {
             $holds = $true
 
@@ -503,6 +639,7 @@ $script:PreferenceSettingCheck = {
 # One preference setting, in the shape both reads give. Image is the one GPMC writes for it
 # (decision 167).
 $script:PreferenceSettingNew = {
+    [CmdletBinding()]
     param ([int]$Position, [object]$Row, [object]$Kind, [System.Collections.IDictionary]$Written,
         [System.Collections.IDictionary]$Field, [object]$Item)
 
@@ -538,6 +675,7 @@ $script:PreferenceSettingNew = {
 # Common tab and its targets by what they mean, so two are equal exactly when they mean the same.
 # Image and name are not fields: they follow the rest.
 $script:PreferenceSettingMeaning = {
+    [CmdletBinding()]
     param ([object]$PreferenceSetting)
 
     $fields = [ordered]@{
@@ -559,6 +697,7 @@ $script:PreferenceSettingMeaning = {
 
 # How a drift item names a preference setting: its kind, name and position.
 $script:PreferenceSettingSubject = {
+    [CmdletBinding()]
     param ([object]$PreferenceSetting)
 
     "$($PreferenceSetting.Kind) '$($PreferenceSetting.Name)' at $($PreferenceSetting.Position)"
@@ -568,17 +707,31 @@ $script:PreferenceSettingSubject = {
 # property declared but one declared as its word for none, and each fixed one. Refuse names the
 # item when a declared value is not one its kind holds.
 $script:PreferenceSettingWritten = {
+    [CmdletBinding()]
     param ([object]$Kind, [object]$PreferenceSetting, [scriptblock]$Refuse)
 
     $written = [ordered]@{}
+    $deleteRule = & $script:PreferenceSettingDeleteRule -Kind $Kind
+    $deleting = $null -ne $deleteRule -and $PreferenceSetting.Action -ceq 'delete'
 
     foreach ($property in $Kind.properties) {
         $name = $property.name
+        $fixedValue = @()
+
+        if ($deleting) {
+            $fixedValue = @(& $script:PreferenceSettingDeleteWrites -Rule $deleteRule -Name $name)
+        }
 
         if ($property.kind -ceq 'action') {
             $written[$name] = @($script:PreferenceSettingAction | Where-Object -FilterScript {
                     $_.Name -ceq $PreferenceSetting.Action
                 })[0].Code
+        } elseif ($fixedValue.Count -gt 0) {
+            # A Delete's other attributes, as GPMC writes them (decision 550).
+            $written[$name] = $fixedValue[0]
+        } elseif ($deleting -and -not (& $script:PreferenceSettingDeleteKeeps -Rule $deleteRule -Name $name)) {
+            # Not written on a Delete.
+            continue
         } elseif ($property.kind -ceq 'fixed') {
             $written[$name] = $property.value
         } else {
@@ -603,6 +756,7 @@ $script:PreferenceSettingWritten = {
 
 # A new item for a declared preference setting, stamped as GPMC stamps an item it saves.
 $script:PreferenceSettingNode = {
+    [CmdletBinding()]
     param ([object]$PreferenceSetting, [string]$Uid, [string]$Changed)
 
     $row = & $script:PreferenceSettingTypeRow -Name $PreferenceSetting.Type
@@ -737,6 +891,7 @@ $script:PreferenceSettingNode = {
 # a type with more than one, action for a kind with one, properties, the list, the Common tab's
 # description if it has one, options and targets.
 $script:PreferenceSettingContent = {
+    [CmdletBinding()]
     param ([object]$PreferenceSetting, [string]$Expression)
 
     $row = & $script:PreferenceSettingTypeRow -Name $PreferenceSetting.Type
@@ -752,8 +907,10 @@ $script:PreferenceSettingContent = {
     }
 
     $entry.properties = $PreferenceSetting.Property
+    $deleteRule = & $script:PreferenceSettingDeleteRule -Kind $kind
+    $deleting = $null -ne $deleteRule -and $PreferenceSetting.Action -ceq 'delete'
 
-    if ($null -ne $kind.PSObject.Properties['list']) {
+    if ($null -ne $kind.PSObject.Properties['list'] -and -not $deleting) {
         $entry[$kind.list.key] = @($PreferenceSetting.List)
     }
 
@@ -775,6 +932,7 @@ $script:PreferenceSettingContent = {
 # decoded GPT's <Side><Type>Xml files (a GPT without one has none). NtAccountName as for
 # Get-PreferenceSetting, or null.
 $script:PreferenceSettingHeld = {
+    [CmdletBinding()]
     param ([object]$Template, [string]$Side, [System.Collections.IDictionary]$NtAccountName)
 
     foreach ($row in $script:PreferenceSettingData.types) {
@@ -794,6 +952,7 @@ $script:PreferenceSettingHeld = {
 
 # A side's drift items for every preference setting type, in the table's order.
 $script:PreferenceSettingDrift = {
+    [CmdletBinding()]
     param ([string]$Gpo, [string]$Side, [object[]]$Current, [object[]]$Desired)
 
     foreach ($row in $script:PreferenceSettingData.types) {
@@ -940,7 +1099,14 @@ function Get-PreferenceSetting {
             & $script:PreferenceSettingCheck -Kind $kind -Written $written -Refuse $refuse
 
             $list = $null
-            $hasList = $null -ne $kind.PSObject.Properties['list']
+            $deleteRule = & $script:PreferenceSettingDeleteRule -Kind $kind
+            $deleting = $null -ne $deleteRule -and $written.Contains('action') -and $written['action'] -ceq 'D'
+            $hasList = $null -ne $kind.PSObject.Properties['list'] -and -not $deleting
+
+            if ($deleting -and $null -ne $kind.PSObject.Properties['list']) {
+                # A Delete has no list (decision 550).
+                $list = @()
+            }
 
             foreach ($child in $held.Child) {
                 if (-not $hasList -or $child.Name -cne $kind.list.element) {
@@ -1015,6 +1181,16 @@ function Get-PreferenceSetting {
 
             foreach ($one in $kind.properties) {
                 if ($one.kind -cin 'action', 'fixed') {
+                    continue
+                }
+
+                $kept = $true
+
+                if ($deleting) {
+                    $kept = & $script:PreferenceSettingDeleteKeeps -Rule $deleteRule -Name $one.name
+                }
+
+                if (-not $kept) {
                     continue
                 }
 
@@ -1216,7 +1392,10 @@ function New-PreferenceSetting {
         }
 
         $hasAction = $null -ne $kind.actions
-        $hasList = $null -ne $kind.PSObject.Properties['list']
+        $deleteRule = & $script:PreferenceSettingDeleteRule -Kind $kind
+        $deleting = $hasAction -and $null -ne $deleteRule -and $Content.Contains('action') -and
+        $Content['action'] -ceq 'delete'
+        $hasList = $null -ne $kind.PSObject.Properties['list'] -and -not $deleting
         $allowed = [System.Collections.Generic.List[string]]::new()
         $allowed.AddRange([string[]]@('properties', 'description', 'options', 'preferenceTargets', 'targets'))
 
@@ -1232,9 +1411,11 @@ function New-PreferenceSetting {
             $allowed.Add($kind.list.key)
         }
 
+        $itemName = if ($deleting) { "$($kind.declared) Delete" } else { $kind.declared }
+
         foreach ($key in $Content.Keys) {
             if (-not $allowed.Contains([string]$key)) {
-                & $refuse -Text "has field '$key', which a $($kind.declared) does not have"
+                & $refuse -Text "has field '$key', which a $itemName does not have"
             }
         }
 
@@ -1267,6 +1448,20 @@ function New-PreferenceSetting {
         $nested = @($names | Where-Object -FilterScript { $_.Contains('.') } | ForEach-Object -Process {
                 $_.Split('.')[0]
             })
+        $known = @($names) + @($nested)
+        $keeps = ''
+
+        if ($deleting) {
+            # A Delete declares only what GPMC keeps on one (decision 550).
+            $declarable = @($declarable | Where-Object -FilterScript {
+                    & $script:PreferenceSettingDeleteKeeps -Rule $deleteRule -Name $_.name
+                })
+            $names = @($declarable | ForEach-Object -Process { $_.declared })
+            $nested = @($names | Where-Object -FilterScript { $_.Contains('.') } | ForEach-Object -Process {
+                    $_.Split('.')[0]
+                })
+            $keeps = $names -join ', '
+        }
 
         foreach ($key in $given.Keys) {
             $top = [string]$key
@@ -1284,6 +1479,11 @@ function New-PreferenceSetting {
                     }
                 }
             } elseif ($top -cnotin $names) {
+                if ($deleting -and $top -cin $known) {
+                    & $refuse -Text (
+                        "has property '$top', which a $itemName does not keep (it keeps $keeps)")
+                }
+
                 & $refuse -Text "has property '$top', which no $($kind.declared) captured has"
             }
         }
@@ -1322,6 +1522,11 @@ function New-PreferenceSetting {
         }
 
         $list = $null
+
+        if ($deleting -and $null -ne $kind.PSObject.Properties['list']) {
+            # A Delete has no list (decision 550).
+            $list = @()
+        }
 
         if ($hasList) {
             $entries = $Content[$kind.list.key]

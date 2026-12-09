@@ -16,6 +16,7 @@ $script:ModelingReportCommandAdr = 'docs/adr/0006-output-and-errors.md'
 
 # A report that holds only the refusal that stopped it (decision 86: a refused run carries nothing else).
 $script:ModelingReportRefused = {
+    [CmdletBinding()]
     param ([object]$Refusal)
 
     [pscustomobject]@{
@@ -34,6 +35,7 @@ $script:ModelingReportRefused = {
 
 # One read of the repo and the domain, then the report: Computer and User are names or $null.
 $script:ModelingReportRead = {
+    [CmdletBinding()]
     param ([string]$Path, [string]$Computer, [string]$User, [string]$Site, [string]$Domain,
         [string]$Override, [bool]$DomainGiven)
 

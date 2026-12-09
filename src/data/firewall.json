@@ -171,8 +171,36 @@
       "secondAuthentication": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE4}"
     },
     "wizardSets": { "computerKerberos": "ComputerKerberos", "userKerberos": "UserKerberos", "empty": "EmptySet" },
-    "exemptValue": "IPSecExempt",
-    "exemptIcmp": 2,
+    "globals": [
+      { "word": "saIdleTimeSeconds", "value": "SAIdlTime", "kind": "number", "min": 300, "max": 3600, "label": "Security association idle time" },
+      {
+        "word": "presharedKeyEncoding", "value": "PresharedKeyEncoding", "kind": "choice", "label": "Preshared key encoding",
+        "choices": [ { "word": "utf16", "stored": 0 }, { "word": "utf8", "stored": 1 } ]
+      },
+      {
+        "word": "ipsecThroughNat", "value": "IPsecThroughNAT", "kind": "choice", "label": "IPsec through NAT",
+        "choices": [ { "word": "none", "stored": 0 }, { "word": "server", "stored": 1 }, { "word": "both", "stored": 2 } ]
+      },
+      {
+        "word": "exemptions", "value": "IPSecExempt", "kind": "bits", "label": "IPsec exemptions",
+        "bits": [
+          { "word": "neighborDiscovery", "stored": 1 }, { "word": "icmp", "stored": 2 },
+          { "word": "routerDiscovery", "stored": 4 }, { "word": "dhcp", "stored": 8 }
+        ]
+      },
+      { "word": "statefulFtp", "value": "DisableStatefulFTP", "kind": "inverted", "label": "Stateful FTP" },
+      { "word": "statefulPptp", "value": "DisableStatefulPPTP", "kind": "inverted", "label": "Stateful PPTP" },
+      {
+        "word": "packetQueuing", "value": "EnablePacketQueue", "kind": "bits", "label": "Packet queuing",
+        "bits": [ { "word": "inbound", "stored": 1 }, { "word": "forward", "stored": 2 } ]
+      }
+    ],
+    "crlValue": "StrongCRLCheck",
+    "crlChecks": [
+      { "word": "none", "stored": 0 },
+      { "word": "attempt", "stored": 1 },
+      { "word": "require", "stored": 2 }
+    ],
     "tunnelLists": [
       { "word": "computers", "value": "IPsecTunnelRemoteMachineAuthorizationList" },
       { "word": "users", "value": "IPsecTunnelRemoteUserAuthorizationList" }

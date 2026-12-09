@@ -38,6 +38,7 @@ $script:DeclarationTextKindOrder = $null
 
 # The property order of one preference item kind, or null when the table has no such kind.
 $script:DeclarationTextKindRank = {
+    [CmdletBinding()]
     param ([string]$TypeKey, [string]$ItemKind)
 
     if ($null -eq $script:DeclarationTextKindOrder) {
@@ -75,6 +76,7 @@ $script:DeclarationTextKindRank = {
 # can spell a name in a case the catalog does not), and Parent, every ID with an entry under it (each
 # entry's ID cut before each '.' and '['; a cut inside a quoted name is never a whole ID, so harmless).
 $script:DeclarationTextRankOf = {
+    [CmdletBinding()]
     param ([string]$Kind)
 
     if ($null -eq $script:DeclarationTextRank) {
@@ -115,6 +117,7 @@ $script:DeclarationTextRankOf = {
 }
 
 $script:DeclarationTextRefuse = {
+    [CmdletBinding()]
     param ([string]$Message, [string]$Category = 'Codec', [string]$Adr = $script:DeclarationTextModelAdr)
 
     throw [GpoHammerException]::new($Message, $Category, $Adr)
@@ -126,6 +129,7 @@ $script:DeclarationTextRefuse = {
 # key stays unordered and the codec refuses it. Below an entry the catalog describes no further, every
 # map keeps the draft's order.
 $script:DeclarationTextArrange = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Parent, [string]$Location, [object]$RankTable, [object]$KindRank)
 
     $map = $null
@@ -260,6 +264,7 @@ $script:DeclarationTextArrange = {
 # One text's parse as the declaration reader makes it, refusing (Category Schema) a text that does not
 # read faithfully as YAML, or whose top is not a map.
 $script:DeclarationTextParse = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     & $script:DeclarationYamlCheck

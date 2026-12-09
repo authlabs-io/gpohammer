@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 $script:ModelingReportMarkdownSpecial = '([\\`*_|<>\[\]])'
 
 $script:ModelingReportMarkdownCell = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     ($Text -creplace '\r?\n', ' ') -creplace $script:ModelingReportMarkdownSpecial, '\$1'
@@ -25,6 +26,7 @@ $script:ModelingReportMarkdownCell = {
 
 # A GPO as the admin names it: a foreign GPO has no definition name here.
 $script:ModelingReportMarkdownGpoName = {
+    [CmdletBinding()]
     param ([object]$Gpo)
 
     if ($Gpo.Foreign) {
@@ -35,6 +37,7 @@ $script:ModelingReportMarkdownGpoName = {
 }
 
 $script:ModelingReportMarkdownReason = {
+    [CmdletBinding()]
     param ([object]$Gpo)
 
     switch ($Gpo.Reason) {
@@ -52,6 +55,7 @@ $script:ModelingReportMarkdownReason = {
 # A scope as the admin reads it in GPMC: an OU by its name, the domain by its DNS name, a site as
 # 'site <name>'; anything else is left as the DN.
 $script:ModelingReportMarkdownScope = {
+    [CmdletBinding()]
     param ([string]$Scope)
 
     if ($Scope -cmatch '^OU=(?:\\.|[^,\\])+') {
@@ -74,6 +78,7 @@ $script:ModelingReportMarkdownItemLevel = 5
 # A path's entries as a tree: those headed only to this depth first, then each next heading's, in the
 # order it first came (the settings report's order; a nested item's table must not hold its parent's).
 $script:ModelingReportMarkdownOrder = {
+    [CmdletBinding()]
     param ([object[]]$Entry, [int]$Depth)
 
     $deeper = [ordered]@{}
@@ -101,6 +106,7 @@ $script:ModelingReportMarkdownOrder = {
 # state and options joined in the value; a Security Options value is one entry from its data row; any
 # other row is one entry; a row left out as the default is not shown.
 $script:ModelingReportMarkdownEntry = {
+    [CmdletBinding()]
     param ([object]$Setting, [string]$Gpo)
 
     $sidePrefix = '^(?:Computer|User) Configuration > '
@@ -166,6 +172,7 @@ $script:ModelingReportMarkdownEntry = {
 
 # The winning settings of one side as lines: a heading per path, item headings below it, then tables.
 $script:ModelingReportMarkdownSettingLine = {
+    [CmdletBinding()]
     param ([object[]]$Winning)
 
     $cell = $script:ModelingReportMarkdownCell
@@ -249,6 +256,7 @@ $script:ModelingReportMarkdownSettingLine = {
 }
 
 $script:ModelingReportMarkdownSubject = {
+    [CmdletBinding()]
     param ([string]$Label, [object]$Subject)
 
     '- {0}: {1} ({2}), domain {3}' -f $Label,

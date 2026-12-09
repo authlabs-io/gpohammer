@@ -14,8 +14,8 @@
         result as a table or as JSON, and exits with the result's ExitCode
         (ADR-0006 rule 7: 0 no drift, imported, mirrored, applied or valid, 2 drift, 4 refused or
         invalid, 5 partial apply). A refusal is
-        also written as one error record, its message naming its ADR (ADR-0007 rule 3). Any other
-        failure is a bug: it is written as an error and the script exits 1.
+        also written as one error record carrying the refusal's message (ADR-0007 rule 3). Any
+        other failure is a bug: it is written as an error and the script exits 1.
 
         The module is loaded by name from PSModulePath, never from this script's folder, so a copy
         of this script runs from anywhere (project decision 92). Run it with pwsh -File and its full

@@ -39,6 +39,7 @@ $script:NtAccountNameTrustDown = 'Windows cannot translate {0}: {1}; the trust t
 # Windows' translation of a collection of identity references, the collection itself. A spec
 # replaces it to fail as a broken trust does.
 $script:NtAccountNameTranslate = {
+    [CmdletBinding()]
     param ($References, [type]$Wanted)
 
     , $References.Translate($Wanted, $false)
@@ -49,6 +50,7 @@ $script:NtAccountNameTranslate = {
 # names BUILTIN, else from Windows; $null when none holds it. A name in the domain that AD does not
 # hold goes no further, as a domain SID does not.
 $script:NtAccountNameSidOf = {
+    [CmdletBinding()]
     param ([string]$Server, [string[]]$Name)
 
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase

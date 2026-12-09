@@ -42,6 +42,7 @@ $script:DeclarationTextKeyword = '^(?i:y|n|yes|no|true|false|on|off|null)$'
 # Comment = 'Domain Admins' } is written 'domainRid: 512  # Domain Admins'.
 $script:DeclarationTextCommented = 'GpoHammer.CommentedValue'
 $script:DeclarationTextIsCommented = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     $null -ne $Value -and $Value.PSObject.TypeNames[0] -eq $script:DeclarationTextCommented
@@ -71,6 +72,7 @@ $script:DeclarationTextEscape = @{
 
 # One string as a YAML scalar: plain, single-quoted or double-quoted with escapes.
 $script:DeclarationTextString = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $plain = $Text -cmatch $script:DeclarationTextPlain -and $Text -notmatch $script:DeclarationTextUnsafe
@@ -107,6 +109,7 @@ $script:DeclarationTextString = {
 # A scalar's text, refusing a value that is not a string, an integer or a boolean. A commented value
 # is its value's text and then its comment.
 $script:DeclarationTextScalar = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Location)
 
     if (& $script:DeclarationTextIsCommented -Value $Value) {
@@ -146,6 +149,7 @@ $script:DeclarationTextScalar = {
 # What kind of node a value is: Map, List or Scalar. A map must have string keys and a stable order;
 # a commented value is a scalar, and must hold one.
 $script:DeclarationTextNode = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Location)
 
     if (& $script:DeclarationTextIsCommented -Value $Value) {
@@ -191,6 +195,7 @@ $script:DeclarationTextNode = {
 
 # A map's or a list's lines, each starting with the indent given.
 $script:DeclarationTextLines = {
+    [CmdletBinding()]
     param ([object]$Value, [string]$Indent, [string]$Location)
 
     $node = & $script:DeclarationTextNode -Value $Value -Location $Location

@@ -32,6 +32,7 @@ $script:DeployedPrinterLeftoverReason = 'holds the empty PushedPrinterConnection
 'pair GPMC leaves after a side''s last deployed printer; apply deletes the container and drops the pair'
 
 $script:DeployedPrinterRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:DeployedPrinterAdr)
@@ -39,6 +40,7 @@ $script:DeployedPrinterRefuse = {
 
 # A side's paths as import writes them (decision 314): ordinal, ignoring case.
 $script:DeployedPrinterSorted = {
+    [CmdletBinding()]
     param ([object[]]$Printer)
 
     $paths = [List[string]]::new()

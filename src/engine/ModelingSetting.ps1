@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 # The setting a row belongs to, one entry per group of a GPO's rows that is one setting: the kind, the
 # key, and the rows in the order the report gave them. A row on the other side is left out.
 $script:ModelingSettingGroup = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Row)
 
     $sidePrefix = '/' + $Side.ToLowerInvariant() + '/'
@@ -109,6 +110,7 @@ $script:ModelingSettingGroup = {
 
 # One modeling setting as the report holds it.
 $script:ModelingSettingNew = {
+    [CmdletBinding()]
     param ([string]$Side, [string]$Kind, [string]$Key, [object]$Gpo, [System.Collections.Generic.List[object]]$Row,
         [object]$RunOrder)
 
@@ -130,6 +132,7 @@ $script:ModelingSettingNew = {
 # it; a list's items all apply, RunOrder 1 for the lowest GPO's first item to the highest GPO's last.
 # Gives the policy, registry and map settings by key, ordinal, then the list in run order.
 $script:ModelingWinner = {
+    [CmdletBinding()]
     param ([object[]]$Applied, [System.Collections.IDictionary]$Row)
 
     $groupOf = [System.Collections.Generic.List[object]]::new()
@@ -199,6 +202,7 @@ $script:ModelingWinner = {
 # Enabled, with its UserPolicyModeOp. Setting is the Computer side's modeling settings. Gives
 # { Mode ('Merge' | 'Replace'), Gpo, Condition }, or nothing when loopback is off or not set.
 $script:ModelingLoopback = {
+    [CmdletBinding()]
     param ([object[]]$Setting)
 
     foreach ($one in $Setting) {

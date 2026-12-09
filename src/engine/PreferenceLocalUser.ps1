@@ -48,6 +48,7 @@ $script:PreferenceLocalUserDatePattern = '^\d{4}-\d{2}-\d{2}$'
 # field on an update, subAuthority for a built-in, expires last when the account expires; a delete
 # writes subAuthority empty.
 $script:PreferenceLocalUserProperty = {
+    [CmdletBinding()]
     param ([string]$Action, [bool]$BuiltIn, [bool]$Expires)
 
     'action'
@@ -78,6 +79,7 @@ $script:PreferenceLocalUserProperty = {
 
 # Decision 196: an expiry date is a real day, written yyyy-MM-dd.
 $script:PreferenceLocalUserDate = {
+    [CmdletBinding()]
     param ([object]$Text)
 
     $day = [datetime]::MinValue
@@ -89,6 +91,7 @@ $script:PreferenceLocalUserDate = {
 # One local user, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167); User is the user: block, or null for a delete.
 $script:PreferenceLocalUserNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceLocalGroupAction | Where-Object -FilterScript {
@@ -114,6 +117,7 @@ $script:PreferenceLocalUserNew = {
 
 # What a local user means: every field, and its targets by what they mean. Image follows the action.
 $script:PreferenceLocalUserMeaning = {
+    [CmdletBinding()]
     param ([object]$LocalUser)
 
     $fields = [ordered]@{
@@ -134,6 +138,7 @@ $script:PreferenceLocalUserMeaning = {
 
 # How a drift item names a local user: its name and its position.
 $script:PreferenceLocalUserSubject = {
+    [CmdletBinding()]
     param ([object]$LocalUser)
 
     "$($LocalUser.UserName) at $($LocalUser.Position)"
@@ -141,6 +146,7 @@ $script:PreferenceLocalUserSubject = {
 
 # A new User item for a declared local user, stamped as GPMC stamps an item it saves.
 $script:PreferenceLocalUserNode = {
+    [CmdletBinding()]
     param ([object]$LocalUser, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {

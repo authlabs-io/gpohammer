@@ -57,6 +57,7 @@ $script:PreferenceDriveMapLetter = '^[A-Z]$'
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceDriveMapValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $value = $null
@@ -72,6 +73,7 @@ $script:PreferenceDriveMapValue = {
 
 # A refusal of a held drive map, naming the file and the item.
 $script:PreferenceDriveMapHeldRefusal = {
+    [CmdletBinding()]
     param ([string]$Where, [string]$Text)
 
     throw [GpoHammerException]::new("$Where $Text", 'Codec', $script:PreferenceDriveMapAdr)
@@ -79,6 +81,7 @@ $script:PreferenceDriveMapHeldRefusal = {
 
 # A refusal of a declared drive map, naming its place in the definition.
 $script:PreferenceDriveMapDeclaredRefusal = {
+    [CmdletBinding()]
     param ([int]$Position, [string]$Text)
 
     $where = "$($script:PreferenceDriveMapPart)[$Position]"
@@ -88,6 +91,7 @@ $script:PreferenceDriveMapDeclaredRefusal = {
 # One drive map, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167).
 $script:PreferenceDriveMapNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceDriveMapAction | Where-Object -FilterScript {
@@ -119,6 +123,7 @@ $script:PreferenceDriveMapNew = {
 # What a drive map means: every declared field, its targets by what they mean, so two are equal
 # exactly when they mean the same.
 $script:PreferenceDriveMapMeaning = {
+    [CmdletBinding()]
     param ([object]$DriveMap)
 
     $fields = [ordered]@{}
@@ -135,6 +140,7 @@ $script:PreferenceDriveMapMeaning = {
 
 # How a drift item names a drive map: its letter, or the letter it starts from, and its position.
 $script:PreferenceDriveMapSubject = {
+    [CmdletBinding()]
     param ([object]$DriveMap)
 
     $letter = if ($null -ne $DriveMap.Letter) {
@@ -148,6 +154,7 @@ $script:PreferenceDriveMapSubject = {
 
 # A new Drive item for a declared drive map, stamped as GPMC stamps an item it saves.
 $script:PreferenceDriveMapItem = {
+    [CmdletBinding()]
     param ([object]$DriveMap, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {

@@ -1514,6 +1514,352 @@
           "description": "True when the processing session is a Remote Desktop Services session, optionally with a given client name, program, session name, directory or client address.",
           "x-means": "The targeting item is not a terminal session condition; it holds exactly one kind.",
           "x-keywords": ["RDS session", "remote desktop", "terminal services", "client name"]
+        },
+        "domain": {
+          "$ref": "#/$defs/domainTarget",
+          "x-label": "Domain",
+          "description": "True when the processing user or computer is in the named domain.",
+          "x-means": "The targeting item is not a domain condition; it holds exactly one kind.",
+          "x-keywords": ["domain name", "NetBIOS domain", "member of domain"]
+        },
+        "language": {
+          "$ref": "#/$defs/languageTarget",
+          "x-label": "Language",
+          "description": "True when the user's default, the system's or the operating system's native language is the one named.",
+          "x-means": "The targeting item is not a language condition; it holds exactly one kind.",
+          "x-keywords": ["UI language", "locale", "display language"]
+        },
+        "variable": {
+          "$ref": "#/$defs/variableTarget",
+          "x-label": "Environment Variable",
+          "description": "True when the named environment variable has the given value.",
+          "x-means": "The targeting item is not an environment variable condition; it holds exactly one kind.",
+          "x-keywords": ["environment variable", "variable value", "set variable"]
+        },
+        "macAddressRange": {
+          "$ref": "#/$defs/macAddressRangeTarget",
+          "x-label": "MAC Address Range",
+          "description": "True when one of the processing computer's network adapters has a MAC address in the range.",
+          "x-means": "The targeting item is not a MAC address range condition; it holds exactly one kind.",
+          "x-keywords": ["MAC address", "network adapter address", "hardware address"]
+        },
+        "ram": {
+          "$ref": "#/$defs/ramTarget",
+          "x-label": "RAM",
+          "description": "True when the processing computer has at least the given total RAM.",
+          "x-means": "The targeting item is not a RAM condition; it holds exactly one kind.",
+          "x-keywords": ["memory", "total RAM", "installed memory"]
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpuTarget",
+          "x-label": "CPU Speed",
+          "description": "True when the processing computer's processor runs at least at the given speed.",
+          "x-means": "The targeting item is not a CPU speed condition; it holds exactly one kind.",
+          "x-keywords": ["processor speed", "clock speed", "MHz"]
+        },
+        "disk": {
+          "$ref": "#/$defs/diskTarget",
+          "x-label": "Disk Space",
+          "description": "True when the named drive has at least the given free space.",
+          "x-means": "The targeting item is not a disk space condition; it holds exactly one kind.",
+          "x-keywords": ["free space", "drive space", "free disk space"]
+        },
+        "battery": {
+          "$ref": "#/$defs/batteryTarget",
+          "x-label": "Battery Present",
+          "description": "True when the processing computer has a battery; written as an empty map.",
+          "x-means": "The targeting item is not a battery condition; it holds exactly one kind.",
+          "x-keywords": ["laptop", "portable computer", "battery present"]
+        },
+        "portable": {
+          "$ref": "#/$defs/portableTarget",
+          "x-label": "Portable Computer",
+          "description": "True when the processing computer's docking state is the one named.",
+          "x-means": "The targeting item is not a portable computer condition; it holds exactly one kind.",
+          "x-keywords": ["docking state", "docked", "laptop dock"]
+        },
+        "processingMode": {
+          "$ref": "#/$defs/processingModeTarget",
+          "x-label": "Processing Mode",
+          "description": "True when the policy processing run is in one of the modes named.",
+          "x-means": "The targeting item is not a processing mode condition; it holds exactly one kind.",
+          "x-keywords": ["policy processing mode", "slow link", "safe boot", "background refresh"]
+        }
+      }
+    },
+    "ramTarget": {
+      "description": "A RAM target (project decisions 548, 559).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalMB"],
+      "properties": {
+        "totalMB": {
+          "x-label": "Total RAM",
+          "description": "The least total RAM, in megabytes as GPMC stores it; not converted.",
+          "x-unit": "MB",
+          "x-keywords": ["memory size", "megabytes"],
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "cpuTarget": {
+      "description": "A CPU speed target (project decisions 548, 559).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["speedMHz"],
+      "properties": {
+        "speedMHz": {
+          "x-label": "Processor speed",
+          "description": "The least processor speed, in megahertz as GPMC stores it; not converted.",
+          "x-unit": "MHz",
+          "x-keywords": ["clock speed", "megahertz"],
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "diskTarget": {
+      "description": "A disk space target (project decisions 548, 559).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["freeSpace", "drive"],
+      "properties": {
+        "freeSpace": {
+          "x-label": "Free disk space",
+          "description": "The least free space on the drive, in gigabytes as the dialog counts it; not converted.",
+          "x-unit": "GB",
+          "x-keywords": ["free space", "gigabytes"],
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "drive": {
+          "x-label": "Drive",
+          "description": "The drive to measure, kept as typed: %SystemDrive% for the system drive (the dialog's default), or a letter with a colon such as D:, as GPMC writes them.",
+          "x-keywords": ["drive letter", "system drive"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "batteryTarget": {
+      "description": "A battery present target (project decision 548); it has no fields.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "portableTarget": {
+      "description": "A portable computer target (project decision 548).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dockingState"],
+      "properties": {
+        "dockingState": {
+          "x-label": "Docking state",
+          "description": "The docking state the processing computer must be in.",
+          "x-keywords": ["docked", "undocked", "laptop dock"],
+          "x-values": [
+            { "value": "unknown", "label": "Unknown", "meaning": "The docking state is not known." },
+            { "value": "docked", "label": "Docked", "meaning": "The computer is docked." },
+            { "value": "undocked", "label": "Undocked", "meaning": "The computer is not docked." }
+          ],
+          "enum": ["unknown", "docked", "undocked"]
+        }
+      }
+    },
+    "processingModeTarget": {
+      "description": "A processing mode target (project decisions 548, 559), each field named after a tick box in GPMC's dialog. Declare each mode that must hold as true; at least one.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "synchronous": {
+          "x-label": "Synchronous",
+          "description": "True to match when policy is processed synchronously in the foreground; stored as synchFore.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["synchronous foreground refresh"],
+          "type": "boolean"
+        },
+        "asynchronous": {
+          "x-label": "Asynchronous",
+          "description": "True to match when policy is processed asynchronously in the foreground; stored as asynchFore.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["asynchronous foreground refresh"],
+          "type": "boolean"
+        },
+        "background": {
+          "x-label": "Background",
+          "description": "True to match when policy is processed in a background refresh; stored as backRefr.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["background refresh"],
+          "type": "boolean"
+        },
+        "forcedRefresh": {
+          "x-label": "Forced refresh",
+          "description": "True to match when the refresh is forced; stored as forceRefr.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["forced refresh"],
+          "type": "boolean"
+        },
+        "linkTransition": {
+          "x-label": "Link transition",
+          "description": "True to match when processing follows a change in the network link; stored as linkTrns.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["link transition"],
+          "type": "boolean"
+        },
+        "noChanges": {
+          "x-label": "No changes",
+          "description": "True to match when no change was made since the last processing; stored as noChg.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["no changes"],
+          "type": "boolean"
+        },
+        "rsopTransition": {
+          "x-label": "RSoP transition",
+          "description": "True to match when processing is a Resultant Set of Policy transition; stored as rsopTrns.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["rsop transition"],
+          "type": "boolean"
+        },
+        "safeBoot": {
+          "x-label": "Safe boot",
+          "description": "True to match when the computer started in safe mode; stored as safeBoot.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["safe boot"],
+          "type": "boolean"
+        },
+        "slowLink": {
+          "x-label": "Slow link",
+          "description": "True to match when processing runs over a slow link; stored as slowLink.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["slow link"],
+          "type": "boolean"
+        },
+        "verboseLogging": {
+          "x-label": "Verbose logging",
+          "description": "True to match when verbose logging is on; stored as verbLog.",
+          "x-means": "The mode is left out, so the target does not require it.",
+          "x-keywords": ["verbose logging"],
+          "type": "boolean"
+        }
+      }
+    },
+    "languageTarget": {
+      "description": "A language target (project decision 548).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["languageOf", "language", "locale"],
+      "properties": {
+        "languageOf": {
+          "x-label": "User, System, Native",
+          "description": "The dialog's tick boxes that are ticked, each once: user (User, which only a User-side item can tick), system (System) and native (Native). Written in that order. An empty list ticks none.",
+          "x-keywords": ["default language", "system language", "native language"],
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["user", "system", "native"] }
+        },
+        "language": {
+          "x-label": "Language ID",
+          "description": "The primary language number to match, as a number in text: 9 for English, 7 for German. The dialog's Language list sets it with the locale.",
+          "x-keywords": ["language identifier", "LANGID"],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "locale": {
+          "x-label": "Locale ID",
+          "description": "The sublanguage number to match, as a number in text: 2 for English (United Kingdom), 0 for a language with no country. Not an LCID.",
+          "x-keywords": ["locale identifier", "sublanguage"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "x-label": "Display name",
+          "description": "The language's name as the dialog shows it; the client does not use it. Left out when none was written.",
+          "x-means": "The language target has no display name; none is written.",
+          "x-keywords": ["language name"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "variableTarget": {
+      "description": "An environment variable target (project decision 548).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variableName", "value"],
+      "properties": {
+        "variableName": {
+          "x-label": "Variable name",
+          "description": "The environment variable, in the user or system space, kept as typed.",
+          "x-keywords": ["variable", "environment"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "x-label": "Value",
+          "description": "The value the variable must have, kept as typed.",
+          "x-keywords": ["variable value"],
+          "x-free-text": true,
+          "type": "string"
+        }
+      }
+    },
+    "macAddressRangeTarget": {
+      "description": "A MAC address range target (project decisions 548, 559); as in GPMC, the start may be after the end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startAddress", "endAddress"],
+      "properties": {
+        "startAddress": {
+          "x-label": "From",
+          "description": "The first MAC address of the range as GPMC writes it: six upper-case hex pairs joined by dashes, such as AC-13-AB-DE-34-16.",
+          "x-keywords": ["MAC start", "from address"],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^[0-9A-F]{2}(-[0-9A-F]{2}){5}$"
+        },
+        "endAddress": {
+          "x-label": "To",
+          "description": "The last MAC address of the range as GPMC writes it: six upper-case hex pairs joined by dashes, such as AC-13-AB-DE-34-FF.",
+          "x-keywords": ["MAC end", "to address"],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^[0-9A-F]{2}(-[0-9A-F]{2}){5}$"
+        }
+      }
+    },
+    "domainTarget": {
+      "description": "A domain target (project decision 547, item 4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "domainMemberObjectType"],
+      "properties": {
+        "name": {
+          "x-label": "Domain name",
+          "description": "The domain's name, kept as typed and not checked against the directory.",
+          "x-keywords": ["NetBIOS domain", "domain"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "domainMemberObjectType": {
+          "x-label": "User in domain, Computer in domain",
+          "description": "Whether the domain is compared with the one the processing user or the processing computer is in.",
+          "x-keywords": ["user domain", "computer domain"],
+          "x-values": [
+            { "value": "user", "label": "User in domain", "meaning": "The domain is compared with the processing user's." },
+            { "value": "computer", "label": "Computer in domain", "meaning": "The domain is compared with the processing computer's." }
+          ],
+          "enum": ["user", "computer"]
         }
       }
     },
@@ -2475,7 +2821,7 @@
             { "value": "create", "label": "Create", "meaning": "Creates the object." },
             { "value": "replace", "label": "Replace", "meaning": "Deletes and recreates the object, overwriting all its settings; creates it if absent." },
             { "value": "update", "label": "Update", "meaning": "Changes only the settings the item defines on an existing object; creates it if absent." },
-            { "value": "delete", "label": "Delete", "meaning": "Removes the object." }
+            { "value": "delete", "label": "Delete", "meaning": "Removes the object. A delete declares only the properties GPMC keeps on one (a data source, file type, open with, INI file, dial-up, VPN, network share, power plan or printer item states its name or key alone); the type's page names them." }
           ],
           "enum": ["create", "replace", "update", "delete"]
         },
@@ -3881,12 +4227,21 @@
           "x-keywords": ["policy options", "element values", "ADMX elements"],
           "type": "object",
           "additionalProperties": { "$ref": "#/$defs/admxElementValue" }
+        },
+        "clientExtension": {
+          "x-label": "Client extension",
+          "$comment": "Decision 543 item 7.",
+          "description": "Replaces the template's client extension for this policy; none means no client extension",
+          "x-means": "Must be stated to replace the template's client extension; left out, the template's own is used.",
+          "x-keywords": ["client-side extension", "CSE", "extension GUID"],
+          "type": "string",
+          "pattern": "^(none|\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\})$"
         }
       }
     },
     "admxElementValue": {
       "x-label": "Option value",
-      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry, and none may be empty. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
+      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry; no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
       "x-means": "An option of an Enabled policy cannot be left out; it is refused.",
       "x-keywords": ["option value", "element value", "setting value"],
       "x-unit": "the option's own, as the policy states it",
@@ -3901,12 +4256,11 @@
       "propertyNames": { "minLength": 1 },
       "additionalProperties": {
         "x-label": "Entry data",
-        "description": "The data of one entry of a list that stores names; the key is the entry's name. Neither may be empty, and names must differ ignoring case.",
-        "x-means": "An entry needs data; an empty one is refused.",
+        "description": "The data of one entry of a list that stores names; the key is the entry's name. The name may not be empty, the text may be, and names must differ ignoring case.",
+        "x-means": "An entry needs data; empty text is written as an empty string.",
         "x-keywords": ["list entry", "name and data", "value name"],
         "x-free-text": true,
-        "type": "string",
-        "minLength": 1
+        "type": "string"
       }
     },
     "rawRegistryList": {
@@ -3918,8 +4272,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["key"],
+      "$comment": "One of: the key alone; a value (value, type, data); a value delete (value, delete); a key clear (clearValues); a subkey delete (deleteSubkeys). Decision 543 items 5 and 6.",
       "dependentRequired": {
-        "value": ["type", "data"],
         "type": ["value", "data"],
         "data": ["value", "type"]
       },
@@ -3935,7 +4289,7 @@
         "value": {
           "x-label": "Value name",
           "$comment": "A key-only record is key: alone (ADR-0008 rule 14).",
-          "description": "The registry value's name. Quote a name that starts with { in YAML.",
+          "description": "The registry value's name; (Default) is the key's default value, which the record writes with no name. A value really named (Default) cannot be declared. Quote a name that starts with { in YAML.",
           "x-means": "A key-only record: the key alone, with no value name, type or data.",
           "x-keywords": ["value name", "registry value"],
           "x-free-text": true,
@@ -3943,26 +4297,123 @@
         },
         "type": {
           "x-label": "Type",
-          "description": "The registry value's type. Only these three are supported.",
+          "description": "The registry value's type. Only these six are supported.",
           "x-means": "A key-only record: the key alone, with no value name, type or data.",
-          "x-keywords": ["registry type", "dword", "string value", "binary value"],
+          "x-keywords": ["registry type", "dword", "qword", "string value", "expandable string", "multi string", "binary value"],
           "x-values": [
             { "value": "REG_DWORD", "label": "REG_DWORD", "meaning": "A 32-bit number; data is that number." },
+            { "value": "REG_QWORD", "label": "REG_QWORD", "meaning": "A 64-bit number, from 0 to 18446744073709551615; data is that number." },
             { "value": "REG_SZ", "label": "REG_SZ", "meaning": "Text; data is the text." },
+            { "value": "REG_EXPAND_SZ", "label": "REG_EXPAND_SZ", "meaning": "Text with variables such as %SystemRoot%, written as it is and expanded by the client; data is the text." },
+            { "value": "REG_MULTI_SZ", "label": "REG_MULTI_SZ", "meaning": "A list of lines; data is the list, with no empty line." },
             { "value": "REG_BINARY", "label": "REG_BINARY", "meaning": "Bytes; data is hex, two digits per byte." }
           ],
-          "enum": ["REG_DWORD", "REG_SZ", "REG_BINARY"]
+          "enum": ["REG_DWORD", "REG_QWORD", "REG_SZ", "REG_EXPAND_SZ", "REG_MULTI_SZ", "REG_BINARY"]
         },
         "data": {
           "x-label": "Data",
-          "description": "The registry value's data, in the form its type takes: a number for REG_DWORD, text for REG_SZ, hex for REG_BINARY. The range applies to REG_DWORD and the hex pattern to REG_BINARY only.",
-          "x-unit": "for REG_DWORD",
+          "description": "The registry value's data, in the form its type takes: a number for REG_DWORD and REG_QWORD, text for REG_SZ and REG_EXPAND_SZ, a list of lines for REG_MULTI_SZ, hex for REG_BINARY. The range applies to REG_DWORD and REG_QWORD and the hex pattern to REG_BINARY only.",
+          "x-unit": "for REG_DWORD and REG_QWORD",
           "x-means": "A key-only record: the key alone, with no value name, type or data.",
-          "x-keywords": ["registry data", "value data", "dword value", "hex bytes"],
+          "x-keywords": ["registry data", "value data", "dword value", "qword value", "hex bytes", "multi string lines"],
+          "x-duplicates": "kept",
           "x-free-text": true
+        },
+        "delete": {
+          "x-label": "Delete value",
+          "description": "True deletes the value named by value from the key when Group Policy applies, instead of setting it. Only true is allowed, with a value name and no type or data.",
+          "x-means": "Must be stated to delete the value; left out, the entry is another form.",
+          "x-keywords": ["delete value", "remove value", "**del"],
+          "x-values": [
+            { "value": true, "label": "Yes", "meaning": "Group Policy deletes the value when it applies." }
+          ],
+          "const": true
+        },
+        "clearValues": {
+          "x-label": "Clear values",
+          "description": "True deletes every value in the key when Group Policy applies. Only true is allowed, with the key alone: no value name, type or data. Subkeys stay.",
+          "x-means": "Must be stated to clear the key; left out, the entry is another form.",
+          "x-keywords": ["clear key", "delete all values", "**delvals"],
+          "x-values": [
+            { "value": true, "label": "Yes", "meaning": "Group Policy deletes every value in the key when it applies." }
+          ],
+          "const": true
+        },
+        "deleteSubkeys": {
+          "x-label": "Delete subkeys",
+          "description": "The subkeys to delete, written as Group Policy's DeleteKeys instruction. Each is a bare subkey name, which current Windows ignores, or the full path of a subkey of the entry's key, which a client deletes with its values and subkeys, as GPMC writes it for the Certificate Enrollment Policy. Only the key and this list are allowed.",
+          "x-means": "Must be stated to delete subkeys; left out, the entry is another form.",
+          "x-keywords": ["delete subkeys", "remove subkeys", "**DeleteKeys"],
+          "x-duplicates": "refused",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^;]+$"
+          }
+        },
+        "clientExtension": {
+          "x-label": "Client extension",
+          "description": "The client extension this setting needs, kept from the template that wrote it.",
+          "x-means": "Must be stated to add a client extension; left out, none is added beyond the key's own.",
+          "x-keywords": ["client extension", "CSE", "clientExtension"],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$"
         }
       },
       "allOf": [
+        {
+          "if": { "required": ["value"], "properties": { "delete": false } },
+          "then": { "required": ["type", "data"] }
+        },
+        {
+          "if": { "required": ["delete"] },
+          "then": {
+            "required": ["value"],
+            "properties": {
+              "value": { "minLength": 1 },
+              "type": false,
+              "data": false,
+              "clearValues": false,
+              "deleteSubkeys": false
+            }
+          }
+        },
+        {
+          "if": { "required": ["clearValues"] },
+          "then": {
+            "properties": { "value": false, "type": false, "data": false, "delete": false, "deleteSubkeys": false }
+          }
+        },
+        {
+          "if": { "required": ["deleteSubkeys"] },
+          "then": {
+            "properties": { "value": false, "type": false, "data": false, "delete": false, "clearValues": false }
+          }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "REG_QWORD" } } },
+          "then": { "properties": { "data": { "$ref": "#/$defs/qword" } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "REG_EXPAND_SZ" } } },
+          "then": { "properties": { "data": { "type": "string" } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "REG_MULTI_SZ" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
         {
           "if": { "required": ["type"], "properties": { "type": { "const": "REG_DWORD" } } },
           "then": { "properties": { "data": { "$ref": "#/$defs/dword" } } }
@@ -3990,6 +4441,11 @@
       "minimum": 0,
       "maximum": 4294967295
     },
+    "qword": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
     "securityTemplate": {
       "$comment": "GptTmpl.inf, one map per supported section, keyed by the file's own names (PRD-0006 decision 5). Keys are checked by the value layer against MS-GPSB. The x-keys tables are src/data/security-template-catalog.json, which describes the keys that security-template-keys.json (the engine's list) allows; the section labels that GPMC has no policy for are the file's section names (decision 232 for the logs, registry keys and file security).",
       "x-label": "Security Settings",
@@ -4000,11 +4456,11 @@
       "additionalProperties": false,
       "properties": {
         "systemAccess": {
-          "$ref": "#/$defs/integerSection",
+          "$ref": "#/$defs/systemAccessSection",
           "x-keys": "security-template-catalog.json#/systemAccess",
           "x-label": "System Access",
           "x-node": "computer.policies.windows.security.account-policies",
-          "description": "The password policy, the account lockout policy and four local account settings, each a number, under the names GptTmpl.inf gives them. Each key sits on the page of the GPMC policy it sets.",
+          "description": "The password policy, the account lockout policy and four local account settings and the names of the local Administrator and Guest accounts, each a number except those two names, under the names GptTmpl.inf gives them. Each key sits on the page of the GPMC policy it sets.",
           "x-means": "None of these settings is configured; apply removes any the GPO holds."
         },
         "kerberosPolicy": {
@@ -5366,22 +5822,97 @@
     "ipsecSettings": {
       "$comment": "PRD-0018, decisions 272 and 276. Words are checked by the value layer against src/data/firewall.json. The three defaults are objects here; the value layer also reads the word default for each (and for authentication.first and .second), which this schema rejects.",
       "x-label": "IPsec Settings",
-      "description": "The IPsec Settings tab of the firewall's Properties dialog: ICMP exemption, tunnel authorization and the IPsec defaults.",
+      "description": "The IPsec Settings tab of the firewall's Properties dialog: the global IPsec settings (security association idle time, preshared key encoding, IPsec through NAT, exemptions, stateful FTP and PPTP, packet queuing), certificate revocation check, tunnel authorization and the IPsec defaults.",
       "x-means": "No IPsec setting is configured; apply removes any the GPO holds.",
-      "x-keywords": ["IPsec", "IPsec defaults", "exempt ICMP", "tunnel authorization"],
+      "x-keywords": ["IPsec", "IPsec defaults", "IPsec exemptions", "tunnel authorization"],
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "exemptIcmp": {
-          "x-label": "Exempt ICMP from IPsec",
-          "description": "Whether ICMP traffic is exempt from IPsec requirements. Only true can be declared; leave it out for Not configured.",
+        "saIdleTimeSeconds": {
+          "x-label": "Security association idle time",
+          "description": "How many seconds IPsec keeps an idle security association before it deletes it, from 300 (5 minutes) to 3600 (60 minutes), as Set-NetFirewallSetting -MaxSAIdleTimeSeconds sets it.",
           "x-means": "Not configured; apply removes the setting if the GPO holds it.",
-          "x-keywords": ["ICMP exemption", "ping exempt", "ping and IPsec"],
+          "x-keywords": ["SA idle time", "security association", "MaxSAIdleTimeSeconds", "SAIdlTime"],
+          "x-unit": "seconds",
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 3600
+        },
+        "presharedKeyEncoding": {
+          "x-label": "Preshared key encoding",
+          "description": "The character encoding IPsec uses for a preshared key, as Set-NetFirewallSetting -PresharedKeyEncoding sets it.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["preshared key", "key encoding", "PresharedKeyEncoding", "UTF-8"],
           "x-values": [
-            { "value": true, "label": "Yes", "meaning": "ICMP traffic is exempt from IPsec." }
+            { "value": "utf16", "label": "UTF-16", "meaning": "A preshared key is encoded as UTF-16." },
+            { "value": "utf8", "label": "UTF-8", "meaning": "A preshared key is encoded as UTF-8." }
           ],
-          "const": true
+          "enum": ["utf16", "utf8"]
+        },
+        "ipsecThroughNat": {
+          "x-label": "IPsec through NAT",
+          "description": "Whether IPsec traffic may pass a network address translator, as Set-NetFirewallSetting -AllowIPsecThroughNAT sets it: not at all, when the server is behind it, or when the server or a client is.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["NAT traversal", "IPsec behind NAT", "AllowIPsecThroughNAT", "IPsecThroughNAT"],
+          "x-values": [
+            { "value": "none", "label": "Never", "meaning": "IPsec traffic is not allowed through a NAT." },
+            { "value": "server", "label": "Server behind NAT", "meaning": "IPsec traffic is allowed when the server is behind a NAT." },
+            { "value": "both", "label": "Server and client behind NAT", "meaning": "IPsec traffic is allowed when the server and a client are behind a NAT." }
+          ],
+          "enum": ["none", "server", "both"]
+        },
+        "exemptions": {
+          "x-label": "IPsec exemptions",
+          "description": "The traffic that is exempt from IPsec requirements, as Set-NetFirewallSetting -Exemptions sets it: neighborDiscovery (IPv6 neighbor discovery), icmp, routerDiscovery (IPv6 router discovery) and dhcp. An empty list sets no exemption.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["ICMP exemption", "ping exempt", "ping and IPsec", "DHCP exemption", "neighbor discovery", "router discovery", "IPSecExempt"],
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["neighborDiscovery", "icmp", "routerDiscovery", "dhcp"] }
+        },
+        "statefulFtp": {
+          "x-label": "Stateful FTP",
+          "description": "Whether the firewall tracks FTP connections so that the data connection a control connection opens is allowed, as Set-NetFirewallSetting -EnableStatefulFtp sets it. GPMC stores it inverted, as DisableStatefulFTP.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["stateful FTP", "FTP tracking", "EnableStatefulFtp", "DisableStatefulFTP"],
+          "x-values": [
+            { "value": true, "label": "Yes", "meaning": "The firewall tracks FTP connections." },
+            { "value": false, "label": "No", "meaning": "The firewall does not track FTP connections." }
+          ],
+          "type": "boolean"
+        },
+        "statefulPptp": {
+          "x-label": "Stateful PPTP",
+          "description": "Whether the firewall tracks PPTP connections so that the GRE traffic a control connection opens is allowed, as Set-NetFirewallSetting -EnableStatefulPptp sets it. GPMC stores it inverted, as DisableStatefulPPTP.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["stateful PPTP", "PPTP tracking", "EnableStatefulPptp", "DisableStatefulPPTP"],
+          "x-values": [
+            { "value": true, "label": "Yes", "meaning": "The firewall tracks PPTP connections." },
+            { "value": false, "label": "No", "meaning": "The firewall does not track PPTP connections." }
+          ],
+          "type": "boolean"
+        },
+        "packetQueuing": {
+          "x-label": "Packet queuing",
+          "description": "Which packets the firewall queues so that IPsec can reorder them, as Set-NetFirewallSetting -EnablePacketQueue sets it. The words are inbound and forward. An empty list queues none; no GPMC capture stores that.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["packet queue", "queue inbound", "queue forwarded", "EnablePacketQueue"],
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["inbound", "forward"] }
+        },
+        "crlCheck": {
+          "x-label": "Certificate revocation check",
+          "description": "Whether IPsec checks the certificate revocation list when it authenticates with a certificate, as Set-NetFirewallSetting -CertValidationLevel sets it: none does not check, attempt checks and accepts a certificate whose list cannot be reached, require checks and refuses it.",
+          "x-means": "Not configured; apply removes the setting if the GPO holds it.",
+          "x-keywords": ["CRL check", "certificate revocation", "CertValidationLevel", "StrongCRLCheck"],
+          "x-values": [
+            { "value": "none", "label": "None", "meaning": "IPsec does not check the certificate revocation list." },
+            { "value": "attempt", "label": "Attempt", "meaning": "IPsec checks the list and accepts a certificate when the list cannot be reached." },
+            { "value": "require", "label": "Require", "meaning": "IPsec checks the list and refuses a certificate when the list cannot be reached." }
+          ],
+          "enum": ["none", "attempt", "require"]
         },
         "tunnelAuthorization": {
           "x-label": "IPsec tunnel authorization",
@@ -6081,6 +6612,25 @@
     },
     "integerSection": {
       "type": "object",
+      "additionalProperties": {
+        "x-means": "Not configured in this GPO; apply removes the setting if the GPO holds it.",
+        "type": "integer"
+      }
+    },
+    "systemAccessSection": {
+      "type": "object",
+      "properties": {
+        "NewAdministratorName": {
+          "type": "string",
+          "pattern": "^[^\"]+$",
+          "x-means": "Not configured in this GPO; apply removes the setting if the GPO holds it."
+        },
+        "NewGuestName": {
+          "type": "string",
+          "pattern": "^[^\"]+$",
+          "x-means": "Not configured in this GPO; apply removes the setting if the GPO holds it."
+        }
+      },
       "additionalProperties": {
         "x-means": "Not configured in this GPO; apply removes the setting if the GPO holds it.",
         "type": "integer"

@@ -57,6 +57,7 @@ $script:PreferenceLocalGroupSidPattern = '^S-1-\d+(-\d+)+$'
 # Update alone, the dialog's fields but on a Delete, userAction when the item has one, groupSid when
 # the name was picked.
 $script:PreferenceLocalGroupProperty = {
+    [CmdletBinding()]
     param ([string]$Action, [bool]$HasSid, [bool]$HasUserAction)
 
     'action'
@@ -87,6 +88,7 @@ $script:PreferenceLocalGroupProperty = {
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceLocalGroupValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -102,6 +104,7 @@ $script:PreferenceLocalGroupValue = {
 
 # One local group member in its declared shape: { sid, name } when picked, { name } when typed.
 $script:PreferenceLocalGroupMember = {
+    [CmdletBinding()]
     param ([string]$Action, [string]$Sid, [string]$Name)
 
     $principal = [ordered]@{}
@@ -118,6 +121,7 @@ $script:PreferenceLocalGroupMember = {
 # (decision 167); Group is the group: block, or null for a delete; DeadSid lists the members a read
 # stripped (ADR-0009 rule 7).
 $script:PreferenceLocalGroupNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceLocalGroupAction | Where-Object -FilterScript {
@@ -132,6 +136,7 @@ $script:PreferenceLocalGroupNew = {
         GroupSid   = $Field['GroupSid']
         Group      = $Field['Group']
         DeadSid    = [string[]]@($Field['DeadSid'])
+        Rewrite    = $Field['Rewrite']
     }
 
     foreach ($key in 'Description', 'StopOnError', 'RunAsUser', 'RemoveWhenNotApplied', 'ApplyOnce', 'Target') {
@@ -146,6 +151,7 @@ $script:PreferenceLocalGroupNew = {
 # case (ADR-0009 rules 1 and 4), in order (decision 197), and its targets by what they mean. Image
 # follows the action; a SID's name is checked against the directory, not compared.
 $script:PreferenceLocalGroupMeaning = {
+    [CmdletBinding()]
     param ([object]$LocalGroup)
 
     $block = $null
@@ -185,6 +191,7 @@ $script:PreferenceLocalGroupMeaning = {
 
 # How a drift item names a local group: its name and its position.
 $script:PreferenceLocalGroupSubject = {
+    [CmdletBinding()]
     param ([object]$LocalGroup)
 
     "$($LocalGroup.GroupName) at $($LocalGroup.Position)"
@@ -192,6 +199,7 @@ $script:PreferenceLocalGroupSubject = {
 
 # A new Group item for a declared local group, stamped as GPMC stamps an item it saves.
 $script:PreferenceLocalGroupNode = {
+    [CmdletBinding()]
     param ([object]$LocalGroup, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {
@@ -328,6 +336,7 @@ $script:PreferenceLocalGroupNode = {
 # A held item without the members whose SIDs are dead, as apply keeps it (ADR-0009 rule 7); the
 # Members element goes with its last member, as GPMC writes none for a group with no members.
 $script:PreferenceLocalGroupStripped = {
+    [CmdletBinding()]
     param ([object]$Item, [string[]]$Dead)
 
     $node = $Item.Node.PSObject.Copy()
@@ -358,9 +367,15 @@ $script:PreferenceLocalGroupStripped = {
     $kept
 }
 
+# Decision 552: the cleanup reason for a held groupSid=""; apply writes the item without it, as GPMC
+# writes a typed name (Local Users and Groups probe stage 3), and a client treats the two alike.
+$script:PreferenceLocalGroupBlankSidReason = (
+    'groupSid is empty, which a client reads as a typed name; apply writes it as GPMC does, without groupSid')
+
 # Every SID a Groups file's members name, for the snapshot's lookup: read leniently, since a GPO no
 # definition manages is never refused for what its members hold.
 $script:PreferenceLocalGroupSid = {
+    [CmdletBinding()]
     param ([object]$Node)
 
     foreach ($child in @($Node.Child)) {
@@ -379,6 +394,7 @@ $script:PreferenceLocalGroupSid = {
 # Every SID a GPO definition's content declares as a local group member, for plan's lookup: read
 # leniently, since load refuses what is malformed.
 $script:PreferenceLocalGroupDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -407,6 +423,7 @@ $script:PreferenceLocalGroupDeclaredSid = {
 # ADR-0009 rule 4 on a side's declared local groups: each member with a SID is named as the
 # directory names it, and a dead one is refused, never stripped (rule 7).
 $script:PreferenceLocalGroupCheck = {
+    [CmdletBinding()]
     param ([object[]]$LocalGroup, [System.Collections.IDictionary]$NtAccountName, [string]$Part)
 
     foreach ($one in $LocalGroup) {
@@ -450,11 +467,13 @@ function Get-PreferenceLocalGroup {
             Emits one GpoHammer.PreferenceLocalGroup per Group item, in file order, its local users
             left out: Position (its place among the groups, from 1), Action (create, replace,
             update, delete), Image (the one GPMC writes for the action, whatever the item holds;
-            decision 167), GroupName, GroupSid ('' when the name was typed; decision 194), Group
-            (the group: block in its declared shape, null for a delete), DeadSid (the members
-            stripped), Description (decision 151), StopOnError, RunAsUser, RemoveWhenNotApplied,
-            ApplyOnce, Target (from Get-PreferenceTarget) and Item, the GpoHammer.PreferenceItem it
-            was read from (without the members stripped).
+            decision 167), GroupName, GroupSid ('' when the name was typed, or the file holds
+            groupSid=""; decisions 194, 552), Group (the group: block in its declared shape, null for
+            a delete), DeadSid (the members stripped), Rewrite (the cleanup reason for a held
+            groupSid="", or null), Description (decision 151), StopOnError, RunAsUser,
+            RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget) and Item, the
+            GpoHammer.PreferenceItem it was read from (without the members stripped, and without an
+            empty groupSid).
 
             The group: block holds renameTo (update alone), description, deleteAllMemberUsers,
             deleteAllMemberGroups, currentUser (the User side alone: add, remove or doNotConfigure;
@@ -466,7 +485,7 @@ function Get-PreferenceLocalGroup {
             refuses; a hidden target (decision 143); an action not captured; no image; a Properties
             attribute GPMC does not write for the action, or one missing; userAction on the Computer
             side (decision 195), or not ADD or REMOVE; removeAccounts other than 0 (decision 197);
-            a delete-all box not 0 or 1; a groupSid that is not a SID; an empty groupName, or a name
+            a delete-all box not 0 or 1; a groupSid that is not empty or a SID; an empty groupName, or a name
             other than it; Members on a delete, empty, with attributes, or holding anything but
             Member elements; a member whose attributes are not name, action and sid, whose action is
             not ADD or REMOVE, whose sid is not empty or a SID, or whose name is empty; and what the
@@ -575,6 +594,14 @@ function Get-PreferenceLocalGroup {
 
             $action = $action[0]
             $sid = & $value -Of $held -Name 'groupSid'
+            # Tracker P5: a client treats groupSid="" as no groupSid, which is what GPMC writes for a
+            # typed name; read it so, and apply writes it without the attribute.
+            $blankSid = $null -ne $sid -and $sid.Length -eq 0
+
+            if ($blankSid) {
+                $sid = $null
+            }
+
             $userAction = & $value -Of $held -Name 'userAction'
 
             # Decision 195: the current user choice is the User side's alone.
@@ -591,7 +618,7 @@ function Get-PreferenceLocalGroup {
             $wanted = @(& $script:PreferenceLocalGroupProperty @propertyArgs)
 
             foreach ($attribute in $held.Attribute) {
-                if ($attribute.Name -cnotin $wanted) {
+                if ($attribute.Name -cnotin $wanted -and -not ($blankSid -and $attribute.Name -ceq 'groupSid')) {
                     & $refuse -Text (
                         "has Properties attribute '$($attribute.Name)', which GPMC does not write for" +
                         " action $code")
@@ -613,7 +640,7 @@ function Get-PreferenceLocalGroup {
             }
 
             if ($null -ne $sid -and $sid -cnotmatch $script:PreferenceLocalGroupSidPattern) {
-                & $refuse -Text "has groupSid '$sid', which is not a SID"
+                & $refuse -Text "has groupSid '$sid', which is not empty or a SID"
             }
 
             $groupName = & $value -Of $held -Name 'groupName'
@@ -780,7 +807,12 @@ function Get-PreferenceLocalGroup {
             $kept = $item
 
             if ($dead.Count -gt 0) {
-                $kept = & $script:PreferenceLocalGroupStripped -Item $item -Dead $dead.ToArray()
+                $kept = & $script:PreferenceLocalGroupStripped -Item $kept -Dead $dead.ToArray()
+            }
+
+            if ($blankSid) {
+                $field['Rewrite'] = $script:PreferenceLocalGroupBlankSidReason
+                $kept = & $script:PreferenceFileEngineDropped -Item $kept -Name 'groupSid'
             }
 
             & $script:PreferenceLocalGroupNew -Position $position -Field $field -Item $kept

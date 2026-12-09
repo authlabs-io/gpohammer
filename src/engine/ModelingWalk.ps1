@@ -52,6 +52,7 @@ $script:ModelingWalkSideOff = @{
 # Refused (Precondition) for a link to a definition -Gpo does not hold, which the declaration set's
 # reader refuses first.
 $script:ModelingWalk = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$LinkOrder,
         [System.Collections.IDictionary]$Gpo,

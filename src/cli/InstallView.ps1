@@ -24,6 +24,8 @@ $script:InstallViewLoaded = $script:TerminalUiPartLoaded
 
 # Who is signed in, for the banner. A spec replaces it.
 $script:InstallViewAccount = {
+    [CmdletBinding()]
+    param ()
     [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 }
 
@@ -32,6 +34,7 @@ $script:InstallViewHeadless = $script:TerminalUiPartHeadless
 
 # What Quit asks before it leaves.
 $script:InstallViewLeaving = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($View.RunStarted) {
@@ -43,6 +46,7 @@ $script:InstallViewLeaving = {
 
 # install.ps1's own words for a missing RSAT module, as its refusal prints them.
 $script:InstallViewMissing = {
+    [CmdletBinding()]
     param ([string[]]$Name)
 
     foreach ($one in $Name) {
@@ -52,6 +56,7 @@ $script:InstallViewMissing = {
 
 # What the Install page says once install has ended.
 $script:InstallViewEnded = {
+    [CmdletBinding()]
     param ([string]$Leaf, [int]$Code)
 
     switch ($Code) {
@@ -63,6 +68,7 @@ $script:InstallViewEnded = {
 
 # install.ps1's parameters for the run, one element each: -NonInteractive, -AddRsat when ticked, -Force when given.
 $script:InstallViewArgument = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     '-NonInteractive'
@@ -328,6 +334,7 @@ $script:InstallViewPage = @(
 
 # Keeps what the page's controls hold: the RSAT tick.
 $script:InstallViewCollect = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     foreach ($name in @($View.Controls.Keys)) {
@@ -337,6 +344,7 @@ $script:InstallViewCollect = {
 
 # Enables and names the buttons for the page and the state; Quit reads Finish once install has ended.
 $script:InstallViewUpdate = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $page = $View.Pages[$View.Index]
@@ -362,6 +370,7 @@ $script:InstallViewUpdate = {
 # Next: a page whose Ends gives a refusal ends the wizard with it, and nothing runs; Set up now (Next after a
 # run that ended 0) ends the view; otherwise the shared Next.
 $script:InstallViewNext = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     $page = $View.Pages[$View.Index]
@@ -387,6 +396,7 @@ $script:InstallViewNext = {
 
 # Quit: Finish after a run, which asks nothing; otherwise the shared Quit, which does nothing while busy.
 $script:InstallViewQuit = {
+    [CmdletBinding()]
     param ([hashtable]$View)
 
     if ($null -ne $View.RunExit) {

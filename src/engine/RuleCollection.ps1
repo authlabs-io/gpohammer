@@ -41,6 +41,7 @@ $script:RuleCollectionLeftoverReason = 'hold no AppLocker rule, enforcement mode
 
 # Throws a rule collection refusal.
 $script:RuleCollectionRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:RuleCollectionAdr)
@@ -49,6 +50,7 @@ $script:RuleCollectionRefuse = {
 # The records of a Machine Registry.pol AppLocker owns (ADR-0008 rule 20): Claimed, under the SrpV2
 # key, keys ignoring case; Other, the rest; both in file order.
 $script:RuleCollectionClaim = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     $claimed = [List[object]]::new()
@@ -71,6 +73,7 @@ $script:RuleCollectionClaim = {
 # The rest of a Registry.pol's records once AppLocker's are taken out: on the Machine side, what the
 # ADMX, raw and certificate readers see. The User side has no AppLocker.
 $script:RuleCollectionOther = {
+    [CmdletBinding()]
     param ([string]$Side, [object[]]$Record)
 
     if ($Side -ceq 'Machine') {
@@ -83,6 +86,7 @@ $script:RuleCollectionOther = {
 # Refuses a declared Machine Registry.pol record under the SrpV2 key, an ADMX policy's or a raw
 # setting's: computer.applocker owns the key (decision 297 item 8).
 $script:RuleCollectionDeclaredOther = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     foreach ($item in (& $script:RuleCollectionClaim -Record $Record).Claimed) {
@@ -94,6 +98,7 @@ $script:RuleCollectionDeclaredOther = {
 
 # One DWORD value's number, or $null when the data is not four bytes.
 $script:RuleCollectionNumber = {
+    [CmdletBinding()]
     param ([object]$Record)
 
     $data = [byte[]]$Record.Data
@@ -105,6 +110,7 @@ $script:RuleCollectionNumber = {
 
 # The collection word stored under a key name, ignoring case, or $null.
 $script:RuleCollectionWordOf = {
+    [CmdletBinding()]
     param ([string]$Stored)
 
     foreach ($word in $script:RuleCollectionStored.Keys) {
@@ -116,6 +122,7 @@ $script:RuleCollectionWordOf = {
 
 # Whether a collection holds anything beside notConfigured: a rule, a mode or an extension.
 $script:RuleCollectionHasContent = {
+    [CmdletBinding()]
     param ([object]$One)
 
     $One.Enforcement -cne 'notConfigured' -or $null -ne $One.Services -or $null -ne $One.SystemApps -or
@@ -124,6 +131,7 @@ $script:RuleCollectionHasContent = {
 
 # One rule collection as an object; its Word is the declaration import writes.
 $script:RuleCollectionObject = {
+    [CmdletBinding()]
     param ([string]$Name, [string]$Enforcement, [object]$Services, [object]$SystemApps, [object[]]$Rule)
 
     $word = [ordered]@{ enforcement = $Enforcement }
@@ -528,6 +536,7 @@ function Compare-RuleCollection {
 # collections by stored name; in each, EnforcementMode, ServiceEnforcementMode, AllowWindows, then
 # the rules by ID. A rule the GPO holds with the same Meaning keeps its key and bytes. None for none.
 $script:RuleCollectionBlock = {
+    [CmdletBinding()]
     param ([object[]]$Collection, [object[]]$Held)
 
     $heldRule = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -593,6 +602,7 @@ $script:RuleCollectionBlock = {
 
 # Whether two record lists are the same records in the same order, byte for byte.
 $script:RuleCollectionSame = {
+    [CmdletBinding()]
     param ([object[]]$Left, [object[]]$Right)
 
     $same = @($Left).Count -eq @($Right).Count
@@ -611,6 +621,7 @@ $script:RuleCollectionSame = {
 # 297 item 6): the block where the SrpV2 key sorts among the other records, as a registry tree. No
 # SrpV2 record at all when nothing is declared. Positions run from 1.
 $script:RuleCollectionKept = {
+    [CmdletBinding()]
     param ([object[]]$Record, [object[]]$Held, [object[]]$Collection)
 
     $others = (& $script:RuleCollectionClaim -Record $Record).Other
@@ -650,6 +661,7 @@ $script:RuleCollectionKept = {
 # exactly the five collections (decision 297 item 2); one rule ID twice; a block holding no rule,
 # enforcement mode or extension, which writes only the leftovers import lists as a cleanup (item 9).
 $script:RuleCollectionDeclared = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]
@@ -705,6 +717,7 @@ $script:RuleCollectionDeclared = {
 # What a GPO's Machine Registry.pol holds under SrpV2: Collection, the five from Get-RuleCollection;
 # Record, the SrpV2 records in file order; Content, whether any collection holds anything.
 $script:RuleCollectionHeld = {
+    [CmdletBinding()]
     param ([object]$RegistryPol, [System.Collections.IDictionary]$NtAccountName)
 
     $records = @(if ($null -ne $RegistryPol) { $RegistryPol.Record })
@@ -725,6 +738,7 @@ $script:RuleCollectionHeld = {
 # cleanup (decision 297 item 9). Refused, Category Precondition: a rule whose user the directory no
 # longer resolves, which a declaration could not name (ADR-0009 rule 7).
 $script:RuleCollectionContent = {
+    [CmdletBinding()]
     param ([object]$Held, [List[object]]$Cleanup)
 
     $cleanupList = $Cleanup
@@ -774,6 +788,7 @@ $script:RuleCollectionContent = {
 # directory first (ADR-0009 rule 4), then the collections and rules; when they agree but the records
 # are not what apply writes, one item for the records, a cleanup (decision 297 item 9).
 $script:RuleCollectionCompare = {
+    [CmdletBinding()]
     param ([string]$Gpo, [object]$Held, [object]$Declared, [System.Collections.IDictionary]$NtAccountName)
 
     $adr = 'docs/adr/0009-security-template-settings.md'
@@ -831,6 +846,7 @@ $script:RuleCollectionCompare = {
 
 # Every SID the AppLocker rules a Registry.pol holds name, upper case, for plan's and import's lookup.
 $script:RuleCollectionRecordSid = {
+    [CmdletBinding()]
     param ([object[]]$Record)
 
     foreach ($item in (& $script:RuleCollectionClaim -Record $Record).Claimed) {
@@ -847,6 +863,7 @@ $script:RuleCollectionRecordSid = {
 # Every SID a GPO definition's content declares as an AppLocker rule's user, for plan's lookup: read
 # leniently, since load refuses what is malformed.
 $script:RuleCollectionDeclaredSid = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content)
 
     $map = [System.Collections.IDictionary]

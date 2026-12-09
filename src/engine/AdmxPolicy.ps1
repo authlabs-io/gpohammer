@@ -27,6 +27,7 @@ $script:AdmxPolicyAdr = 'docs/adr/0008-registry-setting-declarations.md'
 $script:AdmxCompare = [StringComparer]::OrdinalIgnoreCase
 $script:AdmxDeletePrefix = '**del.'
 $script:AdmxClearValue = '**delvals.'
+$script:AdmxDeleteKeysValue = '**DeleteKeys'
 
 # A deletion record and a clear record carry REG_SZ ' ' - a space and its null (probes 03, 13).
 $script:AdmxMarkerType = [uint32]1
@@ -36,8 +37,67 @@ $script:AdmxTypeExpandString = [uint32]2
 $script:AdmxTypeDword = [uint32]4
 $script:AdmxTypeMultiString = [uint32]7
 
+# What differs between two policies that explain the same records, as text; nothing when they are
+# equivalent (decision 541 item 1). Both readings are proven against the same records, so the names
+# (ignoring case), types and data are the same: only their order and client extensions can differ.
+$script:AdmxPolicyDifference = {
+    [CmdletBinding()]
+    param ([string]$Side, [object]$First, [object]$Second)
+
+    $left = @(Get-AdmxRecord -Side $Side -Policy @($First))
+    $right = @(Get-AdmxRecord -Side $Side -Policy @($Second))
+    $owner = [Dictionary[string, string]]::new($script:AdmxCompare)
+    $isOrdered = $true
+
+    foreach ($entry in $right) {
+        $owner[$entry.Record.Key + '\' + $entry.Record.Value] = [string]$entry.ClientExtension
+    }
+
+    for ($index = 0; $index -lt $left.Count -and $isOrdered; $index++) {
+        $leftName = $left[$index].Record.Key + '\' + $left[$index].Record.Value
+        $rightName = $right[$index].Record.Key + '\' + $right[$index].Record.Value
+        $isOrdered = $script:AdmxCompare.Equals($leftName, $rightName)
+
+        if (-not $isOrdered) {
+            "in order, '$($First.Name)' writes '$leftName' where '$($Second.Name)' writes '$rightName'"
+        }
+    }
+
+    foreach ($entry in $left) {
+        $entryName = $entry.Record.Key + '\' + $entry.Record.Value
+        $leftOwner = [string]$entry.ClientExtension
+        $rightOwner = $owner[$entryName]
+
+        if (-not $script:AdmxCompare.Equals($leftOwner, $rightOwner)) {
+            $leftText = if ($leftOwner -eq '') { 'no client extension' } else { "client extension $leftOwner" }
+            $rightText = if ($rightOwner -eq '') { 'no client extension' } else { "client extension $rightOwner" }
+            "for '$entryName', '$($First.Name)' uses $leftText and '$($Second.Name)' uses $rightText"
+            break
+        }
+    }
+}
+
+# Orders policy names ('<ADMX file>:<policy name>') by file, then policy, ordinally ignoring case, so
+# neither the PC's language nor the files' dates matter (decision 541 item 4). A file name cannot
+# hold a colon.
+$script:AdmxPolicyNameOrder = {
+    [CmdletBinding()]
+    param ([string]$Left, [string]$Right)
+
+    $leftPart = $Left.Split(':', 2)
+    $rightPart = $Right.Split(':', 2)
+    $order = $script:AdmxCompare.Compare($leftPart[0], $rightPart[0])
+
+    if ($order -eq 0) {
+        $order = $script:AdmxCompare.Compare($leftPart[1], $rightPart[1])
+    }
+
+    $order
+}
+
 # Registry.pol text: UTF-16LE with its terminating null.
 $script:AdmxStringData = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     [System.Text.Encoding]::Unicode.GetBytes($Text + [char]0)
@@ -45,6 +105,7 @@ $script:AdmxStringData = {
 
 # The text of REG_SZ / REG_EXPAND_SZ data, or $null unless it is exactly one null-terminated string.
 $script:AdmxDataString = {
+    [CmdletBinding()]
     param ([byte[]]$Data)
 
     $text = $null
@@ -62,6 +123,7 @@ $script:AdmxDataString = {
 
 # Whether a Registry.pol record holds exactly what an ADMX value writes.
 $script:AdmxValueMatch = {
+    [CmdletBinding()]
     param ([object]$Record, [object]$AdmxValue)
 
     switch ($AdmxValue.Kind) {
@@ -79,8 +141,9 @@ $script:AdmxValueMatch = {
 
 # A record placed for the canonical write order (ADR-0008 rule 10): its key as a registry tree
 # (segments upper-cased, joined by a null, so they compare one segment at a time), its group within
-# the key (0 raw key-only, 1 ADMX, 2 raw value) and its place among the ADMX records.
+# the key (see AdmxRawGroup; 3 is the ADMX records) and its place among the ADMX records.
 $script:AdmxWriteItem = {
+    [CmdletBinding()]
     param ([object]$Record, [int]$Group, [int]$Sequence)
 
     [pscustomobject]@{
@@ -89,6 +152,39 @@ $script:AdmxWriteItem = {
         Sequence = $Sequence
         Record   = $Record
     }
+}
+
+# Whether a raw record's value name is an instruction GPOHammer writes (decision 543 item 5): a value
+# delete ('**del.' and a name), a clear ('**delvals.') or a subkey delete ('**DeleteKeys').
+$script:AdmxRawInstruction = {
+    [CmdletBinding()]
+    param ([string]$Value)
+
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+    $isDelete = $Value.StartsWith($script:AdmxDeletePrefix, $ignoreCase) -and
+    $Value.Length -gt $script:AdmxDeletePrefix.Length
+
+    $isDelete -or $Value.Equals($script:AdmxClearValue, $ignoreCase) -or
+    $Value.Equals($script:AdmxDeleteKeysValue, $ignoreCase)
+}
+
+# A raw record's group within its key (decision 543 item 5): 0 key-only, 1 the clear, 2 the deletes,
+# 4 the values. The ADMX records sit between, as group 3.
+$script:AdmxRawGroup = {
+    [CmdletBinding()]
+    param ([string]$Value)
+
+    $group = 4
+
+    if ($Value -eq '') {
+        $group = 0
+    } elseif ($Value.Equals($script:AdmxClearValue, [StringComparison]::OrdinalIgnoreCase)) {
+        $group = 1
+    } elseif (& $script:AdmxRawInstruction -Value $Value) {
+        $group = 2
+    }
+
+    $group
 }
 
 # The canonical write order: tree, group, ADMX order, then raw values by name ignoring case.
@@ -112,6 +208,294 @@ $script:AdmxWriteOrder = [Comparison[object]] {
     $order
 }
 
+# Import's candidate readings of one side's records, shared by Get-AdmxPolicy and Get-AdmxReading.
+# Returns Claimed (the claims some policy makes, in input order) and Reading: for every supported
+# policy that claims a record, its largest reading whose resolved records are all in the file (same
+# type and data, names ignoring case), with Rank, Covered (the file positions it explains), Order
+# (those positions in Get-AdmxRecord's order) and Owner (each position's client extension). A
+# claimed value written twice is refused (Precondition).
+$script:AdmxPolicyReading = {
+    [CmdletBinding()]
+    param ([pscustomobject]$CentralStore, [string]$Side, [object[]]$Record)
+
+    $claims = @(Get-AdmxClaim -CentralStore $CentralStore -Side $Side -Record $Record)
+    $byName = [Dictionary[string, List[object]]]::new($script:AdmxCompare)
+    $byKey = [Dictionary[string, List[object]]]::new($script:AdmxCompare)
+    $written = [Dictionary[string, object]]::new($script:AdmxCompare)
+
+    foreach ($item in $Record) {
+        foreach ($pair in @(@($byName, ($item.Key + '\' + $item.Value)), @($byKey, $item.Key))) {
+            if (-not $pair[0].ContainsKey($pair[1])) {
+                $pair[0][$pair[1]] = [List[object]]::new()
+            }
+
+            $pair[0][$pair[1]].Add($item)
+        }
+    }
+
+    $claimed = @($claims | Where-Object -FilterScript { $_.Definition.Count -gt 0 })
+
+    foreach ($claim in $claimed) {
+        $valueName = $claim.Record.Value
+
+        if ($valueName.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $valueName = $valueName.Substring($script:AdmxDeletePrefix.Length)
+        }
+
+        $identity = $claim.Record.Key + '\' + $valueName
+
+        if ($written.ContainsKey($identity)) {
+            $first = $written[$identity].Position
+            $text = "Registry.pol records $first and $($claim.Record.Position) both write '$identity'"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr)
+        }
+
+        $written[$identity] = $claim.Record
+    }
+
+    $candidates = @($claimed | ForEach-Object -Process { $_.Definition } |
+            Sort-Object -Property Rank -Unique)
+    $readings = [List[object]]::new()
+
+    foreach ($definition in $candidates) {
+        # Only a state no uncaptured shape rules out is read (ADR-0008 rule 8, per state).
+        $readable = @(
+            if ($definition.UnsupportedEnabled.Count -eq 0) { 'Enabled' }
+            if ($definition.UnsupportedDisabled.Count -eq 0) { 'Disabled' }
+        )
+        $best = $null
+
+        foreach ($state in $readable) {
+            $values = [ordered]@{}
+            $complete = $true
+
+            if ($state -eq 'Enabled') {
+                foreach ($element in $definition.Element) {
+                    $decodeArgs = @{
+                        Definition = $definition
+                        Element    = $element
+                        ByName     = $byName
+                        ByKey      = $byKey
+                    }
+                    $decoded = @(Get-AdmxElementValue @decodeArgs)
+
+                    if ($decoded.Count -eq 0) {
+                        $complete = $false
+                        break
+                    }
+
+                    $values[$element.Id] = $decoded[0].Value
+                }
+            }
+
+            if (-not $complete) {
+                continue
+            }
+
+            $policyArgs = @{
+                CentralStore = $CentralStore
+                Name         = $definition.Name
+                Display      = $definition.Display
+                State        = $state
+                Element      = $values
+            }
+            $policy = New-AdmxPolicy @policyArgs
+            $covered = [HashSet[int]]::new()
+            $order = [List[int]]::new()
+            $owner = [Dictionary[int, string]]::new()
+            $proven = $true
+
+            foreach ($resolved in Get-AdmxRecord -Side $Side -Policy @($policy)) {
+                $present = $null
+                $name = $resolved.Record.Key + '\' + $resolved.Record.Value
+                $match = $null
+
+                if ($byName.TryGetValue($name, [ref]$present)) {
+                    $want = [byte[]]$resolved.Record.Data
+                    $match = @($present | Where-Object -FilterScript {
+                            $_.Type -eq $resolved.Record.Type -and
+                            [System.Linq.Enumerable]::SequenceEqual([byte[]]$_.Data, $want)
+                        })
+                }
+
+                if ($null -eq $match -or $match.Count -eq 0) {
+                    $proven = $false
+                    break
+                }
+
+                $null = $covered.Add($match[0].Position)
+                $order.Add($match[0].Position)
+                $owner[$match[0].Position] = [string]$resolved.ClientExtension
+            }
+
+            if ($proven -and ($null -eq $best -or $covered.Count -gt $best.Covered.Count)) {
+                $best = [pscustomobject]@{
+                    Policy  = $policy
+                    Rank    = $definition.Rank
+                    Covered = $covered
+                    Order   = $order
+                    Owner   = $owner
+                }
+            }
+        }
+
+        if ($null -ne $best) {
+            $readings.Add($best)
+        }
+    }
+
+    [pscustomobject]@{
+        Claimed = $claimed
+        Reading = $readings
+    }
+}
+
+# Whether a reading's policy has only fixed choices: enums and booleans, or no elements (decision 20).
+$script:AdmxReadingFixed = {
+    [CmdletBinding()]
+    param ([object]$Reading)
+
+    $kinds = @($Reading.Policy.Definition.Element | ForEach-Object -MemberName Kind)
+    @($kinds | Where-Object -FilterScript { $_ -notin 'enum', 'boolean' }).Count -eq 0
+}
+
+# Why a candidate of a tie that cannot be settled was not used: the first other candidate whose
+# client extension differs for a record, and that record (decision 543 items 7 and 9).
+$script:AdmxReadingTieReason = {
+    [CmdletBinding()]
+    param ([object]$Candidate, [object]$Group, [object]$Named, [bool]$Listed)
+
+    $tieText = ''
+
+    foreach ($rival in $Group) {
+        foreach ($at in $Candidate.Order) {
+            $mine = $Candidate.Owner[$at]
+            $theirs = $rival.Owner[$at]
+
+            if ($tieText -eq '' -and -not $script:AdmxCompare.Equals($mine, $theirs)) {
+                $mineText = if ($mine -eq '') { 'no client extension' } else { "client extension $mine" }
+                $theirsText = if ($theirs -eq '') { 'no client extension' } else { "client extension $theirs" }
+                $tieName = $Named[$at].Key + '\' + $Named[$at].Value
+                $tieText = "ADMX policy '$($Candidate.Policy.Name)' was not used, because " +
+                "'$($rival.Policy.Name)' explains the same Registry.pol records and GPOHammer cannot " +
+                "choose between them: for '$tieName', '$($Candidate.Policy.Name)' uses $mineText and " +
+                "'$($rival.Policy.Name)' uses $theirsText"
+            }
+        }
+    }
+
+    if ($Listed) {
+        $tieText += "; the GPO's client extensions do not settle it"
+    }
+
+    $tieText
+}
+
+# Which states of a policy a GPMC capture covers, and the text naming the shapes that rule out the
+# others (ADR-0008 rule 8 is per state). Open lists the supported states. Text is '' when both are
+# open; '<State> has no GPMC capture: ...' when one is; otherwise the reasons, by state when the
+# two states' reasons differ.
+$script:AdmxStateShape = {
+    [CmdletBinding()]
+    param ([object]$Definition)
+
+    $enabledReasons = @($Definition.UnsupportedEnabled)
+    $disabledReasons = @($Definition.UnsupportedDisabled)
+    $open = @(
+        if ($enabledReasons.Count -eq 0) { 'Enabled' }
+        if ($disabledReasons.Count -eq 0) { 'Disabled' }
+    )
+    $shapeText = ''
+
+    if ($open.Count -eq 1) {
+        $closed = if ($open[0] -eq 'Enabled') { 'Disabled' } else { 'Enabled' }
+        $closedReasons = if ($closed -eq 'Enabled') { $enabledReasons } else { $disabledReasons }
+        $shapeText = "$closed has no GPMC capture: $($closedReasons -join '; ')"
+    } elseif ($open.Count -eq 0) {
+        $enabledText = $enabledReasons -join '; '
+        $disabledText = $disabledReasons -join '; '
+        $shapeText = if ([string]::Equals($enabledText, $disabledText, 'Ordinal')) {
+            $enabledText
+        } else {
+            "Enabled: $enabledText. Disabled: $disabledText"
+        }
+    }
+
+    [pscustomobject]@{
+        Open = $open
+        Text = $shapeText
+    }
+}
+
+# The text a part match's reason ends with: the values the policy always writes when Enabled (its
+# own value, each enabledList value, each element's value but a list's) that the GPO holds no
+# record of, a value or a delete. '' when it holds them all (decision 558, tracker A4).
+$script:AdmxMissingText = {
+    [CmdletBinding()]
+    param ([object]$Definition, [object[]]$Record)
+
+    $held = [HashSet[string]]::new($script:AdmxCompare)
+
+    foreach ($one in $Record) {
+        $heldValue = [string]$one.Value
+
+        if ($heldValue.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $heldValue = $heldValue.Substring($script:AdmxDeletePrefix.Length)
+        }
+
+        $null = $held.Add($one.Key + '\' + $heldValue)
+    }
+
+    $wanted = [List[string]]::new()
+
+    if ($Definition.ValueName -ne '') {
+        $wanted.Add($Definition.Key + '\' + $Definition.ValueName)
+    }
+
+    foreach ($item in @($Definition.EnabledList)) {
+        if ($null -ne $item) {
+            $wanted.Add($item.Key + '\' + $item.ValueName)
+        }
+    }
+
+    foreach ($element in $Definition.Element) {
+        if ($element.ValueName -ne '') {
+            $wanted.Add($element.Key + '\' + $element.ValueName)
+        }
+    }
+
+    $missing = [List[string]]::new()
+
+    foreach ($path in $wanted) {
+        if (-not $held.Contains($path) -and -not $missing.Contains("'$path'")) {
+            $missing.Add("'$path'")
+        }
+    }
+
+    $missingText = ''
+
+    if ($missing.Count -gt 0) {
+        $pronoun = if ($missing.Count -eq 1) { 'it' } else { 'them' }
+        $missingText = "; the GPO holds no record of $($missing -join ', '), which the policy writes when " +
+        "Enabled: an older template may not write $pronoun"
+    }
+
+    $missingText
+}
+
+# One policy an ADMX reading did not use.
+$script:AdmxReadingUnused = {
+    [CmdletBinding()]
+    param ([string]$Of, [string]$Kind, [string]$Reason)
+
+    [pscustomobject]@{
+        PSTypeName = 'GpoHammer.AdmxReadingUnused'
+        Name       = $Of
+        Kind       = $Kind
+        Reason     = $Reason
+    }
+}
+
 
 function New-AdmxPolicy {
     <#
@@ -123,7 +507,8 @@ function New-AdmxPolicy {
             the state, the element values in ADMX element order (normalised), and the definition.
             Every check is a declaration error (Category Schema):
               - the name is not in the store (ADR-0008 rule 2);
-              - the policy's shape has no GPMC capture (rule 8), naming why;
+              - the policy's shape in the declared state has no GPMC capture (rule 8, per
+                state), naming why;
               - the display text differs from the store's en-US text (rule 11);
               - a Disabled policy is given element values;
               - an Enabled policy is missing an element, or names one the policy does not have.
@@ -145,6 +530,10 @@ function New-AdmxPolicy {
 
         .PARAMETER Element
             Element values keyed by element id. Empty for a Disabled policy.
+
+        .PARAMETER ClientExtensionOverride
+            A braced GUID that replaces the template's client extension for every record the policy
+            writes, or none for no client extension. Empty leaves the template's.
 
         .EXAMPLE
             $policyArgs = @{
@@ -185,7 +574,11 @@ function New-AdmxPolicy {
 
         # Element values keyed by element id.
         [Parameter()]
-        [System.Collections.IDictionary]$Element = @{}
+        [System.Collections.IDictionary]$Element = @{},
+
+        # A client extension that replaces the template's: a braced GUID or none. Empty states none.
+        [Parameter()]
+        [string]$ClientExtensionOverride = ''
     )
 
     process {
@@ -193,12 +586,39 @@ function New-AdmxPolicy {
 
         if (-not $CentralStore.Policy.TryGetValue($Name, [ref]$definition)) {
             $text = "ADMX policy '$Name' is not in the central store '$($CentralStore.Path)'"
+            # Decision 541 item 5: suggested, never taken; the same name can write other values.
+            $bareName = $Name.Substring($Name.IndexOf(':') + 1)
+            $similar = [List[string]]::new()
+
+            foreach ($known in $CentralStore.Policy.Keys) {
+                if ($script:AdmxCompare.Equals($known.Substring($known.IndexOf(':') + 1), $bareName)) {
+                    $similar.Add($known)
+                }
+            }
+
+            if ($similar.Count -gt 0) {
+                $similar.Sort([Comparison[string]] {
+                        param ($left, $right)
+
+                        & $script:AdmxPolicyNameOrder -Left $left -Right $right
+                    })
+                $text += '; possible replacements, which can write different values: ' +
+                (@($similar | ForEach-Object -Process { "'$_'" }) -join ', ')
+            }
+
             throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
         }
 
-        if ($definition.Unsupported.Count -gt 0) {
-            $why = $definition.Unsupported -join '; '
-            $text = "ADMX policy '$($definition.Name)' has a shape no GPMC capture covers: $why"
+        # Support is per state: only the declared state's own shapes refuse it.
+        $ruledOut = @($definition.UnsupportedDisabled)
+
+        if ($State -eq 'Enabled') {
+            $ruledOut = @($definition.UnsupportedEnabled)
+        }
+
+        if ($ruledOut.Count -gt 0) {
+            $why = $ruledOut -join '; '
+            $text = "ADMX policy '$($definition.Name)' has a shape no GPMC capture covers when $($State): $why"
             throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
         }
 
@@ -222,6 +642,23 @@ function New-AdmxPolicy {
         if ($State -eq 'Disabled' -and $given.Count -gt 0) {
             $text = "ADMX policy '$($definition.Name)' is Disabled and takes no element values"
             throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+        }
+
+        $overrideValue = ''
+
+        if ($ClientExtensionOverride -ceq 'none') {
+            $overrideValue = 'none'
+        } elseif ($ClientExtensionOverride -ne '') {
+            $parsed = [guid]::Empty
+
+            if ($ClientExtensionOverride -notmatch '^\{[0-9A-Fa-f-]{36}\}$' -or
+                -not [guid]::TryParse($ClientExtensionOverride, [ref]$parsed)) {
+                $text = "ADMX policy '$($definition.Name)' gives client extension '$ClientExtensionOverride'; " +
+                'it must be a GUID in braces or none'
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            }
+
+            $overrideValue = '{' + $parsed.ToString().ToUpperInvariant() + '}'
         }
 
         $values = [ordered]@{}
@@ -253,12 +690,14 @@ function New-AdmxPolicy {
         }
 
         [pscustomobject]@{
-            PSTypeName = 'GpoHammer.AdmxPolicy'
-            Name       = $definition.Name
-            Display    = $definition.Display
-            State      = $State
-            Element    = $values
-            Definition = $definition
+            PSTypeName              = 'GpoHammer.AdmxPolicy'
+            Name                    = $definition.Name
+            Display                 = $definition.Display
+            State                   = $State
+            Element                 = $values
+            Definition              = $definition
+            Equivalent              = [string[]]@()
+            ClientExtensionOverride = $overrideValue
         }
     }
 }
@@ -323,7 +762,7 @@ function New-AdmxElementValue {
         $integer = $Value -is [int] -or $Value -is [long] -or $Value -is [uint32] -or $Value -is [uint64] -or
         $Value -is [int16] -or $Value -is [uint16] -or $Value -is [byte] -or $Value -is [sbyte]
         $isList = $Value -is [System.Collections.IList]
-        $blank = @($Value | Where-Object -FilterScript { $_ -isnot [string] -or $_ -eq '' })
+        $blank = @($Value | Where-Object -FilterScript { $_ -isnot [string] -or $_.Length -eq 0 })
         $strings = $isList -and $blank.Count -eq 0
 
         switch ($Element.Kind) {
@@ -332,7 +771,7 @@ function New-AdmxElementValue {
                 # text box ({F8CFD64F}, WinRM IPv6 filter). A required element refuses it.
                 if ($Value -isnot [string]) {
                     $problem = 'needs text'
-                } elseif ($Value -eq '' -and $Element.Required) {
+                } elseif ($Value.Length -eq 0 -and $Element.Required) {
                     $problem = 'is required and needs non-empty text'
                 } elseif ($null -ne $Element.MaxLength -and $Value.Length -gt $Element.MaxLength) {
                     $problem = "is longer than its maximum of $($Element.MaxLength) characters"
@@ -387,8 +826,9 @@ function New-AdmxElementValue {
                         foreach ($key in $Value.Keys) {
                             $data = $Value[$key]
 
-                            if ($key -isnot [string] -or $key -eq '' -or $data -isnot [string] -or $data -eq '') {
-                                $problem = 'needs every entry to have a non-empty name and non-empty text'
+                            if ($key -isnot [string] -or $key.Length -eq 0 -or $data -isnot [string]) {
+                                $problem = 'needs every entry to have a non-empty name, and text ' +
+                                '(which may be empty)'
                             } else {
                                 $entries[$key] = $data
                                 $names.Add($key)
@@ -439,7 +879,8 @@ function Get-AdmxRecord {
 
             Encoding (docs/reference/admx-probes.md, "Mapping rules"):
               - Policy value: the enabled or disabled value; with neither stated, enabled writes
-                REG_DWORD 1 and disabled a deletion record (02, 03).
+                REG_DWORD 1 and disabled a deletion record (02, 03). An element on the policy's own
+                value is that value, written once by the element (23 to 26).
               - Enabled elements: text REG_SZ, expandable text REG_EXPAND_SZ (09); multiText
                 REG_MULTI_SZ (10); decimal REG_DWORD, or REG_SZ digits when stored as text (12);
                 boolean its true or false value, or REG_DWORD 1 and a deletion record when it
@@ -455,9 +896,16 @@ function Get-AdmxRecord {
             policy's own ADMX order. The same declaration and store give the same records every
             time (rule 3).
 
+            Shared values (decision 543 item 4): two policies may write the same value (a key and
+            a value name, a delete and a value of that name being one) when they write the same
+            type and data. Every policy keeps its own records; each record carries Shared, true
+            for the copy of a policy that comes later in store order, so a file holds the value
+            once, at the first policy's place.
+
             Declaration errors (Category Schema): a policy whose class does not include this
-            side; the same policy twice; two policies that write the same value, or one that
-            clears a key another writes in, because their order would then change the result.
+            side; the same policy twice; one policy writing a value twice; two policies that write
+            different data to one value (a write and a delete included), naming both; one policy
+            that clears a key another writes in. Their order would then change the result.
 
         .PARAMETER Side
             Machine or User.
@@ -508,9 +956,26 @@ function Get-AdmxRecord {
 
             $enabled = $item.State -eq 'Enabled'
             $own = [List[object]]::new()
-            $base = @{ Definition = $definition; ClientExtension = $definition.ClientExtension }
+            # A stated client extension override replaces the template's for every record (decision 543
+            # item 7); a policy built without the property states none.
+            $statedProperty = $item.PSObject.Properties['ClientExtensionOverride']
+            $overrideText = if ($null -ne $statedProperty) { [string]$statedProperty.Value } else { '' }
+            $overridden = $overrideText -ne ''
+            $policyExtension = $definition.ClientExtension
 
-            if ($definition.ValueName -ne '') {
+            if ($overridden) {
+                $policyExtension = if ($overrideText -eq 'none') { '' } else { $overrideText }
+            }
+
+            $base = @{ Definition = $definition; ClientExtension = $policyExtension }
+            # An element on the policy's own value writes that value alone (probes 23 to 26).
+            $ownElement = @($definition.Element | Where-Object -FilterScript {
+                    $definition.ValueName -ne '' -and $_.Kind -ne 'list' -and
+                    $script:AdmxCompare.Equals($_.Key, $definition.Key) -and
+                    $script:AdmxCompare.Equals($_.ValueName, $definition.ValueName)
+                })
+
+            if ($definition.ValueName -ne '' -and $ownElement.Count -eq 0) {
                 $at = $base + @{ Key = $definition.Key; ValueName = $definition.ValueName }
                 $stated = if ($enabled) { $definition.EnabledValue } else { $definition.DisabledValue }
 
@@ -524,9 +989,9 @@ function Get-AdmxRecord {
             }
 
             foreach ($element in $definition.Element) {
-                $owner = $definition.ClientExtension
+                $owner = $policyExtension
 
-                if ($element.ClientExtension -ne '') {
+                if (-not $overridden -and $element.ClientExtension -ne '') {
                     $owner = $element.ClientExtension
                 }
 
@@ -620,7 +1085,7 @@ function Get-AdmxRecord {
                                 $entryName = $value[$index]
 
                                 if ($element.NumberedName) {
-                                    $entryName = [string]($index + 1)
+                                    $entryName = $element.ValuePrefix + [string]($index + 1)
                                 }
 
                                 $pairs.Add([string[]]@($entryName, $value[$index]))
@@ -645,6 +1110,18 @@ function Get-AdmxRecord {
             $listItems = if ($enabled) { $definition.EnabledList } else { $definition.DisabledList }
 
             foreach ($entry in $listItems) {
+                # An element on the same value already wrote it (probe 30: the disabledList's "0" and the
+                # element's deletion name one value, and GPMC writes the deletion alone).
+                $elementWrote = @($definition.Element | Where-Object -FilterScript {
+                        $_.Kind -ne 'list' -and $_.ValueName -ne '' -and
+                        $script:AdmxCompare.Equals($_.Key, $entry.Key) -and
+                        $script:AdmxCompare.Equals($_.ValueName, $entry.ValueName)
+                    }).Count -gt 0
+
+                if ($elementWrote) {
+                    continue
+                }
+
                 $entryArgs = $base + @{ Key = $entry.Key; ValueName = $entry.ValueName; AdmxValue = $entry.Value }
                 $own.Add((New-AdmxRecord @entryArgs))
             }
@@ -657,11 +1134,14 @@ function Get-AdmxRecord {
         }
 
         # Rule 10's guard: within a key, records from different policies are compared as a set,
-        # which is only sound when no two policies touch the same value or one clears the key.
-        $writers = [Dictionary[string, string]]::new($script:AdmxCompare)
+        # which is only sound when no two policies write different data to one value or one clears
+        # the key. Policies that write the same value with the same type and data share it
+        # (decision 543 item 4): every record stays, and the later policy's copy is marked Shared.
+        $writers = [Dictionary[string, object]]::new($script:AdmxCompare)
         $clearers = [Dictionary[string, string]]::new($script:AdmxCompare)
 
         foreach ($entry in $all) {
+            Add-Member -InputObject $entry -NotePropertyName 'Shared' -NotePropertyValue $false
             $valueName = $entry.Record.Value
 
             if ($valueName.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase)) {
@@ -670,13 +1150,36 @@ function Get-AdmxRecord {
 
             $identity = $entry.Record.Key + '\' + $valueName
 
-            if ($writers.ContainsKey($identity)) {
-                $text = "ADMX policies '$($writers[$identity])' and '$($entry.Policy)' both write " +
-                "'$($entry.Record.Key)\$valueName'"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
-            }
+            $first = $null
 
-            $writers[$identity] = $entry.Policy
+            if ($writers.TryGetValue($identity, [ref]$first)) {
+                if ($script:AdmxCompare.Equals($first.Policy, $entry.Policy)) {
+                    $text = "ADMX policies '$($first.Policy)' and '$($entry.Policy)' both write " +
+                    "'$($entry.Record.Key)\$valueName'"
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                }
+
+                $sameValue = $script:AdmxCompare.Equals($first.Record.Value, $entry.Record.Value)
+                $sameType = $first.Record.Type -eq $entry.Record.Type
+                $sameData = [System.Linq.Enumerable]::SequenceEqual([byte[]]@($first.Record.Data),
+                    [byte[]]@($entry.Record.Data))
+
+                if (-not ($sameValue -and $sameType -and $sameData)) {
+                    $early, $late = if ($first.Rank -le $entry.Rank) { $first, $entry } else { $entry, $first }
+                    $text = "ADMX policies '$($early.Policy)' and '$($late.Policy)' write different data to " +
+                    "'$($entry.Record.Key)\$valueName'"
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                }
+
+                if ($entry.Rank -lt $first.Rank) {
+                    $first.Shared = $true
+                    $writers[$identity] = $entry
+                } else {
+                    $entry.Shared = $true
+                }
+            } else {
+                $writers[$identity] = $entry
+            }
 
             if ($entry.Record.Value -eq $script:AdmxClearValue) {
                 $clearers[$entry.Record.Key] = $entry.Policy
@@ -1037,16 +1540,23 @@ function New-RegistryPolFile {
         .DESCRIPTION
             Returns one GpoHammer.RegistryPolFile, version 1, whose records are in the canonical
             write order (ADR-0008 rule 10): keys in registry-tree order (each segment compared
-            ordinally, ignoring case); within a key, raw key-only records, then the ADMX records in
+            ordinally, ignoring case); within a key, raw key-only records, the clear ('**delvals.'),
+            the raw deletes by name ('**del.' and '**DeleteKeys'), then the ADMX records in
             Get-AdmxRecord's order, then raw values by name, ordinal ignoring case (decided with the
-            user, 2026-10-18). Positions run from 1. The same policies and settings give the same
-            file in any input order (rule 3).
+            user, 2026-10-18 and 2026-12-02). Positions run from 1. The same policies and settings
+            give the same file in any input order (rule 3).
+
+            A value that several ADMX policies write alike (a shared value) is in the file once.
 
             Declaration errors (Category Schema): what Get-AdmxRecord refuses; a raw registry
-            setting whose value name starts with '**', a Registry.pol instruction (MS-GPREG), which
-            no capture shows as a raw setting (rule 14); the same raw key and value twice, names
-            ignoring case; and a raw registry setting an ADMX policy claims (rule 1), naming the
-            policies.
+            setting whose value name starts with '**' and is not a value delete, a clear or a subkey
+            delete, a Registry.pol instruction (MS-GPREG) which no capture shows as a raw setting
+            (rule 14); the same raw key and value twice, names ignoring case, a value delete and a
+            value of the same name being one; a raw registry setting that disagrees with a declared
+            ADMX policy's record of the same value; a raw record in a key a declared policy clears;
+            and a raw clear in a key a declared policy writes in. A raw setting equal to a declared
+            policy's record is not written again; one that only a template claims is written as any
+            raw setting is.
 
         .PARAMETER CentralStore
             The run's central store.
@@ -1069,6 +1579,13 @@ function New-RegistryPolFile {
         .LINK
             docs/adr/0008-registry-setting-declarations.md
     #>
+
+    # The store no longer decides what a raw setting may be (decision 543 item 1: the declared policies'
+    # records do), but every caller passes it (ADR-0008).
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSReviewUnusedParameter', 'CentralStore',
+        Justification = 'Kept for the callers'' signature; a raw setting is compared with records'
+    )]
     [CmdletBinding()]
     [OutputType('GpoHammer.RegistryPolFile')]
     param (
@@ -1099,35 +1616,110 @@ function New-RegistryPolFile {
         foreach ($item in $RawRegistrySetting) {
             $where = "Raw registry setting '$($item.Key)\$($item.Value)'"
 
-            if ($item.Value.StartsWith('**')) {
+            $isInstruction = & $script:AdmxRawInstruction -Value $item.Value
+
+            if ($item.Value.StartsWith('**') -and -not $isInstruction) {
                 $text = "$where is a Registry.pol instruction, which no capture shows as a raw registry setting"
                 throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
             }
 
+            # A value delete and a value of the same name are one setting (decision 543 item 2).
+            $name = $item.Value
+            $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+
+            if ($isInstruction -and $name.StartsWith($script:AdmxDeletePrefix, $ignoreCase)) {
+                $name = $name.Substring($script:AdmxDeletePrefix.Length)
+            }
+
             # A newline cannot be in a key path, so it separates the two names unambiguously.
-            if (-not $seen.Add($item.Key + "`n" + $item.Value)) {
+            if (-not $seen.Add($item.Key + "`n" + $name)) {
                 $text = "$where is declared twice on the $Side side"
                 throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
             }
         }
 
-        foreach ($claim in Get-AdmxClaim -CentralStore $CentralStore -Side $Side -Record $RawRegistrySetting) {
-            if ($claim.Definition.Count -gt 0) {
-                $named = @($claim.Definition | ForEach-Object -Process { "'$($_.Name)'" }) -join ', '
-                $text = "Raw registry setting '$($claim.Record.Key)\$($claim.Record.Value)' is written by ADMX " +
-                "policy $named; declare the policy instead"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+        $items = [List[object]]::new()
+        $entries = @(Get-AdmxRecord -Side $Side -Policy $AdmxPolicy)
+
+        # The declared policies' records by identity (key, and value name without a '**del.'), the
+        # keys they clear, and the keys they write in (decision 543 items 1 and 4).
+        $writers = [Dictionary[string, object]]::new($script:AdmxCompare)
+        $clearers = [Dictionary[string, string]]::new($script:AdmxCompare)
+        $inKey = [Dictionary[string, string]]::new($script:AdmxCompare)
+
+        foreach ($entry in $entries) {
+            $entryName = $entry.Record.Value
+
+            if ($entryName.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                $entryName = $entryName.Substring($script:AdmxDeletePrefix.Length)
+            }
+
+            $identity = $entry.Record.Key + "`n" + $entryName
+
+            if (-not $writers.ContainsKey($identity)) {
+                $writers.Add($identity, $entry)
+            }
+
+            if ($entry.Record.Value -eq $script:AdmxClearValue) {
+                $clearers[$entry.Record.Key] = $entry.Policy
+            } elseif (-not $inKey.ContainsKey($entry.Record.Key)) {
+                $inKey.Add($entry.Record.Key, $entry.Policy)
             }
         }
 
-        $items = [List[object]]::new()
-
-        foreach ($entry in Get-AdmxRecord -Side $Side -Policy $AdmxPolicy) {
-            $items.Add((& $script:AdmxWriteItem -Record $entry.Record -Group 1 -Sequence $items.Count))
-        }
+        $rawToWrite = [List[object]]::new()
 
         foreach ($item in $RawRegistrySetting) {
-            $group = if ($item.Value -eq '') { 0 } else { 2 }
+            $where = "Raw registry setting '$($item.Key)\$($item.Value)'"
+            $rawName = $item.Value
+
+            if ($rawName.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase) -and
+                $rawName.Length -gt $script:AdmxDeletePrefix.Length) {
+                $rawName = $rawName.Substring($script:AdmxDeletePrefix.Length)
+            }
+
+            $writer = $null
+
+            if ($writers.TryGetValue($item.Key + "`n" + $rawName, [ref]$writer)) {
+                $same = $script:AdmxCompare.Equals($writer.Record.Value, $item.Value) -and
+                $writer.Record.Type -eq $item.Type -and
+                [System.Linq.Enumerable]::SequenceEqual([byte[]]@($writer.Record.Data), [byte[]]@($item.Data))
+
+                if (-not $same) {
+                    $text = "$where disagrees with ADMX policy '$($writer.Policy)', which writes it"
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                }
+
+                # The policy's record is the one in the file.
+                continue
+            }
+
+            $other = $null
+
+            if ($item.Value -eq $script:AdmxClearValue) {
+                if ($inKey.TryGetValue($item.Key, [ref]$other)) {
+                    $text = "$where clears key '$($item.Key)', which ADMX policy '$other' writes in"
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                }
+            } elseif ($clearers.TryGetValue($item.Key, [ref]$other)) {
+                $text = "$where is in key '$($item.Key)', which ADMX policy '$other' clears"
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            }
+
+            $rawToWrite.Add($item)
+        }
+
+        foreach ($entry in $entries) {
+            # A shared value is written once, by the first policy that holds it.
+            if ($entry.Shared) {
+                continue
+            }
+
+            $items.Add((& $script:AdmxWriteItem -Record $entry.Record -Group 3 -Sequence $items.Count))
+        }
+
+        foreach ($item in $rawToWrite) {
+            $group = & $script:AdmxRawGroup -Value $item.Value
             $items.Add((& $script:AdmxWriteItem -Record $item -Group $group -Sequence 0))
         }
 
@@ -1165,18 +1757,23 @@ function Get-AdmxPolicy {
             Template wins over the single-zone policies whose values it also writes. Where two
             readings of one policy give the same records, the first in ADMX order wins (Enabled
             before Disabled; enum items in file order), because either resolves to the same bytes.
-            Where two different policies explain exactly the same records, the one whose elements
-            are all fixed choices (enums and booleans, or none) wins (ADR-0008 rule 13): the
-            power plan's 'Select an active power plan' over 'Specify a custom active power plan'.
+            Where different policies explain exactly the same records (ADR-0008 rule 13, decision
+            541), they are equivalent when they write them in the same order, each with the same
+            client extension. The one -DeclaredName holds is taken; otherwise the only one whose
+            elements are all fixed choices (enums and booleans, or none): the power plan's 'Select
+            an active power plan' over 'Specify a custom active power plan'; otherwise the first by
+            ADMX file name, then policy name. This only chooses a name: it never decides which
+            records a policy explains, so a policy that explains more records wins first.
 
-            Returns the policies in the order of their first record. Records no policy claims
-            are left for Get-RawRegistrySetting.
+            Returns the policies in the order of their first record, each with the names of the
+            equivalent policies not taken (Equivalent, by file name and policy name). Records no
+            policy claims are left for Get-RawRegistrySetting.
 
             Refusals (Category Precondition, exit 4; nothing is imported):
               - a claimed record that no kept reading explains (ADR-0008 rule 9), naming the
                 records and the policies that claim them, with any unsupported shape (rule 8);
-              - two different policies that explain exactly the same records, where not exactly
-                one of them has only fixed choices;
+              - policies that explain exactly the same records but are not equivalent, saying what
+                differs, unless a policy that explains more records has taken any of them;
               - a claimed value written twice in the file.
 
         .PARAMETER CentralStore
@@ -1187,6 +1784,10 @@ function Get-AdmxPolicy {
 
         .PARAMETER Record
             One side's decoded Registry.pol records, with their file positions.
+
+        .PARAMETER DeclaredName
+            The policies the GPO's definition names on this side, to keep among equivalent ones.
+            Left out, none.
 
         .EXAMPLE
             $file = Get-RegistryPol -Path $polPath
@@ -1212,127 +1813,21 @@ function Get-AdmxPolicy {
         # One side's decoded Registry.pol records.
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [object[]]$Record
+        [object[]]$Record,
+
+        # The policies the definition names on this side.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$DeclaredName = @()
     )
 
     process {
-        $claims = @(Get-AdmxClaim -CentralStore $CentralStore -Side $Side -Record $Record)
-        $byName = [Dictionary[string, List[object]]]::new($script:AdmxCompare)
-        $byKey = [Dictionary[string, List[object]]]::new($script:AdmxCompare)
-        $written = [Dictionary[string, object]]::new($script:AdmxCompare)
+        $prepared = & $script:AdmxPolicyReading -CentralStore $CentralStore -Side $Side -Record $Record
+        $claimed = $prepared.Claimed
+        $readings = $prepared.Reading
 
-        foreach ($item in $Record) {
-            foreach ($pair in @(@($byName, ($item.Key + '\' + $item.Value)), @($byKey, $item.Key))) {
-                if (-not $pair[0].ContainsKey($pair[1])) {
-                    $pair[0][$pair[1]] = [List[object]]::new()
-                }
-
-                $pair[0][$pair[1]].Add($item)
-            }
-        }
-
-        $claimed = @($claims | Where-Object -FilterScript { $_.Definition.Count -gt 0 })
-
-        foreach ($claim in $claimed) {
-            $valueName = $claim.Record.Value
-
-            if ($valueName.StartsWith($script:AdmxDeletePrefix, [StringComparison]::OrdinalIgnoreCase)) {
-                $valueName = $valueName.Substring($script:AdmxDeletePrefix.Length)
-            }
-
-            $identity = $claim.Record.Key + '\' + $valueName
-
-            if ($written.ContainsKey($identity)) {
-                $first = $written[$identity].Position
-                $text = "Registry.pol records $first and $($claim.Record.Position) both write '$identity'"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr)
-            }
-
-            $written[$identity] = $claim.Record
-        }
-
-        $candidates = @($claimed | ForEach-Object -Process { $_.Definition } |
-                Sort-Object -Property Rank -Unique)
-        $readings = [List[object]]::new()
-
-        foreach ($definition in $candidates) {
-            if ($definition.Unsupported.Count -gt 0) {
-                continue
-            }
-
-            $best = $null
-
-            foreach ($state in 'Enabled', 'Disabled') {
-                $values = [ordered]@{}
-                $complete = $true
-
-                if ($state -eq 'Enabled') {
-                    foreach ($element in $definition.Element) {
-                        $decodeArgs = @{
-                            Definition = $definition
-                            Element    = $element
-                            ByName     = $byName
-                            ByKey      = $byKey
-                        }
-                        $decoded = @(Get-AdmxElementValue @decodeArgs)
-
-                        if ($decoded.Count -eq 0) {
-                            $complete = $false
-                            break
-                        }
-
-                        $values[$element.Id] = $decoded[0].Value
-                    }
-                }
-
-                if (-not $complete) {
-                    continue
-                }
-
-                $policyArgs = @{
-                    CentralStore = $CentralStore
-                    Name         = $definition.Name
-                    Display      = $definition.Display
-                    State        = $state
-                    Element      = $values
-                }
-                $policy = New-AdmxPolicy @policyArgs
-                $covered = [HashSet[int]]::new()
-                $proven = $true
-
-                foreach ($resolved in Get-AdmxRecord -Side $Side -Policy @($policy)) {
-                    $present = $null
-                    $name = $resolved.Record.Key + '\' + $resolved.Record.Value
-                    $match = $null
-
-                    if ($byName.TryGetValue($name, [ref]$present)) {
-                        $want = [byte[]]$resolved.Record.Data
-                        $match = @($present | Where-Object -FilterScript {
-                                $_.Type -eq $resolved.Record.Type -and
-                                [System.Linq.Enumerable]::SequenceEqual([byte[]]$_.Data, $want)
-                            })
-                    }
-
-                    if ($null -eq $match -or $match.Count -eq 0) {
-                        $proven = $false
-                        break
-                    }
-
-                    $null = $covered.Add($match[0].Position)
-                }
-
-                if ($proven -and ($null -eq $best -or $covered.Count -gt $best.Covered.Count)) {
-                    $best = [pscustomobject]@{ Policy = $policy; Rank = $definition.Rank; Covered = $covered }
-                }
-            }
-
-            if ($null -ne $best) {
-                $readings.Add($best)
-            }
-        }
-
-        # Rule 13: different policies that explain exactly the same records. The one with only
-        # fixed choices (enums and booleans, or no elements) wins; any other tie is refused.
+        # Rule 13 and decision 541: different policies that explain exactly the same records.
+        $declared = [HashSet[string]]::new([string[]]$DeclaredName, $script:AdmxCompare)
         $ties = [ordered]@{}
 
         foreach ($reading in $readings) {
@@ -1348,21 +1843,55 @@ function Get-AdmxPolicy {
         $readings = [List[object]]::new()
 
         foreach ($group in $ties.Values) {
+            $group.Sort([Comparison[object]] {
+                    param ($left, $right)
+
+                    & $script:AdmxPolicyNameOrder -Left $left.Policy.Name -Right $right.Policy.Name
+                })
+            $difference = @()
+
+            for ($index = 1; $index -lt $group.Count -and $difference.Count -eq 0; $index++) {
+                $pairArgs = @{ Side = $Side; First = $group[0].Policy; Second = $group[$index].Policy }
+                $difference = @(& $script:AdmxPolicyDifference @pairArgs)
+            }
+
+            # Not thrown yet: a policy that explains more records may take these.
+            $refusal = $null
+
+            if ($difference.Count -gt 0) {
+                $named = @($group | ForEach-Object -Process { "'$($_.Policy.Name)'" })
+                $refusal = "ADMX policies $($named -join ' and ') explain the same Registry.pol records but are " +
+                "not equivalent, so GPOHammer cannot choose between them: $($difference -join '; ')"
+            }
+
             $fixed = @($group | Where-Object -FilterScript {
                     $kinds = @($_.Policy.Definition.Element | ForEach-Object -MemberName Kind)
                     @($kinds | Where-Object -FilterScript { $_ -notin 'enum', 'boolean' }).Count -eq 0
                 })
+            $usual = if ($fixed.Count -eq 1) { $fixed[0] } else { $group[0] }
+            $chosen = $usual
 
-            if ($group.Count -eq 1) {
-                $readings.Add($group[0])
-            } elseif ($fixed.Count -eq 1) {
-                $readings.Add($fixed[0])
-            } else {
-                $named = @($group | Sort-Object -Property Rank | ForEach-Object -Process { "'$($_.Policy.Name)'" })
-                $text = "ADMX policies $($named -join ' and ') explain the same Registry.pol records; import " +
-                'cannot choose between them'
-                throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr)
+            foreach ($reading in $group) {
+                if ($declared.Contains($reading.Policy.Name)) {
+                    $chosen = $reading
+                    break
+                }
             }
+
+            $chosen.Policy.Equivalent = [string[]]@(
+                foreach ($reading in $group) {
+                    if (-not [object]::ReferenceEquals($reading, $chosen)) {
+                        $reading.Policy.Name
+                    }
+                }
+            )
+            # Ranked as the usual choice, so the declared name never changes which records are explained.
+            $readings.Add([pscustomobject]@{
+                    Policy  = $chosen.Policy
+                    Rank    = $usual.Rank
+                    Covered = $chosen.Covered
+                    Refusal = $refusal
+                })
         }
 
         $readings.Sort([Comparison[object]] {
@@ -1379,8 +1908,20 @@ function Get-AdmxPolicy {
 
         $taken = [HashSet[int]]::new()
         $kept = [List[object]]::new()
+        # The records taken by policies that explain more than the current reading does.
+        $takenByLarger = [HashSet[int]]::new()
+        $size = 0
 
         foreach ($reading in $readings) {
+            if ($reading.Covered.Count -ne $size) {
+                $size = $reading.Covered.Count
+                $takenByLarger.UnionWith($taken)
+            }
+
+            if ($null -ne $reading.Refusal -and -not $takenByLarger.Overlaps($reading.Covered)) {
+                throw [GpoHammerException]::new($reading.Refusal, 'Precondition', $script:AdmxPolicyAdr)
+            }
+
             if ($taken.Overlaps($reading.Covered)) {
                 continue
             }
@@ -1394,10 +1935,12 @@ function Get-AdmxPolicy {
         if ($unexplained.Count -gt 0) {
             $lines = foreach ($claim in $unexplained | Select-Object -First 10) {
                 $by = foreach ($definition in $claim.Definition) {
-                    if ($definition.Unsupported.Count -gt 0) {
-                        "$($definition.Name) (no GPMC capture for: $($definition.Unsupported -join '; '))"
-                    } else {
-                        $definition.Name
+                    $shape = & $script:AdmxStateShape -Definition $definition
+
+                    switch ($shape.Open.Count) {
+                        0 { "$($definition.Name) (no GPMC capture for: $($shape.Text))" }
+                        1 { "$($definition.Name) ($($shape.Open[0]) only; $($shape.Text))" }
+                        default { $definition.Name }
                     }
                 }
 
@@ -1415,6 +1958,412 @@ function Get-AdmxPolicy {
 
         foreach ($reading in $kept | Sort-Object -Property $firstRecord) {
             $reading.Policy
+        }
+    }
+}
+
+
+function Get-AdmxReading {
+    <#
+        .SYNOPSIS
+            Reads one side's claimed Registry.pol records as ADMX policies and raw records.
+
+        .DESCRIPTION
+            Import's reading under project decision 543 (items 1, 7 and 9). The candidate readings
+            are Get-AdmxPolicy's. Then:
+              - Readings that explain the same records tie. They are equivalent when each record
+                has the same client extension; their order does not count. Among equivalent ones,
+                the only one whose own record order is the file's is taken; otherwise decision
+                541's choice (the declared name, the only fixed-choice policy, the first by ADMX
+                file name and policy name). A tie that differs in client extension is settled by
+                ExtensionName when exactly one group of equivalent candidates agrees with it. Any
+                other tie keeps no candidate: its records are raw and each one is unused (Tie).
+              - Readings are taken largest first, then in store order, while each explains a
+                record no earlier one has taken; kept readings may share records (shared values).
+                A reading whose records are all taken is neither kept nor unused.
+              - A cleared key is never split. When a key's clear record is raw, or a kept policy
+                clears a key that holds a record it does not write, every kept policy with a
+                record in that key is raw (ClearedKey). This repeats until nothing changes.
+              - Claimed records no kept policy explains are raw. Each policy that claims one and
+                has no whole reading is unused: PartMatch, naming the state ruled out and its shapes
+                when only one state is supported, or Unsupported naming each state's shapes.
+
+            Returns one GpoHammer.AdmxReading: Policy (the kept policies, by first record, with
+            Equivalent filled as Get-AdmxPolicy does), Raw (the claimed records no kept policy
+            explains, in input order) and Unused (Name, Kind, Reason: one per policy not used).
+            Records no policy claims are not in Raw: Get-RawRegistrySetting returns them. The
+            only refusal is a claimed value written twice (Precondition).
+
+        .PARAMETER CentralStore
+            The run's central store.
+
+        .PARAMETER Side
+            Machine or User.
+
+        .PARAMETER Record
+            One side's decoded Registry.pol records, with their file positions.
+
+        .PARAMETER DeclaredName
+            The policies the GPO's definition names on this side, to keep among equivalent ones.
+            Left out, none.
+
+        .PARAMETER ExtensionName
+            The live GPO's client extension GUIDs on this side, to settle a tie that differs only
+            in client extension. Left out, they are unknown and such a tie is not settled.
+
+        .EXAMPLE
+            $file = Get-RegistryPol -Path $polPath
+            $reading = Get-AdmxReading -CentralStore $store -Side Machine -Record $file.Record
+
+            Returns the side's ADMX policies, its raw claimed records and the policies not used.
+
+        .LINK
+            docs/adr/0008-registry-setting-declarations.md
+    #>
+    [CmdletBinding()]
+    [OutputType('GpoHammer.AdmxReading')]
+    param (
+        # The run's central store.
+        [Parameter(Mandatory)]
+        [pscustomobject]$CentralStore,
+
+        # Machine or User.
+        [Parameter(Mandatory)]
+        [ValidateSet('Machine', 'User')]
+        [string]$Side,
+
+        # One side's decoded Registry.pol records.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Record,
+
+        # The policies the definition names on this side.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$DeclaredName = @(),
+
+        # The live GPO's client extension GUIDs on this side.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$ExtensionName = @()
+    )
+
+    process {
+        $prepared = & $script:AdmxPolicyReading -CentralStore $CentralStore -Side $Side -Record $Record
+        $declared = [HashSet[string]]::new([string[]]$DeclaredName, $script:AdmxCompare)
+        $knowsExtension = $PSBoundParameters.ContainsKey('ExtensionName')
+        $listed = [HashSet[string]]::new($script:AdmxCompare)
+        $atPosition = [Dictionary[int, object]]::new()
+        $inKey = [Dictionary[string, List[object]]]::new($script:AdmxCompare)
+        $unused = [List[object]]::new()
+
+        foreach ($guid in $ExtensionName) {
+            if ($guid -ne '') {
+                $null = $listed.Add($guid)
+            }
+        }
+
+        foreach ($item in $Record) {
+            $atPosition[$item.Position] = $item
+
+            if (-not $inKey.ContainsKey($item.Key)) {
+                $inKey[$item.Key] = [List[object]]::new()
+            }
+
+            $inKey[$item.Key].Add($item)
+        }
+
+        # Ties: readings that explain the same records (decision 543 items 7 and 9).
+        $ties = [ordered]@{}
+
+        foreach ($reading in $prepared.Reading) {
+            $signature = (@($reading.Covered) | Sort-Object) -join ','
+
+            if (-not $ties.Contains($signature)) {
+                $ties[$signature] = [List[object]]::new()
+            }
+
+            $ties[$signature].Add($reading)
+        }
+
+        $entries = [List[object]]::new()
+
+        foreach ($group in $ties.Values) {
+            $group.Sort([Comparison[object]] {
+                    param ($left, $right)
+
+                    & $script:AdmxPolicyNameOrder -Left $left.Policy.Name -Right $right.Policy.Name
+                })
+            $fixed = @($group | Where-Object -FilterScript { & $script:AdmxReadingFixed -Reading $_ })
+            $usual = if ($fixed.Count -eq 1) { $fixed[0] } else { $group[0] }
+            # Equivalent candidates: the same client extension for every record.
+            $classes = [ordered]@{}
+
+            foreach ($reading in $group) {
+                $owners = foreach ($at in @($reading.Covered) | Sort-Object) {
+                    "$at=$($reading.Owner[$at].ToUpperInvariant())"
+                }
+                $mark = @($owners) -join ','
+
+                if (-not $classes.Contains($mark)) {
+                    $classes[$mark] = [List[object]]::new()
+                }
+
+                $classes[$mark].Add($reading)
+            }
+
+            $pool = $null
+
+            if ($classes.Count -eq 1) {
+                $pool = $group
+            } elseif ($knowsExtension) {
+                $agreeing = [List[object]]::new()
+
+                foreach ($class in $classes.Values) {
+                    $fits = $true
+
+                    foreach ($at in $class[0].Covered) {
+                        $guid = $class[0].Owner[$at]
+
+                        if ($guid -ne '') {
+                            $fits = $fits -and $listed.Contains($guid)
+                        } else {
+                            foreach ($other in $group) {
+                                $fits = $fits -and -not $listed.Contains($other.Owner[$at])
+                            }
+                        }
+                    }
+
+                    if ($fits) {
+                        $agreeing.Add($class)
+                    }
+                }
+
+                if ($agreeing.Count -eq 1) {
+                    $pool = $agreeing[0]
+                }
+            }
+
+            if ($null -eq $pool) {
+                $entries.Add([pscustomobject]@{
+                        Policy  = $null
+                        Rank    = $usual.Rank
+                        Covered = $group[0].Covered
+                        Tie     = $group
+                    })
+                continue
+            }
+
+            # The editor writes a policy's records in its ADMX order (ADR-0008 rule 10).
+            $inOrder = [List[object]]::new()
+
+            foreach ($reading in $pool) {
+                $ascending = $true
+
+                for ($index = 1; $index -lt $reading.Order.Count; $index++) {
+                    $ascending = $ascending -and $reading.Order[$index] -gt $reading.Order[$index - 1]
+                }
+
+                if ($ascending) {
+                    $inOrder.Add($reading)
+                }
+            }
+
+            $chosen = $null
+
+            if ($inOrder.Count -eq 1) {
+                $chosen = $inOrder[0]
+            } else {
+                $poolFixed = @($pool | Where-Object -FilterScript { & $script:AdmxReadingFixed -Reading $_ })
+                $chosen = if ($poolFixed.Count -eq 1) { $poolFixed[0] } else { $pool[0] }
+
+                foreach ($reading in $pool) {
+                    if ($declared.Contains($reading.Policy.Name)) {
+                        $chosen = $reading
+                        break
+                    }
+                }
+            }
+
+            $chosen.Policy.Equivalent = [string[]]@(
+                foreach ($reading in $pool) {
+                    if (-not [object]::ReferenceEquals($reading, $chosen)) {
+                        $reading.Policy.Name
+                    }
+                }
+            )
+            # Ranked as the usual choice, so neither the name nor the file's order changes what is explained.
+            $entries.Add([pscustomobject]@{
+                    Policy  = $chosen.Policy
+                    Rank    = $usual.Rank
+                    Covered = $chosen.Covered
+                    Tie     = $null
+                })
+        }
+
+        $entries.Sort([Comparison[object]] {
+                param ($left, $right)
+
+                $order = $right.Covered.Count.CompareTo($left.Covered.Count)
+
+                if ($order -eq 0) {
+                    $order = $left.Rank.CompareTo($right.Rank)
+                }
+
+                $order
+            })
+
+        # Selection (item 1): largest first; a reading is kept while it explains a record not yet taken.
+        $taken = [HashSet[int]]::new()
+        $kept = [List[object]]::new()
+
+        foreach ($entry in $entries) {
+            if ($taken.IsSupersetOf($entry.Covered)) {
+                continue
+            }
+
+            $taken.UnionWith($entry.Covered)
+
+            if ($null -eq $entry.Tie) {
+                $kept.Add($entry)
+                continue
+            }
+
+            foreach ($candidate in $entry.Tie) {
+                $tieArgs = @{
+                    Candidate = $candidate
+                    Group     = $entry.Tie
+                    Named     = $atPosition
+                    Listed    = $knowsExtension
+                }
+                $reason = & $script:AdmxReadingTieReason @tieArgs
+                $unused.Add((& $script:AdmxReadingUnused -Of $candidate.Policy.Name -Kind 'Tie' -Reason $reason))
+            }
+        }
+
+        # Cleared keys (item 1): never split, and the cascade repeats until nothing changes.
+        $clears = @($Record | Where-Object -FilterScript { $_.Value -eq $script:AdmxClearValue })
+        $changed = $true
+
+        while ($changed) {
+            $changed = $false
+
+            foreach ($clear in $clears) {
+                $writers = [List[object]]::new()
+
+                foreach ($entry in $kept) {
+                    foreach ($at in $entry.Covered) {
+                        if ($script:AdmxCompare.Equals($atPosition[$at].Key, $clear.Key)) {
+                            $writers.Add($entry)
+                            break
+                        }
+                    }
+                }
+
+                if ($writers.Count -eq 0) {
+                    continue
+                }
+
+                $clearName = $clear.Key + '\' + $clear.Value
+                $clearers = @($kept | Where-Object -FilterScript { $_.Covered.Contains($clear.Position) })
+                $why = $null
+
+                if ($clearers.Count -eq 0) {
+                    $why = "which the raw record '$clearName' clears"
+                }
+
+                foreach ($clearer in $clearers) {
+                    foreach ($item in $inKey[$clear.Key]) {
+                        if ($null -eq $why -and -not $clearer.Covered.Contains($item.Position)) {
+                            $why = "which '$($clearer.Policy.Name)' clears while '$($item.Key)\$($item.Value)' " +
+                            'is not one of its records'
+                        }
+                    }
+                }
+
+                if ($null -eq $why) {
+                    continue
+                }
+
+                foreach ($writer in $writers) {
+                    $null = $kept.Remove($writer)
+                    $writerName = $writer.Policy.Name
+                    $reason = "ADMX policy '$writerName' was not used, because it writes in key " +
+                    "'$($clear.Key)', $why"
+                    $unused.Add((& $script:AdmxReadingUnused -Of $writerName -Kind 'ClearedKey' -Reason $reason))
+                }
+
+                $changed = $true
+            }
+        }
+
+        # Raw records, and the policies that claim them with no whole reading.
+        $explained = [HashSet[int]]::new()
+        $hasReading = [HashSet[string]]::new($script:AdmxCompare)
+        $raw = [List[object]]::new()
+        $partOf = [ordered]@{}
+
+        foreach ($entry in $kept) {
+            $explained.UnionWith($entry.Covered)
+        }
+
+        foreach ($reading in $prepared.Reading) {
+            $null = $hasReading.Add($reading.Policy.Name)
+        }
+
+        foreach ($claim in $prepared.Claimed) {
+            if ($explained.Contains($claim.Record.Position)) {
+                continue
+            }
+
+            $raw.Add($claim.Record)
+
+            foreach ($definition in $claim.Definition) {
+                if ($hasReading.Contains($definition.Name)) {
+                    continue
+                }
+
+                if (-not $partOf.Contains($definition.Name)) {
+                    $partOf[$definition.Name] = [pscustomobject]@{
+                        Definition = $definition
+                        Named      = [List[string]]::new()
+                    }
+                }
+
+                $partOf[$definition.Name].Named.Add("'$($claim.Record.Key)\$($claim.Record.Value)'")
+            }
+        }
+
+        foreach ($part in $partOf.Values) {
+            $partName = $part.Definition.Name
+            $named = $part.Named -join ', '
+
+            $shape = & $script:AdmxStateShape -Definition $part.Definition
+            $missingText = & $script:AdmxMissingText -Definition $part.Definition -Record $Record
+
+            if ($shape.Open.Count -eq 0) {
+                $reason = "ADMX policy '$partName' was not used for $named, because no GPMC capture covers its " +
+                "shape: $($shape.Text)"
+                $unused.Add((& $script:AdmxReadingUnused -Of $partName -Kind 'Unsupported' -Reason $reason))
+            } elseif ($shape.Open.Count -eq 1) {
+                $reason = "ADMX policy '$partName' was not used, because no $($shape.Open[0]) state explains " +
+                "$named together with the rest of its records ($($shape.Text))$missingText"
+                $unused.Add((& $script:AdmxReadingUnused -Of $partName -Kind 'PartMatch' -Reason $reason))
+            } else {
+                $reason = "ADMX policy '$partName' was not used, because no state of it explains $named " +
+                'together with the rest of its records' + $missingText
+                $unused.Add((& $script:AdmxReadingUnused -Of $partName -Kind 'PartMatch' -Reason $reason))
+            }
+        }
+
+        $firstRecord = { [System.Linq.Enumerable]::Min([int[]]@($_.Covered)) }
+        $byFirst = @($kept | Sort-Object -Property $firstRecord -Stable)
+
+        [pscustomobject]@{
+            PSTypeName = 'GpoHammer.AdmxReading'
+            Policy     = [object[]]@($byFirst | ForEach-Object -MemberName Policy)
+            Raw        = [object[]]$raw.ToArray()
+            Unused     = [object[]]$unused.ToArray()
         }
     }
 }

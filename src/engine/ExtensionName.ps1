@@ -214,7 +214,9 @@ function New-ExtensionName {
                 A raw key no editor owns (Extra Registry Settings) takes the side's Administrative
                 Templates tool, as Set-GPRegistryValue records it (decision 495). An editor
                 marked extraCseNeedsValue (the public key editor) adds its extra CSEs only for a
-                record with a value name: GPMC drops EFS for key-only records alone.
+                record with a value name: GPMC drops EFS for key-only records alone. A raw record
+                with a ClientExtension (a CSE GUID kept from the template that wrote it) also adds
+                that CSE with the side's Administrative Templates tool.
               - A security template with any setting outside [Unicode] and [Version] adds the
                 Security CSE and tool. An empty template adds nothing, as GPMC does.
               - An advanced audit policy file with any row adds the Audit CSE and tool, alone in
@@ -399,6 +401,24 @@ function New-ExtensionName {
 
             foreach ($record in $RawRecord) {
                 $editor = Get-ExtensionEditor -Key $record.Key -Manifest $extensions
+
+                # GPMC writes the XP-era firewall template's keys with the Administrative Templates
+                # tool, not the firewall's (probe-fw-15, decision 557 item 2).
+                if ($null -ne $editor -and $editor.name -ceq 'Firewall' -and
+                    (& $script:FirewallXpKey -Key $record.Key)) {
+                    $editor = $null
+                }
+
+                # A setting kept from a template names the client extension it needs (decision 543 item 7).
+                $needs = ''
+
+                if ($null -ne $record.PSObject.Properties['ClientExtension']) {
+                    $needs = [string]$record.ClientExtension
+                }
+
+                if ($needs.Length -gt 0) {
+                    $pairs.Add([pscustomobject]@{ Cse = $needs; Tool = $templatesTool })
+                }
 
                 # A key no editor owns is Extra Registry Settings: Set-GPRegistryValue records it with
                 # the side's Administrative Templates tool (decision 495).

@@ -90,6 +90,7 @@ $script:PreferenceShortcutGreyedProperty = [ordered]@{
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceShortcutValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -105,6 +106,7 @@ $script:PreferenceShortcutValue = {
 
 # The last part of a path: the name and status GPMC gives an item.
 $script:PreferenceShortcutLeaf = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     @($Path -split '\\')[-1]
@@ -112,6 +114,7 @@ $script:PreferenceShortcutLeaf = {
 
 # A field's property name: the declared key with its first letter in upper case.
 $script:PreferenceShortcutKey = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1)
@@ -121,6 +124,7 @@ $script:PreferenceShortcutKey = {
 # $null when it names a key not listed, no modifier, a bit not captured, or an extended-key bit that
 # does not match its key.
 $script:PreferenceShortcutKeyName = {
+    [CmdletBinding()]
     param ([string]$Written)
 
     $number = -1
@@ -159,6 +163,7 @@ $script:PreferenceShortcutKeyName = {
 # they are not modifiers each once and then one key listed. The caller spells the word back with
 # PreferenceShortcutKeyName and refuses any other spelling.
 $script:PreferenceShortcutKeyCode = {
+    [CmdletBinding()]
     param ([string]$Keys)
 
     if ($Keys.Length -eq 0) {
@@ -201,6 +206,7 @@ $script:PreferenceShortcutKeyCode = {
 # One shortcut, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167); a field GPMC greys out is null.
 $script:PreferenceShortcutNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceShortcutAction | Where-Object -FilterScript {
@@ -230,6 +236,7 @@ $script:PreferenceShortcutNew = {
 # mean, so two are equal exactly when they mean the same. Image is not a field: it follows the
 # action.
 $script:PreferenceShortcutMeaning = {
+    [CmdletBinding()]
     param ([object]$Shortcut)
 
     $fields = [ordered]@{ Action = $Shortcut.Action }
@@ -250,6 +257,7 @@ $script:PreferenceShortcutMeaning = {
 
 # How a drift item names a shortcut: its path and its position.
 $script:PreferenceShortcutSubject = {
+    [CmdletBinding()]
     param ([object]$Shortcut)
 
     "$($Shortcut.ShortcutPath) at $($Shortcut.Position)"
@@ -260,6 +268,7 @@ $script:PreferenceShortcutSubject = {
 # after clsid on a Shortcut (Shortcuts probe; decision 172 item 1); a greyed field is written empty
 # or 0, as GPMC writes it.
 $script:PreferenceShortcutNode = {
+    [CmdletBinding()]
     param ([object]$Shortcut, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {

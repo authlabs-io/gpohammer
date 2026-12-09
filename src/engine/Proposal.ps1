@@ -24,6 +24,7 @@ $script:ProposalRefCharacter = [char[]]@('~', '^', ':', '?', '*', '[', '\')
 
 # Throws a refusal of a proposal.
 $script:ProposalRefuse = {
+    [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
     throw [GpoHammerException]::new($Text, $Category, $script:ProposalAdr)
@@ -32,6 +33,7 @@ $script:ProposalRefuse = {
 # What makes a name one git does not accept as a branch, completing "it ...", or nothing when git
 # accepts it. The first problem found, in a fixed order.
 $script:ProposalRefProblem = {
+    [CmdletBinding()]
     param ([string]$RefName)
 
     $ordinal = [System.StringComparison]::Ordinal
@@ -80,6 +82,7 @@ $script:ProposalRefProblem = {
 # rooted Windows path holds ':' or '\' or starts with '/', so those three cover it. Windows drops a
 # part's trailing dots and spaces, so '.git.' is .git; the name is compared ignoring case, as NTFS does.
 $script:ProposalPathProblem = {
+    [CmdletBinding()]
     param ([string]$ChangedPath)
 
     $ignoreCase = [System.StringComparison]::OrdinalIgnoreCase
@@ -112,6 +115,7 @@ $script:ProposalPathProblem = {
 # One command: the program, its arguments, what the step does, and what the runner does when it fails
 # ('AbortRebase', 'ExistingPullRequest', or '' for nothing special).
 $script:ProposalCommandOf = {
+    [CmdletBinding()]
     param ([string]$Program, [string[]]$Argument, [string]$Step, [string]$OnFailure = '')
 
     [pscustomobject]@{

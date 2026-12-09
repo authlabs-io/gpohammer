@@ -37,6 +37,7 @@ $script:ResultMarkdownTableHead = @(
 # A table cell: a pipe escaped, a < as an entity, a line break as <br>, so no value breaks the table or
 # adds HTML.
 $script:ResultMarkdownCell = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     $cellText = if ($null -eq $Value) { '' } else { [string]$Value }
@@ -46,6 +47,7 @@ $script:ResultMarkdownCell = {
 
 # A drift item's setting: an ADMX policy's GPMC path and name, else its subject.
 $script:ResultMarkdownSetting = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     if ($Item.Part -like '*.policies' -and ($null -ne $Item.Current -or $null -ne $Item.Desired)) {
@@ -60,6 +62,7 @@ $script:ResultMarkdownSetting = {
 
 # One drift item as a table row.
 $script:ResultMarkdownRow = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     $cells = @(
@@ -76,6 +79,7 @@ $script:ResultMarkdownRow = {
 
 # A definition's settings report, collapsed, its headings moved under the section's (to level six).
 $script:ResultMarkdownReport = {
+    [CmdletBinding()]
     param ([string]$PolicyPath, [string]$Definition, [string]$When)
 
     $file = Join-Path -Path (Join-Path -Path $PolicyPath -ChildPath 'gpos') -ChildPath "$Definition.yaml"
@@ -103,6 +107,7 @@ $script:ResultMarkdownReport = {
 # The sections of a list of drift items: one per definition, in the run's order, each with its head
 # lines, its rows, and the GPO's settings report when Report names its moment.
 $script:ResultMarkdownSection = {
+    [CmdletBinding()]
     param ([object[]]$Item, [string]$PolicyPath, [string]$Report, [string]$Suffix)
 
     foreach ($group in (& $script:ResultTableGroup -Item $Item).Values) {
@@ -151,6 +156,7 @@ $script:ResultMarkdownSection = {
 
 # Lines' length as one comment: each line and the line break after all but the last.
 $script:ResultMarkdownLength = {
+    [CmdletBinding()]
     param ([string[]]$Line)
 
     if ($Line.Count -eq 0) {
@@ -162,6 +168,7 @@ $script:ResultMarkdownLength = {
 
 # A refusal's message in a fenced text block, the fence longer than any backtick run in it.
 $script:ResultMarkdownRefusal = {
+    [CmdletBinding()]
     param ([object]$Refusal)
 
     $longest = 2
@@ -179,6 +186,7 @@ $script:ResultMarkdownRefusal = {
 
 # The first lines: the mode, the outcome and the counts.
 $script:ResultMarkdownLead = {
+    [CmdletBinding()]
     param ([object]$Result, [object[]]$Change)
 
     $definitionCount = @($Change | ForEach-Object -Process { "$($_.Kind) $($_.Definition)" } |
@@ -220,6 +228,7 @@ $script:ResultMarkdownLead = {
 
 # The lines before the sections: notes, bindings matched by name, empty content files.
 $script:ResultMarkdownContext = {
+    [CmdletBinding()]
     param ([object]$Result)
 
     $notes = @($Result.Note | Where-Object -FilterScript { -not [string]::IsNullOrEmpty($_) })
@@ -258,6 +267,7 @@ $script:ResultMarkdownContext = {
 
 # The sections within the limit: rows from the start while they fit, then how many more there are.
 $script:ResultMarkdownCut = {
+    [CmdletBinding()]
     param ([string[]]$Top, [object[]]$Sections, [string[]]$Bottom, [int]$Limit)
 
     $total = @($Sections | ForEach-Object -Process { $_.Row.Count } | Measure-Object -Sum).Sum

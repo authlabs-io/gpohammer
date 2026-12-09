@@ -36,6 +36,7 @@ $script:PrincipalClassOf = @{
 # an unknown domain too, instead of throwing (measured in the cross-domain lab); it throws when the
 # trust to the value's domain fails, refused here (project decision 440). A spec replaces it.
 $script:PrincipalClassTranslate = {
+    [CmdletBinding()]
     param ([string]$Value, [bool]$ToSid)
 
     $references = [System.Security.Principal.IdentityReferenceCollection]::new()

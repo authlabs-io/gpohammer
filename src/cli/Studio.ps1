@@ -15,11 +15,15 @@ $script:StudioEdgeLeaf = 'Microsoft\Edge\Application\msedge.exe'
 
 # Where the installer puts the Studio (decision 458 item 2).
 $script:StudioDefaultFile = {
+    [CmdletBinding()]
+    param ()
     Join-Path -Path $env:ProgramFiles -ChildPath 'GPOHammer\Studio\gpohammer-studio.html'
 }
 
 # Where Edge may be, in the order to look: the 32-bit Program Files folder first, where Edge installs.
 $script:StudioEdgeCandidate = {
+    [CmdletBinding()]
+    param ()
     @(
         (Join-Path -Path ${env:ProgramFiles(x86)} -ChildPath $script:StudioEdgeLeaf)
         (Join-Path -Path $env:ProgramFiles -ChildPath $script:StudioEdgeLeaf)
@@ -28,6 +32,7 @@ $script:StudioEdgeCandidate = {
 
 # Starts a program and returns at once.
 $script:StudioStart = {
+    [CmdletBinding()]
     param ([string]$Edge, [string[]]$Argument)
 
     $null = Start-Process -FilePath $Edge -ArgumentList $Argument

@@ -14,7 +14,11 @@ $ErrorActionPreference = 'Stop'
 # held to such a folder, so a wrong path can never delete anything else.
 
 # The folder staging folders are made in; a spec points it at TestDrive.
-$script:StagingFolderRoot = { [System.IO.Path]::GetTempPath() }
+$script:StagingFolderRoot = {
+    [CmdletBinding()]
+    param ()
+    [System.IO.Path]::GetTempPath()
+}
 
 
 function New-StagingFolder {

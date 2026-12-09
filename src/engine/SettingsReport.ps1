@@ -35,6 +35,7 @@ $script:SettingsReportCategoryStep = ' > '
 $script:SettingsReportJoin = ', '
 
 $script:SettingsReportRefuse = {
+    [CmdletBinding()]
     param ([string]$Message)
 
     throw [GpoHammerException]::new($Message, 'Schema', $script:SettingsReportAdr)
@@ -42,6 +43,7 @@ $script:SettingsReportRefuse = {
 
 # The catalog's GPO entries by ID, each entry's children in catalog order, and each node's GPMC path.
 $script:SettingsReportIndex = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Catalog)
 
     $entry = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
@@ -97,6 +99,7 @@ $script:SettingsReportIndex = {
 
 # The field's value at a dotted name in an item, as text; empty when the item has none.
 $script:SettingsReportField = {
+    [CmdletBinding()]
     param ([object]$Item, [string]$Name)
 
     $value = $Item
@@ -116,6 +119,7 @@ $script:SettingsReportField = {
 # backslash; for an admin template's display path, {field:category} its categories joined with '/' as
 # GPMC heads them (decision 365), and {field:policy} the policy's own name, its last step.
 $script:SettingsReportTemplate = {
+    [CmdletBinding()]
     param ([string]$Template, [object]$Item)
 
     $filled = [System.Text.StringBuilder]::new()
@@ -143,6 +147,7 @@ $script:SettingsReportTemplate = {
 # An item's heading lines (decision 362): the list's template, its variant by the fields named in by,
 # or, where the catalog has none, the list's label; each name line with the item's order from 1.
 $script:SettingsReportHeading = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry, [object]$Item, [int]$Order)
 
     $lines = $null
@@ -212,6 +217,7 @@ $script:SettingsReportDuration = '^P(?=\d|T\d)(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?
 # '3 days'. GPMC's own report fails on a duration of more than one part, or of hours past a day, which
 # its dialog cannot write; those read part by part ('2 hours 30 minutes', '72 hours').
 $script:SettingsReportDurationWords = {
+    [CmdletBinding()]
     param ([string]$Duration)
 
     $found = [regex]::Match($Duration, $script:SettingsReportDuration)
@@ -233,6 +239,7 @@ $script:SettingsReportDurationWords = {
 # catalog's, a choice by its label, a flag as true or false, a number with its unit phrase, or bare
 # where its unit names what it is rather than counts it.
 $script:SettingsReportDisplay = {
+    [CmdletBinding()]
     param (
         [System.Collections.IDictionary]$Entry,
         [object]$Value,
@@ -297,6 +304,7 @@ $script:SettingsReportDisplay = {
 # (Enabled, a choice's label), a number with its unit, text in quotes, lines joined with ', '; a bitmask
 # reads Enabled whatever its bits, each shown on a row of its own (decision 366).
 $script:SettingsReportKeyDisplay = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Option, [object]$Value)
 
     if ($Option.Contains('bits')) {
@@ -318,6 +326,7 @@ $script:SettingsReportKeyDisplay = {
 # name, each option's presentation label by its element ID, both matched in any case as the central
 # store matches them.
 $script:SettingsReportOption = {
+    [CmdletBinding()]
     param ([object[]]$AdmxCatalog)
 
     $options = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -343,6 +352,7 @@ $script:SettingsReportOption = {
 $script:SettingsReportDomainSid = '^(S-1-5-21-\d+-\d+-\d+)-\d+$'
 
 $script:SettingsReportTrustee = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [System.Collections.IDictionary]$Accounts)
 
     $names = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -384,6 +394,7 @@ $script:SettingsReportTrustee = {
 
 # A trustee's name: by its SID where it has a name, else as written.
 $script:SettingsReportTrusteeName = {
+    [CmdletBinding()]
     param ([hashtable]$State, [object]$Trustee)
 
     $sid = $Trustee.Sid
@@ -400,6 +411,7 @@ $script:SettingsReportTrusteeName = {
 }
 
 $script:SettingsReportHex = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     [long][Convert]::ToUInt32($Text.Substring(2), 16)
@@ -410,6 +422,7 @@ $script:SettingsReportHex = {
 # rights no group took, in the kind's order. Generic rights read as the kind's; the bits GPMC never shows
 # are left out of each group's mask, and no right names them.
 $script:SettingsReportRights = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Words, [System.Collections.IDictionary]$Kind, [long]$Mask)
 
     $keep = -bnot (& $script:SettingsReportHex -Text $Words['ignored'])
@@ -460,6 +473,7 @@ $script:SettingsReportRights = {
 # (files and keys), then each list's entries under Permissions and Auditing, labelled by type and trustee,
 # a row per line of rights with where it applies, and, for files and keys, whether the list inherits.
 $script:SettingsReportPermission = {
+    [CmdletBinding()]
     param ([hashtable]$State, [string]$Id, [string]$Pointer, [string[]]$Heading, [string]$Text, [string]$Kind)
 
     $words = $State.Index.Default['permissions']
@@ -547,6 +561,7 @@ $script:SettingsReportPermission = {
 # order, then the custom rows as declared, each 'type 8:code any'; nothing where the rule's protocol is
 # neither ICMP.
 $script:SettingsReportIcmp = {
+    [CmdletBinding()]
     param ([hashtable]$State, [object[]]$Type, [object]$Item)
 
     $protocol = & $script:SettingsReportField -Item $Item -Name 'protocol'
@@ -578,6 +593,7 @@ $script:SettingsReportIcmp = {
 # declared then IPv6, an IPv4 subnet's prefix as its mask; and the keywords of the first family of sets
 # holding one, in the catalog's order, before the literals for the first family and after for a later.
 $script:SettingsReportAddress = {
+    [CmdletBinding()]
     param ([hashtable]$State, [object[]]$Address, [System.Collections.IDictionary]$Entry)
 
     $sets = @($State.Index.Default['addressSets'])
@@ -631,6 +647,7 @@ $script:SettingsReportAddress = {
 # (the simple names), its expiry (UTC, where GPMC shows local time), and its intended purposes by name, an
 # unnamed OID as itself, or <All> without the extension. Nothing where the file was not read.
 $script:SettingsReportCertificate = {
+    [CmdletBinding()]
     param ([hashtable]$State, [string]$Id, [string]$Pointer, [string[]]$Heading, [string]$File)
 
     if ($State.Certificate.Contains($File)) {
@@ -681,6 +698,7 @@ $script:SettingsReportCertificate = {
 # list's words a row each, labelled by the list's key, and an item of one key its word, then that key's
 # fields. Values read in the entry's words, true and false in its pair.
 $script:SettingsReportOpaque = {
+    [CmdletBinding()]
     param (
         [hashtable]$State,
         [string]$Id,
@@ -803,6 +821,7 @@ $script:SettingsReportPolicyList = '^\$\.(computer|user)\.policies$'
 $script:SettingsReportOptionField = 'elements'
 
 $script:SettingsReportRow = {
+    [CmdletBinding()]
     param (
         [hashtable]$State,
         [string]$Id,
@@ -842,6 +861,7 @@ $script:SettingsReportRow = {
 
 # The rows of a field left out of a list item: its own whenLeftOut words, or an object's fields'.
 $script:SettingsReportLeftOut = {
+    [CmdletBinding()]
     param ([hashtable]$State, [string]$Id, [string]$Pointer, [string[]]$Heading)
 
     $entry = $State.Index.Entry[$Id]
@@ -879,6 +899,7 @@ $script:SettingsReportLeftOut = {
 
 # The JSON Pointer token of a child's key, from its entry ID: a plain name, or a quoted one unescaped.
 $script:SettingsReportChildToken = {
+    [CmdletBinding()]
     param ([string]$Parent, [string]$Child)
 
     $step = $Child.Substring($Parent.Length)
@@ -893,6 +914,7 @@ $script:SettingsReportChildToken = {
 
 # Walks one declared value at its entry ID, emitting its rows.
 $script:SettingsReportWalk = {
+    [CmdletBinding()]
     param (
         [hashtable]$State,
         [object]$Value,

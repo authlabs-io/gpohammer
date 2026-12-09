@@ -141,7 +141,7 @@
 .PARAMETER Seam
     For specs only, never for a setup. The OS, domain and module calls as scriptblocks keyed by name,
     to replace: ImportModule, DomainName, ForestDomains, PdcEmulator, TestPort, IsDomainAdmin, ProfilesRoot,
-    IsElevated, Prompt, ComputerSid, AccountSid, WaitSeconds,
+    IsElevated, Prompt, RefusalFile, ComputerSid, AccountSid, WaitSeconds,
     ImportDomain, ImportGpo, SysvolStore, SetSettings, ImportScopes, ExportCatalog, ExportReports, ComputerName,
     DomainNetbios, KdsRootKey, AddKdsRootKey, GetGmsa, NewGmsa, AllowGmsa, InstallGmsa, TestGmsa, IsGroupMember,
     AddGroupMember, GetTask, RegisterTask, GitReady, GitInit, GitCommit, GhStatus, GhRepo, NewGhRepo, GitPush,
@@ -404,6 +404,17 @@ begin {
             # A blank line first, so each question stands apart from the lines before it.
             $suffix = if ($Default -ne '') { " [$Default]" } else { '' }
             Read-Host -Prompt ("`n" + $Question + $suffix)
+        }
+        # Writes a refused import's rows to a new CSV file under the temp folder, and gives its path.
+        RefusalFile    = {
+            param ([object[]]$Row)
+
+            $refusalFolder = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), 'GPOHammer')
+            $null = New-Item -ItemType Directory -Force -Path $refusalFolder
+            $refusalName = 'setup-refusals-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss')
+            $refusalPath = [System.IO.Path]::Combine($refusalFolder, $refusalName)
+            $Row | Export-Csv -LiteralPath $refusalPath -NoTypeInformation -Encoding utf8BOM
+            $refusalPath
         }
         ImportDomain   = {
             param ([string]$Path, [string]$Server, [string]$Domain)
@@ -1782,6 +1793,82 @@ begin {
             "'$Folder' is not a folder."
         } elseif (@(Get-ChildItem -LiteralPath $Folder -Filter '*.admx' -File).Count -eq 0) {
             "'$Folder' holds no .admx file."
+        }
+    }
+
+    # One refusal file row: the GPO or WMI filter, and what the refusal knows of the setting. Path,
+    # value and what is allowed are filled only where the refusal carries them; Reason is its message,
+    # without the leading "GPO '<name>' {<GUID>}: " that the Name and GUID columns already give.
+    $refusalRow = {
+        param ([string]$RowKind, [string]$RowName, [object]$RowId, [object]$RowError)
+
+        $known = @($RowError.PSObject.Properties.Name)
+        $fieldOf = {
+            param ([string]$Field)
+
+            $fieldValue = $null
+
+            if ($known -contains $Field) {
+                $fieldValue = $RowError.$Field
+            }
+
+            if ($null -eq $fieldValue) {
+                ''
+            } else {
+                @($fieldValue) -join ', '
+            }
+        }
+        $allowedText = & $fieldOf -Field 'Allowed'
+        $solutionText = ''
+
+        if ($allowedText.Length -gt 0) {
+            $solutionText = "Use one of: $allowedText"
+        }
+
+        [pscustomobject][ordered]@{
+            'Kind'              = $RowKind
+            'GPO Name'          = $RowName
+            'GPO GUID'          = $(if ($null -eq $RowId) { '' } else { ([guid]$RowId).ToString('B').ToUpper() })
+            'Category'          = & $fieldOf -Field 'Category'
+            'Policy Path'       = & $fieldOf -Field 'Path'
+            'Policy Value'      = & $fieldOf -Field 'Given'
+            'Reason'            = $RowError.Message -replace "^(GPO|WMI filter) '.*?' \{[0-9A-Fa-f-]+\}: ", ''
+            'Proposed Solution' = $solutionText
+        }
+    }
+
+    # Writes a refused import's refusals to the refusal file, one row each, and says where it is: the
+    # import's list when its refusal carries one, else the refusal alone. Does nothing otherwise.
+    $refusalList = {
+        param ([object]$Result)
+
+        if ($null -ne $Result -and $Result.PSObject.Properties.Name -contains 'Outcome' -and
+            $Result.Outcome -eq 'Refused') {
+            $refusalError = $null
+
+            if (@($Result.Refusal.PSObject.Properties.Name) -contains 'Exception') {
+                $refusalError = $Result.Refusal.Exception
+            }
+
+            $rows = @()
+
+            if ($null -ne $refusalError -and $refusalError.Data.Contains('GpoHammer.ImportRefusal')) {
+                $rows = @(foreach ($entry in @($refusalError.Data['GpoHammer.ImportRefusal'])) {
+                        & $refusalRow -RowKind $entry.Kind -RowName $entry.Name -RowId $entry.Id -RowError (
+                            $entry.Exception)
+                    })
+            } else {
+                $alone = $Result.Refusal
+
+                if ($null -ne $refusalError) {
+                    $alone = $refusalError
+                }
+
+                $rows = @(& $refusalRow -RowKind '' -RowName '' -RowId $null -RowError $alone)
+            }
+
+            $listPath = & $ops['RefusalFile'] -Row $rows
+            & $say -Tone 'Attention' -SayText "Every refusal is listed, one per row, in $listPath"
         }
     }
 
@@ -3176,6 +3263,7 @@ process {
         & $say -Tone 'Attention' -SayText ("Importing every GPO in $domainName ($gpoTotal), with its WMI " +
             'filters and links. This can take several minutes, with nothing shown until it is done.')
         $imported = & $ops['ImportDomain'] -Path $policy -Server $readServer -Domain $domainName
+        & $refusalList -Result $imported
         & $checkResult -Result $imported -StepName 'The domain import'
         $kinds = @($imported.File | ForEach-Object -Process { $_.Kind })
         $gpoCount = @($kinds | Where-Object -FilterScript { $_ -eq 'gpo' }).Count
@@ -3609,6 +3697,7 @@ process {
                 foreach ($gpoGuid in $rewrittenGpo) {
                     $againArgs = @{ Path = $policy; Server = $readServer; Domain = $domainName; Gpo = $gpoGuid }
                     $again = & $ops['ImportGpo'] @againArgs
+                    & $refusalList -Result $again
                     & $checkResult -Result $again -StepName "The import of GPO $gpoGuid again"
                 }
 

@@ -31,6 +31,7 @@ $script:BindingKind = [ordered]@{
 
 # A GUID as SYSVOL and the bindings file spell it.
 $script:BindingBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -40,6 +41,7 @@ $script:BindingBraced = {
 # whose names make one definition name, bound or not; WMI filter names are not checked. Each clash
 # by definition name, ordinally; within one, the GPO first by GUID paired with each of the others.
 $script:BindingClash = {
+    [CmdletBinding()]
     param ([object[]]$Container)
 
     $byId = @($Container | ForEach-Object -Process {

@@ -35,6 +35,7 @@ $script:FirewallRuleStringVersionPattern = '^v\d+\.\d+$'
 
 # One validated pair. Where names the string for a refusal; Kind picks the fields known.
 $script:FirewallRuleStringPair = {
+    [CmdletBinding()]
     param ([string]$Name, [string]$Value, [string]$Where, [string]$Kind)
 
     if (-not $script:FirewallRuleStringKnown[$Kind].Contains($Name)) {

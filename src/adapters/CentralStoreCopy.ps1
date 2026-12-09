@@ -17,6 +17,7 @@ $script:CentralStoreCopyFileName = 'central-store.json'
 
 # A domain's central store on one DC. A spec points it at TestDrive.
 $script:CentralStoreCopySysvol = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$DnsRoot)
 
     '\\{0}\SYSVOL\{1}\Policies\PolicyDefinitions' -f $Server, $DnsRoot
@@ -28,6 +29,7 @@ $script:CentralStoreCopySysvol = {
 # path; Sha256, lower-case hex. Sorted by Path, ordinal (decision 392 item 3). A language the store
 # lacks is refused.
 $script:CentralStoreCopyList = {
+    [CmdletBinding()]
     param ([string]$StorePath, [string[]]$Language)
 
     $root = (Resolve-Path -LiteralPath $StorePath).ProviderPath
@@ -65,6 +67,7 @@ $script:CentralStoreCopyList = {
 # The hash list's text (decision 392): camelCase keys, files one entry per line, LF line ends, no
 # timestamp, so copying the same files again writes the same bytes.
 $script:CentralStoreCopyText = {
+    [CmdletBinding()]
     param ([string]$Source, [string]$Server, [string[]]$Language, [object[]]$File)
 
     $json = { param ([object]$Value) ConvertTo-Json -InputObject $Value -Compress -Depth 4 }

@@ -41,6 +41,7 @@ $script:FdeployIniStub = [byte[]]@(
 # Whether an ini's bytes hold no setting (decision 525): no bytes, FF FE alone, or only blank lines
 # and section headers, as UTF-16LE after FF FE or as single-byte text without it.
 $script:FdeployIniNoSetting = {
+    [CmdletBinding()]
     param ([byte[]]$Byte)
 
     $text = if ($Byte.Length -ge 2 -and $Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) {
@@ -79,6 +80,7 @@ $script:FdeployIniZeroHome = '\\%HOMESHARE%%HOMEPATH%'
 # With VersionOneHeld true (an fdeploy1.ini is held, so no client reads fdeploy.ini), any bytes
 # read as Gpmc false; with false, other bytes are refused.
 $script:FdeployIniStubRead = {
+    [CmdletBinding()]
     param ([string]$Path, [bool]$VersionOneHeld)
 
     $stubPath = (Resolve-Path -LiteralPath $Path).ProviderPath
@@ -99,6 +101,7 @@ $script:FdeployIniStubRead = {
 # The lines are [FolderStatus], one name=flags line per folder, then one [name] section per line, each
 # line sid=path. Section order is free. Output folders follow redirected-folders.json's order.
 $script:FdeployIniVersionZero = {
+    [CmdletBinding()]
     param (
         [string[]]$FileLine,
         [int]$FirstLine,

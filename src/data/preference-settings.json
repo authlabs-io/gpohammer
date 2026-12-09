@@ -1,5 +1,5 @@
 {
-  "comment": "The preference setting types (project decisions 205, 206): each preference type read and written through one shared table, with its key under <side>.preferences, the sides captured, and each item kind captured (by element, as preference-types.json lists it; declared, the word a declaration names it by; sides, when GPMC offers it on fewer sides than its type). Every value is what probe-random and probe-random-02 held on 2026-10-28 (tests/fixtures/gpp/*/probe-random*.xml), probe-defaults-01 on 2026-10-29 (tests/fixtures/gpp/*/probe-defaults-01-*.xml), or a test domain's Services file, and every declared name and word is GPMC's dialog's, as its report (Get-GPOReport) spells it (decision 206): the actions captured; each Properties attribute in the order GPMC writes it, with what it holds (action: the item's action; text: any text; flag: 0 or 1; number: a decimal; choice: one of the codes its words name; fixed: the one value GPMC writes) and declared, its name in a declaration (a dotted name nests one map in another, Power Plan's pluggedIn and onBattery); words, the dialog's word for each code (a flag's for 1 and 0); invert, a flag declared as the dialog's opposite; scale, the written value per declared unit; absent, the word declared when GPMC writes none; optional when GPMC writes it only for some items; the item's name and status, as the first rule whose 'when' holds ('*' present, else the value written), {attribute} the attribute's value, {attribute:leaf} what follows its last backslash; its image, by action (create 0, replace 1, update 2, delete 3) or by an attribute's value, or null when GPMC writes none; together (all or none written), oneOf (exactly one written) and presentWhen (written exactly when 'when' holds); a list child, each field typed as a property is; and hidden targets GPMC writes on every item, first among its Filters, with filtersFirst when GPMC writes Filters before Properties. Anything else is refused by name.",
+  "comment": "The preference setting types (project decisions 205, 206): each preference type read and written through one shared table, with its key under <side>.preferences, the sides captured, and each item kind captured (by element, as preference-types.json lists it; declared, the word a declaration names it by; sides, when GPMC offers it on fewer sides than its type). Every value is what probe-random and probe-random-02 held on 2026-10-28 (tests/fixtures/gpp/*/probe-random*.xml), probe-defaults-01 on 2026-10-29 (tests/fixtures/gpp/*/probe-defaults-01-*.xml), or a test domain's Services file, and every declared name and word is GPMC's dialog's, as its report (Get-GPOReport) spells it (decision 206): the actions captured; each Properties attribute in the order GPMC writes it, with what it holds (action: the item's action; text: any text; flag: 0 or 1; number: a decimal; choice: one of the codes its words name; fixed: the one value GPMC writes) and declared, its name in a declaration (a dotted name nests one map in another, Power Plan's pluggedIn and onBattery); words, the dialog's word for each code (a flag's for 1 and 0); invert, a flag declared as the dialog's opposite; scale, the written value per declared unit; absent, the word declared when GPMC writes none; optional when GPMC writes it only for some items; the item's name and status, as the first rule whose 'when' holds ('*' present, else the value written), {attribute} the attribute's value, {attribute:leaf} what follows its last backslash; its image, by action (create 0, replace 1, update 2, delete 3) or by an attribute's value, or null when GPMC writes none; together (all or none written), oneOf (exactly one written) and presentWhen (written exactly when 'when' holds); a list child, each field typed as a property is; and hidden targets GPMC writes on every item, first among its Filters, with filtersFirst when GPMC writes Filters before Properties. A kind with a delete rule (decision 550, probe-gpp-delete-01) writes a Delete with only some of its properties: keeps, the attributes a Delete declares and holds as the others do (action aside); writes, each other attribute a Delete holds, with the value GPMC writes (as written, not declared); typed, a kept choice that a Delete may name only by typed text, never by one of its words. Every property in neither keeps nor writes is not written on a Delete, and a Delete has no list. A Delete declaring another field, or held with another value or attribute, is refused by name. Anything else is refused by name.",
   "types": [
     {
       "type": "DataSources",
@@ -9,7 +9,8 @@
         {
           "element": "DataSource",
           "declared": "dataSource",
-          "actions": [ "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "userDSN", "dsn", "driver" ], "writes": {} },
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "userDSN", "declared": "context", "kind": "flag", "words": { "1": "user", "0": "system" } },
@@ -92,7 +93,8 @@
           "element": "FileType",
           "declared": "fileType",
           "sides": [ "Machine" ],
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "fileExt" ], "writes": { "application": "", "configActions": "0" } },
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "fileExt", "declared": "fileExtension", "kind": "text" },
@@ -135,7 +137,8 @@
           "element": "OpenWith",
           "declared": "openWith",
           "sides": [ "User" ],
-          "actions": [ "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "fileExtension" ], "writes": {} },
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "fileExtension", "declared": "fileExtension", "kind": "text" },
@@ -239,7 +242,8 @@
         {
           "element": "Ini",
           "declared": "iniFile",
-          "actions": [ "replace", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "path", "section", "property" ], "writes": { "value": "" } },
           "properties": [
             { "name": "path", "declared": "filePath", "kind": "text" },
             { "name": "section", "declared": "sectionName", "kind": "text" },
@@ -261,7 +265,8 @@
         {
           "element": "DUN",
           "declared": "networkConnection",
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "user", "name" ], "writes": {} },
           "properties": [
             { "name": "action", "kind": "action" },
             {
@@ -280,7 +285,8 @@
         {
           "element": "VPN",
           "declared": "vpnConnection",
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "user", "name" ], "writes": { "dialFirst": "", "trayIcon": "0" } },
           "properties": [
             { "name": "action", "kind": "action" },
             {
@@ -311,7 +317,8 @@
         {
           "element": "NetShare",
           "declared": "networkShare",
-          "actions": [ "create", "replace", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "name" ], "writes": { "allRegular": "0", "allHidden": "0", "allAdminDrive": "0", "limitUsers": "NO_CHANGE", "abe": "NO_CHANGE" } },
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "name", "declared": "shareName", "kind": "text" },
@@ -346,7 +353,8 @@
               "when": { "allRegular": "1", "allHidden": "1", "allAdminDrive": "1" },
               "text": "All regular and hidden and drive-letter shares"
             },
-            { "when": { "path": "*" }, "text": "{name}" }
+            { "when": { "path": "*" }, "text": "{name}" },
+            { "when": { "action": "D" }, "text": "{name}" }
           ],
           "status": [],
           "image": { "by": "action" }
@@ -361,13 +369,39 @@
         {
           "element": "GlobalPowerOptionsV2",
           "declared": "powerPlan",
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": {
+            "keeps": [ "nameGuid" ],
+            "typed": [ "nameGuid" ],
+            "writes": {
+              "default": "0",
+              "requireWakePwdAC": "YES", "requireWakePwdDC": "YES",
+              "turnOffHDAC": "20", "turnOffHDDC": "10",
+              "sleepAfterAC": "15", "sleepAfterDC": "10",
+              "allowHybridSleepAC": "OFF", "allowHybridSleepDC": "OFF",
+              "hibernateAC": "0", "hibernateDC": "0",
+              "lidCloseAC": "SLEEP", "lidCloseDC": "SLEEP",
+              "pbActionAC": "SHUT_DOWN", "pbActionDC": "SHUT_DOWN",
+              "strtMenuActionAC": "DO_NOTHING", "strtMenuActionDC": "DO_NOTHING",
+              "linkPwrMgmtAC": "MODERATE", "linkPwrMgmtDC": "MAXIMUM",
+              "procStateMinAC": "5", "procStateMinDC": "5",
+              "procStateMaxAC": "100", "procStateMaxDC": "100",
+              "displayOffAC": "5", "displayOffDC": "3",
+              "adaptiveAC": "ON", "adaptiveDC": "ON",
+              "critBatActionAC": "DO_NOTHING", "critBatActionDC": "DO_NOTHING",
+              "lowBatteryLvlAC": "10", "lowBatteryLvlDC": "10",
+              "critBatteryLvlAC": "5", "critBatteryLvlDC": "5",
+              "lowBatteryNotAC": "OFF", "lowBatteryNotDC": "OFF",
+              "lowBatteryActionAC": "DO_NOTHING", "lowBatteryActionDC": "DO_NOTHING"
+            }
+          },
           "properties": [
             { "name": "action", "kind": "action" },
             {
               "name": "nameGuid",
               "declared": "name",
               "kind": "choice",
+              "other": "text",
               "words": {
                 "{381B4222-F694-41F0-9685-FF5BB260DF2E}": "balanced",
                 "{8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C}": "highPerformance",
@@ -560,7 +594,7 @@
           "element": "SharedPrinter",
           "declared": "sharedPrinter",
           "sides": [ "User" ],
-          "actions": [ "update", "delete" ],
+          "actions": [ "create", "replace", "update", "delete" ],
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "comment", "kind": "fixed", "value": "" },
@@ -580,7 +614,8 @@
         {
           "element": "PortPrinter",
           "declared": "tcpIpPrinter",
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "ipAddress" ], "writes": { "location": "", "localName": "", "comment": "", "default": "0", "skipLocal": "0", "useDNS": "0", "useIPv6": "0", "path": "", "deleteAll": "0" } },
           "properties": [
             { "name": "ipAddress", "declared": "ipAddress", "kind": "text" },
             { "name": "action", "kind": "action" },
@@ -617,7 +652,8 @@
         {
           "element": "LocalPrinter",
           "declared": "localPrinter",
-          "actions": [ "create", "update" ],
+          "actions": [ "create", "replace", "update", "delete" ],
+          "delete": { "keeps": [ "name" ], "writes": { "port": "", "path": "", "default": "0", "deleteAll": "0", "location": "", "comment": "" } },
           "properties": [
             { "name": "action", "kind": "action" },
             { "name": "name", "declared": "name", "kind": "text" },

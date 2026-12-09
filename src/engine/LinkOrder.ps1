@@ -32,11 +32,13 @@ $script:LinkOrderDanglingReason = 'links a GPO that no longer exists in the doma
 
 # A domain's DNS name, lower case, from its DC= distinguished name, and back (project decision 439).
 $script:LinkOrderDnsName = {
+    [CmdletBinding()]
     param ([string]$DomainDn)
 
     (($DomainDn -split ',' | ForEach-Object -Process { ($_ -split '=', 2)[1] }) -join '.').ToLowerInvariant()
 }
 $script:LinkOrderDomainDn = {
+    [CmdletBinding()]
     param ([string]$DnsName)
 
     ($DnsName.Split('.') | ForEach-Object -Process { 'DC=' + $_ }) -join ','
@@ -45,6 +47,7 @@ $script:LinkOrderDomainDn = {
 # A held link's subject: its definition name from the map, else its braced upper-case GUID, and
 # for another domain's GPO that domain's DNS name, a slash and the braced GUID (decision 439).
 $script:LinkOrderForeignSubject = {
+    [CmdletBinding()]
     param ([string]$DnsName, [guid]$GpoId)
 
     $DnsName.ToLowerInvariant() + '/{' + $GpoId.ToString().ToUpperInvariant() + '}'
@@ -54,6 +57,7 @@ $script:LinkOrderForeignSubject = {
 # scope's own domain by domain and gpoId is refused: an own GPO is named by its definition (decision
 # 439), so that the bindings stay its only link to a GPO.
 $script:LinkOrderWantedSubject = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Link, [string]$OwnDomainDn, [string]$LinkOrderName)
 
     if (-not $Link.Contains('domain')) {
@@ -84,6 +88,7 @@ $script:LinkOrderOptionReason = "holds 0, GPMC's form for not blocked; apply cle
 # The leftovers a scope holds, as GpoHammer.Cleanup objects, gPOptions first; with -Desired, only
 # those the declaration leaves in place (a declared link or Block Inheritance rewrites the attribute).
 $script:LinkOrderLeftover = {
+    [CmdletBinding()]
     param ([object]$Scope, [System.Collections.IDictionary]$Desired)
 
     $option = $Scope.LinkOrder.Option

@@ -55,6 +55,7 @@ $script:DeclarationTypeText = @{
 
 # A JSON pointer ('/computer/policies/0') as its unescaped segments.
 $script:DeclarationSegment = {
+    [CmdletBinding()]
     param ([string]$Pointer)
 
     if ($Pointer.Length -gt 1) {
@@ -66,6 +67,7 @@ $script:DeclarationSegment = {
 
 # The parsed value at a path of segments, or $null.
 $script:DeclarationValueAt = {
+    [CmdletBinding()]
     param ([object]$Content, [string[]]$Segment)
 
     $value = $Content
@@ -85,6 +87,7 @@ $script:DeclarationValueAt = {
 
 # The JSON Schema type of a parsed value.
 $script:DeclarationTypeOf = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($null -eq $Value) {
@@ -106,6 +109,7 @@ $script:DeclarationTypeOf = {
 
 # A path of segments as the admin reads it: computer.policies[2], counting list items from 1.
 $script:DeclarationLocation = {
+    [CmdletBinding()]
     param ([object]$Content, [string[]]$Segment)
 
     if ($Segment.Count -eq 0) {
@@ -135,6 +139,7 @@ $script:DeclarationLocation = {
 # The schema node an evaluation path names. A '$ref' segment follows the current node's local
 # reference ('#/$defs/...'), the only kind the schema uses.
 $script:DeclarationSchemaNode = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Schema, [string[]]$Segment)
 
     $node = $Schema
@@ -161,6 +166,7 @@ $script:DeclarationSchemaNode = {
 # segment is a map key, else the value's. A segment YamlDotNet cannot follow (a key powershell-yaml
 # retyped) leaves the position at the deepest node found.
 $script:DeclarationPosition = {
+    [CmdletBinding()]
     param ([object]$Root, [string[]]$Segment, [bool]$Key)
 
     $node = $Root
@@ -201,6 +207,7 @@ $script:DeclarationPosition = {
 
 # One schema error, reworded from its keyword and the schema node its evaluation path names.
 $script:DeclarationSchemaMessage = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Schema, [object]$Content, [string[]]$Instance,
         [string[]]$Evaluation, [string]$Keyword, [string]$Library)
 
@@ -235,7 +242,7 @@ $script:DeclarationSchemaMessage = {
     } elseif ($Keyword -eq 'minLength' -and (
             [object]::ReferenceEquals($node, $option['additionalProperties']) -or
             [object]::ReferenceEquals($node, $option['propertyNames']))) {
-        $optionProblem = 'needs every entry to have a non-empty name and non-empty text'
+        $optionProblem = 'needs every entry to have a non-empty name, and text (which may be empty)'
         $optionDepth = 2
         $useKey = [object]::ReferenceEquals($node, $option['propertyNames'])
     }
@@ -325,6 +332,7 @@ $script:DeclarationSchemaMessage = {
 # of the node in the file, Given the value found there and Allowed what may stand there, each null
 # when not known (project decisions 386, 390); Adr is set by the stage that collects the record.
 $script:DeclarationError = {
+    [CmdletBinding()]
     param ([int]$File, [string]$Path, [int]$Line, [int]$Column, [string]$Message, [object]$Pointer = $null,
         [object]$Given = $null, [object]$Allowed = $null)
 
@@ -350,6 +358,7 @@ $script:DeclarationError = {
 
 # A path of segments as an RFC 6901 JSON Pointer: '/computer/policies/0'.
 $script:DeclarationPointer = {
+    [CmdletBinding()]
     param ([string[]]$Segment)
 
     $pointer = ''
@@ -363,6 +372,7 @@ $script:DeclarationPointer = {
 
 # Sets each record's Adr, where no earlier stage set it.
 $script:DeclarationErrorAdr = {
+    [CmdletBinding()]
     param ([object[]]$Record, [string]$Adr)
 
     foreach ($item in $Record) {
@@ -374,6 +384,7 @@ $script:DeclarationErrorAdr = {
 
 # The refusal message for a list of error records.
 $script:DeclarationRefusal = {
+    [CmdletBinding()]
     param ([string]$Header, [object[]]$Record)
 
     $text = '{0} ({1} errors):' -f $Header, $Record.Count
@@ -390,6 +401,7 @@ $script:DeclarationRefusal = {
 # (measured on 0.4.12, 2026-10-18). YamlDotNet still holds both: it refuses only an exact repeat.
 # Emits one error record per later key, at its position.
 $script:DeclarationCaseDuplicate = {
+    [CmdletBinding()]
     param ([int]$File, [string]$Path, [object]$Root)
 
     $pending = [System.Collections.Generic.Stack[object]]::new()
@@ -437,6 +449,8 @@ $script:DeclarationCaseDuplicate = {
 # when installed, as Test-Prerequisite does: the settings file, offline validate and the watcher read
 # YAML before a run's prerequisite check (decision 412).
 $script:DeclarationYamlCheck = {
+    [CmdletBinding()]
+    param ()
     $yamlName = 'powershell-yaml'
     $loaded = @(Get-Module -Name $yamlName)
     $loadedText = 'none'
@@ -474,6 +488,7 @@ $script:DeclarationYamlCheck = {
 
 # A schema file, as the library evaluates it and as a tree the messages read.
 $script:DeclarationSchemaLoad = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     $schemaText = Get-Content -LiteralPath $Path -Raw
@@ -505,6 +520,7 @@ $script:DeclarationYamlTyped = [regex]::new('\d|true|false|inf|nan|null|' + [cha
 
 # A whole number as powershell-yaml gives it: an int when it fits, else a long, else the BigInteger.
 $script:DeclarationYamlWhole = {
+    [CmdletBinding()]
     param ([System.Numerics.BigInteger]$Number)
 
     $whole = $Number -as [int]
@@ -524,6 +540,7 @@ $script:DeclarationYamlWhole = {
 # yaml.org tag first; then, for a plain scalar, a boolean, a whole number, a decimal, a double or
 # null, in that order; else the text.
 $script:DeclarationYamlScalar = {
+    [CmdletBinding()]
     param ([YamlDotNet.RepresentationModel.YamlScalarNode]$Scalar)
 
     $text = $Scalar.Value
@@ -610,6 +627,7 @@ $script:DeclarationYamlScalar = {
 # an [ordered] dictionary, a sequence as a List[object], a scalar typed as above.
 # A mapping whose keys merged ignoring case goes into Merged, when given.
 $script:DeclarationYamlValue = {
+    [CmdletBinding()]
     param ([YamlDotNet.RepresentationModel.YamlNode]$Node, [object]$Merged = $null)
 
     if ($Node -is [YamlDotNet.RepresentationModel.YamlMappingNode]) {
@@ -651,6 +669,7 @@ $script:DeclarationYamlValue = {
 # A file's values. ConvertFrom-Yaml parses the text with a line feed added, which a kept block
 # scalar at the end ('|+') holds, so this parses the same text.
 $script:DeclarationYamlContent = {
+    [CmdletBinding()]
     param ([string]$Text, [object]$Merged = $null)
 
     $stream = [YamlDotNet.RepresentationModel.YamlStream]::new()
@@ -662,6 +681,7 @@ $script:DeclarationYamlContent = {
 }
 
 $script:DeclarationParse = {
+    [CmdletBinding()]
     param ([int]$File, [string]$Path, [object]$Reader, [object]$Text = $null, [bool]$Collect = $false)
 
     $atStart = @{
@@ -678,14 +698,14 @@ $script:DeclarationParse = {
     if ($null -eq $Text -and -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         $found.Add((& $script:DeclarationError @atStart -Message 'does not exist'))
     } else {
-        $text = $Text
+        $yamlSource = $Text
 
-        if ($null -eq $text) {
-            $text = Get-Content -LiteralPath $Path -Raw -Encoding 'utf8'
+        if ($null -eq $yamlSource) {
+            $yamlSource = Get-Content -LiteralPath $Path -Raw -Encoding 'utf8'
         }
 
-        if ($null -eq $text) {
-            $text = ''
+        if ($null -eq $yamlSource) {
+            $yamlSource = ''
         }
 
         # YamlDotNet's own parse, for node positions; powershell-yaml exposes none.
@@ -694,7 +714,7 @@ $script:DeclarationParse = {
         # The one catch here turns YamlDotNet's failure into a typed refusal, or into a record when
         # collecting (ADR-0006 rule 5).
         try {
-            $stream.Load([System.IO.StringReader]::new($text))
+            $stream.Load([System.IO.StringReader]::new($yamlSource))
         } catch {
             $cause = $_.Exception
 
@@ -748,7 +768,7 @@ $script:DeclarationParse = {
             # mapping the values merged can hold one, so the walk for its position runs only then
             # (decision 396).
             $mergedMap = [System.Collections.Generic.List[object]]::new()
-            $content = & $script:DeclarationYamlContent -Text $text -Merged $mergedMap
+            $content = & $script:DeclarationYamlContent -Text $yamlSource -Merged $mergedMap
             $repeated = @()
 
             if ($mergedMap.Count -gt 0) {
@@ -774,6 +794,7 @@ $script:DeclarationParse = {
 
 # Every schema error in one parsed file (the third way), reworded, as error records.
 $script:DeclarationSchemaError = {
+    [CmdletBinding()]
     param ([object]$Loaded, [object]$Entry)
 
     $json = ConvertTo-Json -InputObject $Entry.Content -Depth 100 -Compress
@@ -829,6 +850,7 @@ $script:DeclarationSchemaError = {
 # its file name (ADR-0004), and no ADMX policy, raw registry setting or link given twice (PRD-0006
 # decisions 3, 4 and 10). Emits error records.
 $script:DeclarationDuplicate = {
+    [CmdletBinding()]
     param ([int]$File, [string]$Path, [object]$Content, [object]$Root, [string]$Name)
 
     # Each list to check: where it sits, and the field that names an entry.
@@ -870,6 +892,10 @@ $script:DeclarationDuplicate = {
                 ([guid][string]$entry['gpoId']).ToString('B').ToUpperInvariant()
             } elseif ($list.Field -eq 'key' -and $entry.Contains('value')) {
                 $identity += "`nvalue:" + $entry['value']
+            } elseif ($list.Field -eq 'key' -and $entry.Contains('clearValues')) {
+                $identity += "`nclearValues"
+            } elseif ($list.Field -eq 'key' -and $entry.Contains('deleteSubkeys')) {
+                $identity += "`ndeleteSubkeys"
             } elseif ($list.Field -eq 'key') {
                 $identity += "`nkey"
             }
@@ -914,6 +940,7 @@ $script:DeclarationDuplicate = {
 # File index of each parse with an error. Text maps a path to the text that stands in for it (a
 # draft). Collect keeps going past a YAML syntax error (validate, project decision 261).
 $script:DeclarationReadAll = {
+    [CmdletBinding()]
     param ([string[]]$Path, [System.Collections.IDictionary]$Text = @{}, [bool]$Collect = $false)
 
     $loaded = & $script:DeclarationSchemaLoad -Path $script:DeclarationSchemaPath
@@ -973,6 +1000,7 @@ $script:DeclarationReadAll = {
 # its YAML node tree; Content) once every file has passed. Any error, in any file, refuses them all
 # together. Get-Declaration and Get-DeclarationSet share it: the set's checks across files need Root.
 $script:DeclarationRead = {
+    [CmdletBinding()]
     param ([string[]]$Path)
 
     $all = & $script:DeclarationReadAll -Path $Path
@@ -988,6 +1016,7 @@ $script:DeclarationRead = {
 
 # One file's parse as the GpoHammer.Declaration Get-Declaration emits.
 $script:DeclarationObject = {
+    [CmdletBinding()]
     param ([object]$Entry)
 
     [pscustomobject]@{
@@ -1063,6 +1092,7 @@ function Get-Declaration {
 # exactly, integers equal in value whatever their type, booleans equal. A commented value is compared
 # as its value: the reader ignores comments.
 $script:DeclarationSame = {
+    [CmdletBinding()]
     param ([object]$Written, [object]$Read, [string]$Location)
 
     $where = $Location
@@ -1128,6 +1158,7 @@ $script:DeclarationSame = {
 # Writes text to a file as UTF-8 without a BOM, creating its folder. With New, refuses a file that
 # already exists, at the moment of creation.
 $script:DeclarationWrite = {
+    [CmdletBinding()]
     param (
         [System.Management.Automation.PSCmdlet]$Cmdlet, [string]$Path, [string]$Text, [bool]$New, [string]$Adr,
         [byte[]]$Byte

@@ -27,6 +27,7 @@ $script:ResultTableAdmxSeparator = ' > '
 
 # A kind or an action as a tag: [GPO], [WMI-FILTER], [CHANGE].
 $script:ResultTableTag = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     '[' + $Text.ToUpperInvariant() + ']'
@@ -34,6 +35,7 @@ $script:ResultTableTag = {
 
 # One value line: the old and new values, or the value alone when they are the same.
 $script:ResultTablePair = {
+    [CmdletBinding()]
     param ([string]$Label, [string]$Old, [string]$New)
 
     $text = if ($Old -ceq $New) { $New } else { "$Old$script:ResultTableArrow$New" }
@@ -43,6 +45,7 @@ $script:ResultTablePair = {
 
 # A count with its noun, plural unless one.
 $script:ResultTableCount = {
+    [CmdletBinding()]
     param ([int]$Count, [string]$Noun)
 
     if ($Count -eq 1) { "1 $Noun" } else { "$Count ${Noun}s" }
@@ -50,6 +53,7 @@ $script:ResultTableCount = {
 
 # A GUID as SYSVOL and the bindings file spell it.
 $script:ResultTableBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -57,6 +61,7 @@ $script:ResultTableBraced = {
 
 # The first line: what ran, where, and how it ended.
 $script:ResultTableHeader = {
+    [CmdletBinding()]
     param ([string]$Verb, [string]$Path, [string]$Preposition, [object]$Result)
 
     $where = if ([string]::IsNullOrEmpty($Result.Server)) { $Path } else { "$Path $Preposition $($Result.Server)" }
@@ -71,6 +76,7 @@ $script:ResultTableHeader = {
 
 # Registry.pol data, as its type reads it (MS-GPREG 2.2.1).
 $script:ResultTableData = {
+    [CmdletBinding()]
     param ([object]$Record)
 
     [byte[]]$data = $Record.Data
@@ -92,6 +98,7 @@ $script:ResultTableData = {
 
 # One side of a drift item, in its part's short form.
 $script:ResultTableValue = {
+    [CmdletBinding()]
     param ([string]$Part, [object]$Value)
 
     if ($null -eq $Value) {
@@ -585,6 +592,7 @@ $script:ResultTableValue = {
 # An ADMX element's value as New-AdmxElementValue normalises it: text in quotes, so an empty one
 # shows; a boolean as YAML writes it; a list joined; an explicit-value list as its pairs.
 $script:ResultTableElement = {
+    [CmdletBinding()]
     param ([object]$Value)
 
     if ($null -eq $Value) {
@@ -603,11 +611,22 @@ $script:ResultTableElement = {
 }
 
 # An ADMX policy item's subject and values (decision 97 item 1): the GPMC path and the policy's
-# name, both from its display text; then its state and every element by ID, in ADMX order.
+# name, both from its display text; then its state and every element by ID, in ADMX order. A
+# Current that is a list of Registry.pol records (no whole policy in the live file, decision 543
+# item 2) shows as 'not a whole policy', the declared elements, then each live record.
 $script:ResultTablePolicy = {
+    [CmdletBinding()]
     param ([object]$Current, [object]$Desired)
 
-    $either = if ($null -eq $Current) { $Desired } else { $Current }
+    $liveRecords = @()
+    $policyHeld = $Current
+
+    if ($Current -is [System.Array]) {
+        $liveRecords = $Current
+        $policyHeld = $null
+    }
+
+    $either = if ($null -eq $policyHeld) { $Desired } else { $policyHeld }
     $display = [string]$either.Display
     $last = $display.LastIndexOf($script:ResultTableAdmxSeparator, [StringComparison]::Ordinal)
     $path = $script:ResultTableAdmxRoot
@@ -620,7 +639,7 @@ $script:ResultTablePolicy = {
 
     $ids = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($side in @($Current, $Desired) | Where-Object -FilterScript { $null -ne $_ }) {
+    foreach ($side in @($policyHeld, $Desired) | Where-Object -FilterScript { $null -ne $_ }) {
         foreach ($id in $side.Element.Keys) {
             if (-not $ids.Contains($id)) {
                 $ids.Add($id)
@@ -628,17 +647,37 @@ $script:ResultTablePolicy = {
         }
     }
 
-    $state = @(foreach ($side in $Current, $Desired) {
+    $state = @(foreach ($side in $policyHeld, $Desired) {
             if ($null -eq $side) { $script:ResultTableNone } else { [string]$side.State }
         })
+
+    if ($liveRecords.Count -gt 0) {
+        $state[0] = 'not a whole policy'
+    }
+
     $values = @(
         & $script:ResultTablePair -Label 'state' -Old $state[0] -New $state[1]
 
         foreach ($id in $ids) {
-            $element = @(foreach ($side in $Current, $Desired) {
+            $element = @(foreach ($side in $policyHeld, $Desired) {
                     & $script:ResultTableElement -Value $(if ($null -ne $side) { $side.Element[$id] })
                 })
+
+            if ($liveRecords.Count -gt 0) {
+                $element[0] = $element[1]
+            }
+
             & $script:ResultTablePair -Label $id -Old $element[0] -New $element[1]
+        }
+
+        foreach ($record in $liveRecords) {
+            $recordName = $record.Key
+
+            if ($record.Value.Length -gt 0) {
+                $recordName = "$($record.Key) : $($record.Value)"
+            }
+
+            "live record: $recordName $(& $script:ResultTableValue -Part 'computer.registry' -Value $record)"
         }
     )
 
@@ -648,6 +687,7 @@ $script:ResultTablePolicy = {
 # One item (decision 97 item 5): its head alone, its subject one step in, then its values, cleanup
 # and note one step further, so every values line starts in one column.
 $script:ResultTableItem = {
+    [CmdletBinding()]
     param ([string]$Head, [string[]]$Subject, [string[]]$Value, [string]$Cleanup, [string]$Note)
 
     "$script:ResultTableIndent$Head"
@@ -671,6 +711,7 @@ $script:ResultTableItem = {
 
 # The heading of a group: its kind as a tag, then the definition name.
 $script:ResultTableHeading = {
+    [CmdletBinding()]
     param ([object]$Item)
 
     "$(& $script:ResultTableTag -Text $Item.Kind) $($Item.Definition)"
@@ -678,6 +719,7 @@ $script:ResultTableHeading = {
 
 # The groups of a list, by kind and definition, in the order each first appears.
 $script:ResultTableGroup = {
+    [CmdletBinding()]
     param ([object[]]$Item)
 
     $groups = [ordered]@{}
@@ -702,6 +744,7 @@ $script:ResultTableGroup = {
 # the keys added and removed under SystemCertificates, not some thirty full key paths twice. Keys
 # compare ignoring case, as Compare-Certificate's sets do.
 $script:ResultTableKeyOnly = {
+    [CmdletBinding()]
     param ([object]$HeldKey, [object]$WantedKey)
 
     $short = { param ([string]$Key) $Key -replace '^Software\\Policies\\Microsoft\\SystemCertificates\\', '' }
@@ -724,6 +767,7 @@ $script:ResultTableKeyOnly = {
 }
 
 $script:ResultTableDrift = {
+    [CmdletBinding()]
     param ([System.Collections.IDictionary]$Grouped, [hashtable]$DisplayName)
 
     foreach ($group in $Grouped.Values) {
@@ -775,6 +819,7 @@ $script:ResultTableDrift = {
 
 # Text wrapped at the table's width on spaces, each line after the first indented 4 more.
 $script:ResultTableWrap = {
+    [CmdletBinding()]
     param ([string]$Text)
 
     $line = ''
@@ -798,6 +843,7 @@ $script:ResultTableWrap = {
 # A mirror result's table (PRD-0038): the header, what changed in policy/, the GPOs the account cannot read
 # and the notes. A refused result is its header alone.
 $script:ResultTableMirror = {
+    [CmdletBinding()]
     param ([object]$Result)
 
     $headerArgs = @{ Verb = 'Mirror'; Path = $Result.Path; Preposition = 'from'; Result = $Result }
@@ -859,6 +905,7 @@ $script:ResultTableMirror = {
 
 # A validation result's table (decision 391).
 $script:ResultTableValidation = {
+    [CmdletBinding()]
     param ([object]$Result)
 
     $outcome = $Result.Outcome

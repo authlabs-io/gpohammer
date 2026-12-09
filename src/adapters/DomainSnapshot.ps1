@@ -16,6 +16,7 @@ $script:DomainSnapshotAdr = 'docs/adr/0005-sysvol-write-model.md'
 # The SIDs of one access list, as SDDL, in order. RawSecurityDescriptor turns SDDL's aliases into
 # SIDs through this machine's own domain, which is the domain read: the account is a member of it.
 $script:DomainSnapshotSid = {
+    [CmdletBinding()]
     param ([string]$Sddl)
 
     $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new($Sddl)
@@ -52,6 +53,7 @@ $script:DomainSnapshotPrinterAttribute = @('uNCName', 'serverName', 'printerName
 # dropped (project decision 40). An object at or below a GPO in $Skip, one the account cannot read
 # that a mirror skips (PRD-0038), is left out before any check.
 $script:DomainSnapshotPolicyObject = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Policies, [string[]]$Skip = @())
 
     $adr = $script:WiredPolicyAdr
@@ -95,6 +97,7 @@ $script:DomainSnapshotPolicyObject = {
 
 # Refuses an object of that search the account cannot read, and a Windows XP wireless policy.
 $script:DomainSnapshotPolicyCheck = {
+    [CmdletBinding()]
     param ([string]$Server, [object[]]$Item)
 
     $adr = $script:WiredPolicyAdr
@@ -117,6 +120,7 @@ $script:DomainSnapshotPolicyCheck = {
 
 # Each container's index in the snapshot, by GPO GUID.
 $script:DomainSnapshotIndex = {
+    [CmdletBinding()]
     param ([object[]]$Container)
 
     $at = @{}
@@ -133,6 +137,7 @@ $script:DomainSnapshotIndex = {
 # name outside its path, beside a second in one GPO, and with a name that needs RDN escaping; the
 # engine's reader reads the rest.
 $script:DomainSnapshotNetworkPolicy = {
+    [CmdletBinding()]
     param ([hashtable]$Kind, [string]$Policies, [object[]]$Item, [object[]]$Container)
 
     $adr = $script:WiredPolicyAdr
@@ -201,6 +206,7 @@ $script:DomainSnapshotNetworkPolicy = {
 # connection outside a side's PushedPrinterConnections, another class inside it, and one path twice
 # on a side (decision 314); the engine reads the rest.
 $script:DomainSnapshotDeployedPrinter = {
+    [CmdletBinding()]
     param ([object[]]$Item, [string]$Policies, [object[]]$Container)
 
     $adr = $script:DeployedPrinterAdr
@@ -324,6 +330,7 @@ $script:DomainSnapshotDeployedPrinter = {
 
 # The search's objects checked and read: Wired, Wireless and Printer, each in the containers' order.
 $script:DomainSnapshotPolicy = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Policies, [object[]]$Item, [object[]]$Container)
 
     & $script:DomainSnapshotPolicyCheck -Server $Server -Item $Item
@@ -340,6 +347,7 @@ $script:DomainSnapshotPolicy = {
 # with its own objects alone, and one already refused is not read, so its objects are not called
 # misplaced. Every object below no GPO the snapshot holds is checked by itself, for no GPO.
 $script:DomainSnapshotPolicyKept = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Policies, [object[]]$Item, [object[]]$Container, [object]$Refusal)
 
     $at = & $script:DomainSnapshotIndex -Container $Container
@@ -412,6 +420,7 @@ $script:DomainSnapshotPolicyKept = {
 # (decision 540). After a refusal the server's SYSVOL must still answer, or the run stops there:
 # otherwise every GPO would be listed for one fault.
 $script:DomainSnapshotTemplateKept = {
+    [CmdletBinding()]
     param ([string]$Server, [string]$Domain, [object[]]$Container, [object]$Refusal)
 
     $held = [object[]]::new($Container.Count)
@@ -453,6 +462,7 @@ $script:DomainSnapshotTemplateKept = {
 # Adds to Found every SID one GPO's permissions and content hold, and to Place each OU and site its
 # preference targets name. Run through ImportContentNamed, so a refusal names the GPO.
 $script:DomainSnapshotFound = {
+    [CmdletBinding()]
     param ([object]$Container, [object]$Template, [string]$DomainSid, [object]$Found, [object]$Place)
 
     $Found.AddRange([string[]]@(& $script:DomainSnapshotSid -Sddl $Container.AccessList))

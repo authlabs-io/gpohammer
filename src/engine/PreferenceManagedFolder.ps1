@@ -62,6 +62,7 @@ $script:PreferenceManagedFolderField = @(
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceManagedFolderValue = {
+    [CmdletBinding()]
     param ([object]$Node, [string]$Name)
 
     $found = $null
@@ -77,6 +78,7 @@ $script:PreferenceManagedFolderValue = {
 
 # The last part of a path: the name and status GPMC gives an item.
 $script:PreferenceManagedFolderLeaf = {
+    [CmdletBinding()]
     param ([string]$Path)
 
     @($Path -split '\\')[-1]
@@ -84,6 +86,7 @@ $script:PreferenceManagedFolderLeaf = {
 
 # A field's property name: the declared key with its first letter in upper case.
 $script:PreferenceManagedFolderKey = {
+    [CmdletBinding()]
     param ([string]$Name)
 
     $Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1)
@@ -92,6 +95,7 @@ $script:PreferenceManagedFolderKey = {
 # One managed folder, in the shape both reads give. Image is the one GPMC writes for the action
 # (decision 167).
 $script:PreferenceManagedFolderNew = {
+    [CmdletBinding()]
     param ([int]$Position, [System.Collections.IDictionary]$Field, [object]$Item)
 
     $image = @($script:PreferenceManagedFolderAction | Where-Object -FilterScript {
@@ -115,6 +119,7 @@ $script:PreferenceManagedFolderNew = {
         $folder[$key] = $Field[$key]
     }
 
+    $folder['Rewrite'] = $Field['Rewrite']
     $folder['Item'] = $Item
     [pscustomobject]$folder
 }
@@ -123,6 +128,7 @@ $script:PreferenceManagedFolderNew = {
 # they mean, so two are equal exactly when they mean the same. Image is not a field: it follows the
 # action.
 $script:PreferenceManagedFolderMeaning = {
+    [CmdletBinding()]
     param ([object]$ManagedFolder)
 
     $fields = [ordered]@{ Action = $ManagedFolder.Action; Path = $ManagedFolder.Path }
@@ -144,6 +150,7 @@ $script:PreferenceManagedFolderMeaning = {
 
 # How a drift item names a managed folder: its path and its position.
 $script:PreferenceManagedFolderSubject = {
+    [CmdletBinding()]
     param ([object]$ManagedFolder)
 
     "$($ManagedFolder.Path) at $($ManagedFolder.Position)"
@@ -151,6 +158,7 @@ $script:PreferenceManagedFolderSubject = {
 
 # A new Folder item for a declared managed folder, stamped as GPMC stamps an item it saves.
 $script:PreferenceManagedFolderNode = {
+    [CmdletBinding()]
     param ([object]$ManagedFolder, [string]$Uid, [string]$Changed)
 
     $kind = @(@($script:PreferenceFileData.types | Where-Object -FilterScript {
@@ -259,14 +267,16 @@ function Get-PreferenceManagedFolder {
             DeleteAllFilesInTheFolders, AllowDeletionOfReadOnlyFilesFolders,
             IgnoreErrorsForFilesFoldersThatCannotBeDeleted; null for create and update), ReadOnly,
             Hidden and Archive (null for delete), Description (decision 151), StopOnError,
-            RunAsUser, RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget) and Item,
-            the GpoHammer.PreferenceItem it was read from. The path is read as held, whitespace at
-            an edge included (decision 154).
+            RunAsUser, RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget), Rewrite
+            and Item, the GpoHammer.PreferenceItem it was read from. The path is read as held,
+            whitespace at an edge included (decision 154). An update holding delete options, which a
+            client ignores, reads as GPMC writes it: Rewrite gives the cleanup reason and Item is
+            without them (decision 553); Rewrite is null otherwise.
 
             Only what the Folders probe captured is read. Refused, Category Codec, naming the file
             and item: an attribute or child not captured (a disabled item); what
             Get-PreferenceTarget refuses; a hidden target (decision 143); a Properties attribute not
-            captured, or missing; a delete option on a create or update, or none on a replace or
+            captured, or missing; a delete option on a create, or none on a replace or
             delete; an action not captured; no image; a path that is empty; an attribute not 0 or
             1; a name or status other than the path's last part; Remove this item when it is no
             longer applied without Replace or with apply once; and userContext, removePolicy or
@@ -388,11 +398,16 @@ function Get-PreferenceManagedFolder {
                 & $refuse -Text 'has an empty path'
             }
 
-            # Decision 156: GPMC writes the delete options for Replace and Delete alone.
+            # Decision 156: GPMC writes the delete options for Replace and Delete alone. Decision 553: a
+            # client ignores them on Update, so an Update holding them reads as GPMC's, with a cleanup.
+            $ignored = [System.Collections.Generic.List[string]]::new()
+
             foreach ($written in $script:PreferenceManagedFolderDeleteOption.Values) {
                 $present = $null -ne (& $value -Of $held -Name $written)
 
-                if ($present -and -not $hasOptions) {
+                if ($present -and $action.Name -ceq 'update') {
+                    $ignored.Add($written)
+                } elseif ($present -and -not $hasOptions) {
                     & $refuse -Text "has $written for action $code; GPMC writes it for Replace and Delete alone"
                 }
 
@@ -453,7 +468,16 @@ function Get-PreferenceManagedFolder {
                 $field['Archive'] = $flags['archive']
             }
 
-            & $script:PreferenceManagedFolderNew -Position $item.Position -Field $field -Item $item
+            $kept = $item
+
+            if ($ignored.Count -gt 0) {
+                $field['Rewrite'] = (
+                    "has $($ignored -join ', ') on Update, which a client ignores; apply writes it as GPMC does," +
+                    ' without them')
+                $kept = & $script:PreferenceFileEngineDropped -Item $item -Name $ignored.ToArray()
+            }
+
+            & $script:PreferenceManagedFolderNew -Position $item.Position -Field $field -Item $kept
         }
     }
 }

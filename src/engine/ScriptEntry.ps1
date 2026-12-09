@@ -19,6 +19,7 @@ $script:ScriptEntryFile = @{ scripts = 'scripts.ini'; powerShellScripts = 'psscr
 
 # The script entries a scripts ini lists for one script event; none for a missing ini.
 $script:ScriptEntryOf = {
+    [CmdletBinding()]
     param ([object]$Ini, [string]$Of)
 
     if ($null -ne $Ini) {

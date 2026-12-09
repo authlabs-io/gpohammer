@@ -30,6 +30,7 @@ $script:DriftOrphan = @{
 # An orphan's one drift item (project decision 117): a Remove, Subject and Current its object's name,
 # or its braced GUID with a cleanup when the domain no longer holds it.
 $script:DriftOrphanItem = {
+    [CmdletBinding()]
     param ([object]$Binding)
 
     $about = $script:DriftOrphan[[string]$Binding.Kind]
@@ -55,6 +56,7 @@ $script:DriftUnboundNote = 'no definition binds this GPO, so it is not managed; 
 
 # A GUID as SYSVOL and the bindings file spell it.
 $script:DriftBraced = {
+    [CmdletBinding()]
     param ([guid]$Id)
 
     '{' + $Id.ToString().ToUpperInvariant() + '}'
@@ -63,6 +65,7 @@ $script:DriftBraced = {
 # The filter a gPCWQLFilter points at, '[<domain>;{GUID};0]' (MS-GPOL 2.2.2), as its ID; null for
 # none. Anything else is refused: the container adapter returns the attribute as stored.
 $script:DriftFilterId = {
+    [CmdletBinding()]
     param ([string]$Reference, [string]$Gpo)
 
     if (-not [string]::IsNullOrEmpty($Reference)) {
@@ -83,6 +86,7 @@ $script:DriftFilterId = {
 # Admins is the forest root's -519, also in a child domain, where New-GPO grants the root's (project
 # decision 431); any other difference shows in apply's re-compare.
 $script:DriftNewGpo = {
+    [CmdletBinding()]
     param ([string]$DisplayName, [string]$ForestRootSid)
 
     $admins = "$ForestRootSid-519"
@@ -147,6 +151,7 @@ $script:DriftNewGpo = {
 # (decision 205), each side's scripts (PRD-0014), its advanced audit policy (PRD-0020), then its
 # empty content files.
 $script:DriftGpo = {
+    [CmdletBinding()]
     param ([string]$Name, [object]$Declaration, [object]$Container, [object]$Template, [object]$Snapshot,
         [System.Collections.IDictionary]$FilterName, [System.Collections.IDictionary]$CertificateFile,
         [System.Collections.IDictionary]$ScriptFile, [object]$WiredPolicy, [object]$WirelessPolicy,
