@@ -155,7 +155,7 @@
           "sides": [ "User" ],
           "actions": null,
           "properties": [
-            { "name": "alwaysShowIcons", "declared": "alwaysShowIconsNeverThumbnails", "kind": "flag" },
+            { "name": "alwaysShowIcons", "declared": "alwaysShowIconsNeverThumbnails", "kind": "flag", "optional": true },
             { "name": "alwaysShowMenus", "declared": "alwaysShowMenus", "kind": "flag" },
             { "name": "displayIconThumb", "declared": "displayFileIconOnThumbnails", "kind": "flag" },
             { "name": "displayFileSize", "declared": "displayFileSizeInFolderTips", "kind": "flag" },
@@ -546,7 +546,7 @@
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             }
           ],
-          "name": [ { "text": "Power Plan (At least Windows 7)" } ],
+          "name": [ { "text": "Power Plan (At least Windows 7)", "older": [ "Power Plan (Windows Vista and later)" ] } ],
           "status": [],
           "image": { "by": "action" },
           "filtersFirst": true,

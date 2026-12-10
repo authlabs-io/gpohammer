@@ -106,8 +106,8 @@ $script:PreferenceFileEngineCleanup = {
     }
 
     if ($null -ne $Held.PSObject.Properties['Item'] -and $null -ne $Held.Item) {
-        foreach ($filterName in @(& $script:PreferenceFileEngineFilterName -Node $Held.Item.Node)) {
-            $reasons.Add("An IP address range target has filterName '$filterName', which GPMC does not write " +
+        foreach ($ignored in @(& $script:PreferenceFileEngineFilterName -Node $Held.Item.Node)) {
+            $reasons.Add("An IP address range target has $ignored, which GPMC does not write " +
                 'and a client ignores; apply writes the target without it')
         }
     }
@@ -117,7 +117,8 @@ $script:PreferenceFileEngineCleanup = {
     }
 }
 
-# The filterName values on a node's IP address range targets, at any depth, in document order. GPMC
+# The filterName and filterInfo attributes ("name 'value'") on a node's
+# IP address range targets, at any depth, in document order. GPMC
 # writes no filterName and a client ignores it (decision 554), so a held one is a cleanup.
 $script:PreferenceFileEngineFilterName = {
     [CmdletBinding()]
@@ -126,8 +127,8 @@ $script:PreferenceFileEngineFilterName = {
     foreach ($child in @($Node.Child)) {
         if ($child.Name -ceq 'FilterIpRange') {
             foreach ($attribute in @($child.Attribute)) {
-                if ($attribute.Name -ceq 'filterName') {
-                    [string]$attribute.Value
+                if ($attribute.Name -ceq 'filterName' -or $attribute.Name -ceq 'filterInfo') {
+                    "$($attribute.Name) '$($attribute.Value)'"
                 }
             }
         }
@@ -144,7 +145,9 @@ $script:PreferenceFileEngineNoFilterName = {
     $copy = $Node.PSObject.Copy()
 
     if ($Node.Name -ceq 'FilterIpRange') {
-        $copy.Attribute = @($Node.Attribute | Where-Object -FilterScript { $_.Name -cne 'filterName' })
+        $copy.Attribute = @($Node.Attribute | Where-Object -FilterScript {
+                $_.Name -cne 'filterName' -and $_.Name -cne 'filterInfo'
+            })
     }
 
     $copy.Child = @(foreach ($child in @($Node.Child)) {
@@ -203,12 +206,84 @@ $script:PreferenceFileEngineKept = {
     }
 }
 
+# Whether an item, held or declared, is disabled (decision 565 item 2): a client skips it. Not part
+# of its meaning, so a disabled change alone pairs the two and keeps the held item's uid and changed.
+$script:PreferenceFileEngineDisabled = {
+    [CmdletBinding()]
+    param ([object]$Of)
+
+    $null -ne $Of -and $null -ne $Of.PSObject.Properties['Disabled'] -and [bool]$Of.Disabled
+}
+
+# A preference item as apply writes it disabled or not: GPMC writes disabled="1" as the item
+# element's last attribute, after uid, and does not change changed (decision 565 item 2). An item
+# already so is returned as it is.
+$script:PreferenceFileEngineDisabledItem = {
+    [CmdletBinding()]
+    param ([object]$Item, [bool]$Disabled)
+
+    $written = $false
+
+    foreach ($attribute in @($Item.Node.Attribute)) {
+        if ($attribute.Name -ceq 'disabled') {
+            $written = $true
+        }
+    }
+
+    if ($written -eq $Disabled) {
+        $Item
+    } else {
+        $node = $Item.Node.PSObject.Copy()
+        $node.Attribute = @(
+            $Item.Node.Attribute | Where-Object -FilterScript { $_.Name -cne 'disabled' }
+
+            if ($Disabled) {
+                [pscustomobject]@{ PSTypeName = 'GpoHammer.PreferenceAttribute'; Name = 'disabled'; Value = '1' }
+            }
+        )
+        $kept = $Item.PSObject.Copy()
+        $kept.Node = $node
+        $kept
+    }
+}
+
+# A held item's declaration as import writes it: disabled: true, when the item is disabled, before
+# its Common tab (description, then options), as the schema lists it; an enabled item has none
+# (decision 565 item 2). An entry that already states disabled is returned as it is.
+$script:PreferenceFileEngineDisabledEntry = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Entry, [object]$Item)
+
+    if ($Entry.Contains('disabled') -or -not (& $script:PreferenceFileEngineDisabled -Of $Item)) {
+        $Entry
+    } else {
+        $withDisabled = [ordered]@{}
+        $placed = $false
+
+        foreach ($key in @($Entry.Keys)) {
+            if (-not $placed -and $key -cin 'description', 'options', 'preferenceTargets', 'targets') {
+                $withDisabled['disabled'] = $true
+                $placed = $true
+            }
+
+            $withDisabled[$key] = $Entry[$key]
+        }
+
+        if (-not $placed) {
+            $withDisabled['disabled'] = $true
+        }
+
+        $withDisabled
+    }
+}
+
 # The drift items for two lists of one type's items, paired by meaning: a Remove for each held item
 # not paired, an Add for each declared one, in the order of the merged list. Between two pairs, the
 # held items removed come before the declared items added; a pair whose held image GPMC would not
 # write, or whose read stripped a dead SID, is a Change with that cleanup (decision 167, ADR-0009
-# rule 7). No item carries a note (decision 133) but an
-# Add whose DesiredNote is given and not empty (decision 181).
+# rule 7); a pair disabled on one side only is a Change with a note saying which (decision 565 item
+# 2). No other item carries a note (decision 133) but an Add whose DesiredNote is given and not
+# empty (decision 181).
 $script:PreferenceFileEngineDrift = {
     [CmdletBinding()]
     param ([hashtable]$Where, [object[]]$Current, [object[]]$Desired, [string[]]$CurrentMeaning,
@@ -255,9 +330,22 @@ $script:PreferenceFileEngineDrift = {
             & $add
             $held = $Current[$column]
             $reason = & $script:PreferenceFileEngineCleanup -Held $held
+            $heldDisabled = & $script:PreferenceFileEngineDisabled -Of $held
+            $changeArgs = @{ Current = $held; Desired = $Desired[$row] }
+
+            if ($heldDisabled -ne (& $script:PreferenceFileEngineDisabled -Of $Desired[$row])) {
+                $changeArgs['Note'] = if ($heldDisabled) {
+                    'Disabled in the GPO and enabled in the definition; apply enables it'
+                } else {
+                    'Enabled in the GPO and disabled in the definition; apply disables it'
+                }
+            }
 
             if ($null -ne $reason) {
-                $changeArgs = @{ Current = $held; Desired = $Desired[$row]; Cleanup = $reason }
+                $changeArgs['Cleanup'] = $reason
+            }
+
+            if ($changeArgs.Count -gt 2) {
                 New-DriftItem @place -Subject $heldSubject[$column] -Action Change @changeArgs
             }
 
@@ -277,12 +365,13 @@ $script:PreferenceFileEngineOption = @('stopOnError', 'runAsUser', 'removeWhenNo
 # A held item's Common tab, as every type's probes captured it: Description (decision 151), Stop on
 # error, Run in logged-on user's context, Remove this item when it is no longer applied (with
 # Replace alone), and its targets and apply once through the targeting layer. Refuse names the item;
-# Type names the preference type, for a hidden target (decision 143). ZeroOff also reads
-# userContext and removePolicy written 0 as off, as a test domain's Scheduled Tasks hold them (decision 187).
+# Type names the preference type, for a hidden target (decision 143). userContext and removePolicy
+# written 0 read as off, for every type, as a client writes them (decisions 187, 565). disabled is
+# absent, or 1 for an item a client skips (decision 565 item 2).
 $script:PreferenceFileEngineHeldCommon = {
     [CmdletBinding()]
     param ([object]$Node, [string]$Action, [string]$Where, [string]$Type, [scriptblock]$Refuse,
-        [System.Collections.IDictionary]$NtAccountName, [bool]$ZeroOff)
+        [System.Collections.IDictionary]$NtAccountName)
 
     $value = {
         param ([string]$Name)
@@ -313,10 +402,8 @@ $script:PreferenceFileEngineHeldCommon = {
     foreach ($name in 'userContext', 'removePolicy') {
         $written = & $value -Name $name
 
-        $off = if ($ZeroOff) { 'absent or 0 for off' } else { 'absent for off' }
-
-        if ($null -ne $written -and $written -cne '1' -and -not ($ZeroOff -and $written -ceq '0')) {
-            & $Refuse -Text "has $name '$written'; only 1 is captured, and $off"
+        if ($null -ne $written -and $written -cnotin '0', '1') {
+            & $Refuse -Text "has $name '$written'; only 1 is captured, and absent or 0 for off"
         }
 
         $flags[$name] = $written -ceq '1'
@@ -326,6 +413,12 @@ $script:PreferenceFileEngineHeldCommon = {
 
     if ($null -ne $bypass -and $bypass -cnotin '0', '1') {
         & $Refuse -Text "has bypassErrors '$bypass', which is not 0 or 1"
+    }
+
+    $disabled = & $value -Name 'disabled'
+
+    if ($null -ne $disabled -and $disabled -cne '1') {
+        & $Refuse -Text "has disabled '$disabled'; only 1 is captured, and absent for enabled"
     }
 
     if ($flags['removePolicy'] -and $Action -cne 'replace') {
@@ -338,6 +431,7 @@ $script:PreferenceFileEngineHeldCommon = {
     }
 
     [ordered]@{
+        Disabled             = $disabled -ceq '1'
         Description          = & $value -Name 'desc'
         StopOnError          = $bypass -ceq '0'
         RunAsUser            = $flags['userContext']
@@ -347,14 +441,23 @@ $script:PreferenceFileEngineHeldCommon = {
     }
 }
 
-# A declared item's Common tab: description if it has one (decision 151), every option true or
+# A declared item's Common tab: disabled if it has it, true or false, absent for enabled (decision
+# 565 item 2), description if it has one (decision 151), every option true or
 # false, removeWhenNotApplied with replace alone and never with applyOnce, and its targets through
 # the targeting layer, over the item's own preferenceTargets (decision 486). Where names the item.
 $script:PreferenceFileEngineDeclaredCommon = {
     [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$Action, [string]$Where, [scriptblock]$Refuse)
 
-    $field = [ordered]@{ Description = $null }
+    $field = [ordered]@{ Disabled = $false; Description = $null }
+
+    if ($Content.Contains('disabled')) {
+        if ($Content['disabled'] -isnot [bool]) {
+            & $Refuse -Text "has disabled '$($Content['disabled'])', which is not true or false"
+        }
+
+        $field['Disabled'] = $Content['disabled']
+    }
 
     if ($Content.Contains('description')) {
         if ($Content['description'] -isnot [string]) {
@@ -472,7 +575,9 @@ function New-PreferenceFile {
             paired by meaning with a held one (project decision 127) is the held item as it is,
             node, comments, uid and changed time; each other is a new item, with a version-4 uid in
             upper case in braces and the time given, written as GPMC writes them (the Drive Maps,
-            Registry, Files, Folders, Shortcuts and Local Users and Groups probes). The root keeps
+            Registry, Files, Folders, Shortcuts and Local Users and Groups probes). An item
+            declared disabled ends with disabled="1", after its uid, and one declared enabled has
+            none; a held item changed so keeps its changed time, as GPMC does. The root keeps
             the held file's attributes and comments, or has only the type's clsid when there is no
             held file.
 
@@ -759,7 +864,7 @@ function New-PreferenceFile {
             $items = for ($index = 0; $index -lt $wanted.Count; $index++) {
                 $heldPair = if ($pair[$index] -ge 0) { $current[$pair[$index]] } else { $null }
 
-                if ($null -ne $heldPair -and $set -ceq 'ScheduledTask' -and
+                $built = if ($null -ne $heldPair -and $set -ceq 'ScheduledTask' -and
                     -not [string]::IsNullOrEmpty($heldPair.Converted)) {
                     # A Windows XP item (decision 534) is written as the Windows 7 task it reads as, in its
                     # place: its uid kept, the declaration's content.
@@ -809,6 +914,10 @@ function New-PreferenceFile {
                         }
                     }
                 }
+
+                # Decision 565 item 2: disabled as declared, written last; a held item keeps its changed.
+                $disabled = & $script:PreferenceFileEngineDisabled -Of $wanted[$index]
+                & $script:PreferenceFileEngineDisabledItem -Item $built -Disabled $disabled
             }
 
             # Decisions 529 and 531: collections pair by key path; one that means the same keeps its

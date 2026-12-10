@@ -34,7 +34,8 @@ $script:PreferenceSettingAction = @(
 )
 # The item element's attributes: those captured, and the Common tab's, as every other type has.
 $script:PreferenceSettingAttribute = @(
-    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 $script:PreferenceSettingNumberPattern = '^(0|[1-9][0-9]{0,17})$'
 # The action an item without one is checked as, by the Common tab: never replace.
@@ -234,6 +235,43 @@ $script:PreferenceSettingRule = {
     }
 
     $found
+}
+
+# The older names the first rule that holds lists, which a client reads as the rule's own text.
+$script:PreferenceSettingOlder = {
+    [CmdletBinding()]
+    param ([object[]]$Rule, [System.Collections.IDictionary]$Written)
+
+    $text = & $script:PreferenceSettingRule -Rule $Rule -Written $Written
+
+    foreach ($one in $Rule) {
+        $older = $one.PSObject.Properties['older']
+
+        if ($null -ne $older -and $one.text -ceq $text) {
+            $older.Value
+        }
+    }
+}
+
+# A held item under another name, the name attribute and the item's Name replaced, everything else kept.
+$script:PreferenceSettingRenamed = {
+    [CmdletBinding()]
+    param ([object]$Item, [string]$Name)
+
+    $node = $Item.Node.PSObject.Copy()
+    $node.Attribute = @(foreach ($attribute in $Item.Node.Attribute) {
+            if ($attribute.Name -ceq 'name') {
+                $copy = $attribute.PSObject.Copy()
+                $copy.Value = $Name
+                $copy
+            } else {
+                $attribute
+            }
+        })
+    $renamed = $Item.PSObject.Copy()
+    $renamed.Name = $Name
+    $renamed.Node = $node
+    $renamed
 }
 
 # The image GPMC writes for an item: by its action, or by an attribute's value; none for a kind
@@ -661,6 +699,7 @@ $script:PreferenceSettingNew = {
         Name                 = & $script:PreferenceSettingRule -Rule @($Kind.name) -Written $Written
         Property             = $Field['Property']
         List                 = $Field['List']
+        Disabled             = [bool]$Field['Disabled']
         Description          = $Field['Description']
         StopOnError          = $Field['StopOnError']
         RunAsUser            = $Field['RunAsUser']
@@ -668,6 +707,7 @@ $script:PreferenceSettingNew = {
         ApplyOnce            = $Field['ApplyOnce']
         Target               = $Field['Target']
         Item                 = $Item
+        Rewrite              = $Field['Rewrite']
     }
 }
 
@@ -1165,10 +1205,22 @@ function Get-PreferenceSetting {
                     })
             }
 
+            $rewrite = $null
+
             foreach ($name in 'name', 'status') {
                 $rules = if ($name -ceq 'name') { @($kind.name) } else { @($kind.status) }
                 $wanted = & $script:PreferenceSettingRule -Rule $rules -Written $written
                 $found = & $script:PreferenceSettingValue -Node $node -Name $name
+
+                # An older name of the same element, which a client reads as GPMC's own: kept as
+                # GPMC's name, with a cleanup reason (decision 565).
+                if ($found -cne $wanted -and $name -ceq 'name' -and
+                    $found -cin @(& $script:PreferenceSettingOlder -Rule $rules -Written $written)) {
+                    $rewrite = "Name '$found', where GPMC writes '$wanted'; apply rewrites it"
+                    $item = & $script:PreferenceSettingRenamed -Item $item -Name $wanted
+                    $node = $item.Node
+                    $found = $wanted
+                }
 
                 if ($found -cne $wanted) {
                     $shown = if ($null -eq $wanted) { 'none' } else { "'$wanted'" }
@@ -1205,6 +1257,7 @@ function Get-PreferenceSetting {
 
             $field['Property'] = $property
             $field['List'] = $list
+            $field['Rewrite'] = $rewrite
 
             $action = $script:PreferenceSettingNoAction
 
@@ -1254,12 +1307,11 @@ function Get-PreferenceSetting {
             }
 
             $commonArgs = @{
-                Node    = $commonNode
-                Action  = $action
-                Where   = $settingWhere
-                Type    = $row.type
-                Refuse  = $refuse
-                ZeroOff = $true
+                Node   = $commonNode
+                Action = $action
+                Where  = $settingWhere
+                Type   = $row.type
+                Refuse = $refuse
             }
 
             if ($PSBoundParameters.ContainsKey('NtAccountName')) {
@@ -1397,7 +1449,8 @@ function New-PreferenceSetting {
         $Content['action'] -ceq 'delete'
         $hasList = $null -ne $kind.PSObject.Properties['list'] -and -not $deleting
         $allowed = [System.Collections.Generic.List[string]]::new()
-        $allowed.AddRange([string[]]@('properties', 'description', 'options', 'preferenceTargets', 'targets'))
+        $allowed.AddRange([string[]]@(
+                'properties', 'disabled', 'description', 'options', 'preferenceTargets', 'targets'))
 
         if ($many) {
             $allowed.Add('kind')
@@ -1419,7 +1472,9 @@ function New-PreferenceSetting {
             }
         }
 
-        $required = @($allowed | Where-Object -FilterScript { $_ -cnotin 'description', 'preferenceTargets' })
+        $required = @($allowed | Where-Object -FilterScript {
+                $_ -cnotin 'disabled', 'description', 'preferenceTargets'
+            })
 
         foreach ($name in $required) {
             if (-not $Content.Contains($name)) {

@@ -162,7 +162,8 @@
       "firstAuthentication": "Phase1AuthenticationSets",
       "secondAuthentication": "Phase2AuthenticationSets",
       "keyExchange": "Phase1CryptoSet",
-      "dataProtection": "Phase2CryptoSets"
+      "dataProtection": "Phase2CryptoSets",
+      "mainModeRules": "MainModeRules"
     },
     "defaultIds": {
       "keyExchange": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE1}",
@@ -215,6 +216,10 @@
       "Action", "Name", "Desc", "Protocol", "Active", "Authz", "Profile", "ByPassTunnel", "EP1_4", "EP1_6",
       "EP1Port", "EP2_4", "EP2_6", "EP2Port", "LTunnel4", "RTunnel4", "LTunnel6", "RTunnel6", "IFType",
       "Auth1Set", "Auth2Set", "Crypto2Set"
+    ],
+    "mainModeRuleFields": [
+      "Active", "Profile", "EP1_4", "EP2_4", "EP1_6", "EP2_6", "Name", "Desc", "Auth1Set", "Crypto1Set", "Platform",
+      "Platform2", "EmbedCtxt"
     ],
     "refusedRuleFields": [
       { "name": "SkipVer", "why": "an IKEv2 rule's, which no GPMC dialog writes" },

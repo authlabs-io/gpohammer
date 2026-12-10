@@ -230,7 +230,7 @@ Search words: default program, make default.
 
 Whether folders show icons instead of thumbnails. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Search words: thumbnails, icons only.
 
@@ -467,6 +467,16 @@ One of an action's eight fields, under its dialog name; every entry states all e
 If left out: Required: an entry that leaves one out is refused.
 
 Search words: action field, DDE message, application used to perform action.
+
+### Disable this item
+
+`[*].disabled`: true or false; optional.
+
+Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.
+
+If left out: Unticked: the item applies.
+
+Search words: disable item, turn off item, skip item.
 
 ### Description
 

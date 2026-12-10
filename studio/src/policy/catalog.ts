@@ -42,6 +42,8 @@ export type CatalogEntry = {
   unit?: string
   /** What only plan checks, against Active Directory; validate leaves it (GPOHammer decision 339). */
   checkedAtPlan?: string
+  /** A GPMC check box: ticked writes true, unticked leaves the field out (GPOHammer decision 567). */
+  checkbox?: boolean
 }
 
 /**

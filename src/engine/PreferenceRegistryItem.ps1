@@ -64,18 +64,35 @@ $script:PreferenceRegistryItemDefault = '(Default)'
 # The Registry element's attributes captured; GPMC writes them in this order (Registry probe 02).
 $script:PreferenceRegistryItemAttribute = @(
     'clsid', 'name', 'status', 'descr', 'image', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
-    'changed', 'uid'
+    'changed', 'uid', 'disabled'
 )
 # Properties' attributes: every captured item has all of them, in this order.
 $script:PreferenceRegistryItemProperty = @(
     'action', 'displayDecimal', 'default', 'hive', 'key', 'name', 'type', 'value'
 )
 $script:PreferenceRegistryItemField = @(
-    'collection', 'action', 'hive', 'keyPath', 'valueName', 'valueType', 'valueData', 'description', 'options',
-    'preferenceTargets', 'targets'
+    'collection', 'action', 'hive', 'keyPath', 'valueName', 'valueType', 'valueData', 'disabled', 'description',
+    'options', 'preferenceTargets', 'targets'
 )
 $script:PreferenceRegistryItemHexPattern = '^0x[0-9A-Fa-f]+$'
 $script:PreferenceRegistryItemBinaryPattern = '^([0-9A-Fa-f]{2})*$'
+# Hex digits and commas: the text a client reads as bytes whatever the commas (decision 565).
+$script:PreferenceRegistryItemBinaryCommaPattern = '^[0-9A-Fa-f,]*$'
+
+# The bytes a client writes for REG_BINARY text with commas, as lower-case hex: each comma reads as a 0,
+# an odd length gets a 0 before it, and the text is read two characters at a time (probe X1).
+$script:PreferenceRegistryItemBinaryDecoded = {
+    [CmdletBinding()]
+    param ([string]$Text)
+
+    $digits = $Text.Replace(',', '0')
+
+    if ($digits.Length % 2 -eq 1) {
+        $digits = '0' + $digits
+    }
+
+    $digits.ToLowerInvariant()
+}
 
 # An attribute's value as written, or $null when the node has none.
 $script:PreferenceRegistryItemValue = {
@@ -151,6 +168,7 @@ $script:PreferenceRegistryItemNew = {
         ValueName            = $Field['ValueName']
         ValueType            = $Field['ValueType']
         ValueData            = $Field['ValueData']
+        Disabled             = [bool]$Field['Disabled']
         Description          = $Field['Description']
         StopOnError          = $Field['StopOnError']
         RunAsUser            = $Field['RunAsUser']
@@ -189,6 +207,37 @@ $script:PreferenceRegistryItemRelabelled = {
         $kept.Name = $Label['name']
     }
 
+    $kept
+}
+
+# A held item with its Properties element's value attribute set to Data: the plain hex apply writes
+# for a REG_BINARY value held with commas (decision 565).
+$script:PreferenceRegistryItemWithValue = {
+    [CmdletBinding()]
+    param ([object]$Item, [string]$Data)
+
+    $node = $Item.Node.PSObject.Copy()
+    $node.Child = @(foreach ($child in $Item.Node.Child) {
+            if ($child.Name -ceq 'Properties') {
+                $properties = $child.PSObject.Copy()
+                $properties.Attribute = @(foreach ($attribute in $child.Attribute) {
+                        if ($attribute.Name -ceq 'value') {
+                            [pscustomobject]@{
+                                PSTypeName = 'GpoHammer.PreferenceAttribute'
+                                Name       = 'value'
+                                Value      = $Data
+                            }
+                        } else {
+                            $attribute
+                        }
+                    })
+                $properties
+            } else {
+                $child
+            }
+        })
+    $kept = $Item.PSObject.Copy()
+    $kept.Node = $node
     $kept
 }
 
@@ -423,11 +472,15 @@ $script:PreferenceRegistryItemHeldData = {
             '0x' + $number.ToString('x', [cultureinfo]::InvariantCulture)
         }
     } elseif ($Type -ceq 'REG_BINARY') {
-        if ($Value -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
-            & $Refuse -Text "has REG_BINARY value '$Value', which is not hex bytes"
-        }
+        if ($Value -cmatch $script:PreferenceRegistryItemBinaryCommaPattern -and $Value.Contains(',')) {
+            & $script:PreferenceRegistryItemBinaryDecoded -Text $Value
+        } else {
+            if ($Value -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
+                & $Refuse -Text "has REG_BINARY value '$Value', which is not hex bytes"
+            }
 
-        $Value
+            $Value
+        }
     } elseif ($Type -ceq 'REG_MULTI_SZ') {
         $lines = [System.Collections.Generic.List[string]]::new()
 
@@ -523,23 +576,25 @@ function Get-PreferenceRegistryItem {
             the held type, whatever the item holds; decision 167), Hive, KeyPath, ValueName ((Default) for the
             key's default value, null for a key on its own), ValueType and ValueData (null for a key
             on its own and for a Delete), Description (decision 151), StopOnError, RunAsUser,
-            RemoveWhenNotApplied, ApplyOnce, Target (from Get-PreferenceTarget), Rewrite and Item,
+            RemoveWhenNotApplied, ApplyOnce, Disabled, Target (from Get-PreferenceTarget), Rewrite and Item,
             the GpoHammer.PreferenceItem it was read from. An item whose name or status is not the
             one GPMC writes, a label no client reads, reads as GPMC writes it: Rewrite gives the
             cleanup reason and Item holds GPMC's labels; Rewrite is null otherwise. A number is its
             value when GPMC shows it in decimal, or text in lower-case hex with 0x and no leading
-            zeros when in hex; binary is its hex as written; REG_MULTI_SZ a list (decision 148).
+            zeros when in hex; binary is its hex as written, or, written with commas, the bytes a
+            client writes for it, with Rewrite saying so (decision 565); REG_MULTI_SZ a list
+            (decision 148).
 
             Only what the Registry probes and a test domain's files captured is read. Refused,
-            Category Codec, naming the file and item: an attribute or child not captured (a
-            disabled item); what Get-PreferenceTarget refuses; a hidden target (decision 143); a
+            Category Codec, naming the file and item: an attribute or child not captured; what
+            Get-PreferenceTarget refuses; a hidden target (decision 143); a
             Properties attribute missing or not captured; no image; an action, hive, type, default
             or displayDecimal value not captured; a key path that is empty or starts or ends with a
             backslash; a value named (Default) (decision 149); a key on its own with a type or data
             GPMC does not write; data not in GPMC's form for its type; Values on a type but
             REG_MULTI_SZ, or not matching the value; Remove this item when it is no longer applied
-            without Replace or with apply once; and userContext, removePolicy or bypassErrors
-            written other than as captured.
+            without Replace or with apply once; and userContext, removePolicy, bypassErrors or
+            disabled written other than as captured.
 
         .PARAMETER PreferenceFile
             A Registry preference file, from Get-PreferenceFile.
@@ -804,6 +859,17 @@ function Get-PreferenceRegistryItem {
                 $kept = & $script:PreferenceRegistryItemRelabelled -Item $item -Label $relabel
             }
 
+            if ($type -ceq 'REG_BINARY' -and -not $isKey -and -not $isDelete -and $read -cne $data) {
+                $commaReason = "REG_BINARY value '$data' is written with commas; a client writes the bytes " +
+                "$read, likely not the bytes meant; apply writes them as plain hex"
+                $field['Rewrite'] = if ($null -ne $field['Rewrite']) {
+                    $field['Rewrite'] + '; ' + $commaReason
+                } else {
+                    $commaReason
+                }
+                $kept = & $script:PreferenceRegistryItemWithValue -Item $kept -Data $read
+            }
+
             & $script:PreferenceRegistryItemNew -Position $item.Position -Field $field -Item $kept
         }
     }
@@ -819,8 +885,9 @@ function New-PreferenceRegistryItem {
             Emits one GpoHammer.PreferenceRegistryItem, in the shape Get-PreferenceRegistryItem
             reads, Item null. The declaration is in GPMC's words (project decision 150): action,
             hive, keyPath, options and targets; valueName, except for a key on its own; valueType and
-            valueData, for a value that is not deleted (decision 149); and description if it has
-            one (decision 151). valueData is in its type's natural form (decision 148): text, a list
+            valueData, for a value that is not deleted (decision 149); disabled, true or false,
+            when stated (left out, the item is enabled); and description if it has one (decision
+            151). valueData is in its type's natural form (decision 148): text, a list
             of text for REG_MULTI_SZ, a number unquoted in decimal or in hex with 0x, binary as hex
             in quotes. collection, the path of a registry collection's names, outermost first, puts
             the item in that collection (decisions 529, 531); whether the side declares it is
@@ -831,8 +898,8 @@ function New-PreferenceRegistryItem {
             a key on its own or a Delete does not have; an action, hive or value type not listed; a
             key path that is empty or starts or ends with a backslash; a value name that is empty;
             data not in its type's form, negative, or too large for its type; and what the Common
-            tab refuses (options, removeWhenNotApplied without replace or with applyOnce, targets
-            ConvertFrom-PreferenceTarget refuses).
+            tab refuses (disabled that is not true or false, options, removeWhenNotApplied without
+            replace or with applyOnce, targets ConvertFrom-PreferenceTarget refuses).
 
         .PARAMETER Content
             One registry item's declaration, a map from the definition's content.
@@ -1005,7 +1072,8 @@ function Compare-PreferenceRegistryItem {
             for each registry item not paired, in the order of the merged list: Remove for a held
             one, Current the item, and Add for a declared one, Desired the item. Subject is its hive
             and key path, its value name after ' : ', and its position in its own list. No item
-            carries a note (decision 133). An item changed in one field is one Remove and one Add.
+            carries a note (decision 133). An item changed in one field is one Remove and one Add;
+            one disabled on one side only is one Change, its note saying which side.
 
         .PARAMETER Gpo
             The GPO definition's definition name.

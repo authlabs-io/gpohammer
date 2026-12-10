@@ -712,7 +712,7 @@ function New-AdmxElementValue {
             By element kind:
               - text: a string, at most maxLength characters when the ADMX states one, and not
                 empty when the element is required;
-              - multiText: one or more non-empty strings;
+              - multiText: a list of non-empty strings, which may be empty;
               - decimal: a whole number from 0 to 4294967295, within minValue and maxValue when
                 stated; returned as [uint32];
               - boolean: $true or $false;
@@ -780,8 +780,8 @@ function New-AdmxElementValue {
                 }
             }
             'multiText' {
-                if (-not $strings -or $Value.Count -eq 0) {
-                    $problem = 'needs one or more non-empty lines'
+                if (-not $strings) {
+                    $problem = 'needs a list of non-empty lines, which may be an empty list'
                 } else {
                     $result = [string[]]@($Value)
                 }
@@ -1027,7 +1027,8 @@ function Get-AdmxRecord {
                         $own.Add((New-AdmxRecord @at -Type $type -Data (& $script:AdmxStringData -Text $value)))
                     }
                     'multiText' {
-                        $joined = (@($value) -join [char]0) + [char]0
+                        # An empty list is one null character, as GPMC writes it.
+                        $joined = if (@($value).Count -eq 0) { '' } else { (@($value) -join [char]0) + [char]0 }
                         $data = & $script:AdmxStringData -Text $joined
                         $own.Add((New-AdmxRecord @at -Type $script:AdmxTypeMultiString -Data $data))
                     }
@@ -2447,8 +2448,14 @@ function Get-AdmxElementValue {
                 }
             }
             'multiText' {
-                if ($null -ne $record -and $record.Type -eq $script:AdmxTypeMultiString -and
-                    $record.Data.Length -ge 4 -and $record.Data.Length % 2 -eq 0) {
+                $isMulti = $null -ne $record -and $record.Type -eq $script:AdmxTypeMultiString
+                $emptyList = $isMulti -and $record.Data.Length -eq 2 -and
+                -not ($record.Data[0] -or $record.Data[1])
+
+                if ($emptyList) {
+                    $value = [string[]]@()
+                    $found = $true
+                } elseif ($isMulti -and $record.Data.Length -ge 4 -and $record.Data.Length % 2 -eq 0) {
                     $parts = [System.Text.Encoding]::Unicode.GetString([byte[]]$record.Data).Split([char]0)
 
                     if ($parts.Count -ge 3) {

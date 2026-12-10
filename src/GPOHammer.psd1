@@ -4,7 +4,7 @@
 @{
     # The module manifest. ADR-0002: PowerShell 7.4 Core on Windows only.
     RootModule           = 'GPOHammer.psm1'
-    ModuleVersion        = '0.9.10'
+    ModuleVersion        = '0.9.11'
     GUID                 = 'e40b013c-82a1-4200-b37d-3f0c99537b9b'
     Author               = 'Matthew Shortland'
     Description          = 'Makes AD and SYSVOL match YAML declarations of GPOs and their link order.'

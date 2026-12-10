@@ -1522,8 +1522,9 @@ function Get-IpsecSettings {
             naming a dead SID; a value that is not one REG_SZ string; a key deeper than a set's
             method subkeys; an index value that is not a default's well-known ID, or that names a
             subkey the GPO does not hold; a crypto set other than the default (no GPMC dialog
-            writes one); GPMC's ComputerKerberos, UserKerberos or EmptySet holding other methods;
-            and anything the set codec refuses.
+            writes one), unless it is a main mode crypto set -MainModeCryptoSet names; GPMC's
+            ComputerKerberos, UserKerberos or EmptySet holding other methods; and anything the set
+            codec refuses.
 
         .PARAMETER Record
             The IPsec records, as the firewall's reader sorts them.
@@ -1533,6 +1534,10 @@ function Get-IpsecSettings {
 
         .PARAMETER DomainSid
             The domain's SID, for the domain aliases GPMC writes in the tunnel lists.
+
+        .PARAMETER MainModeCryptoSet
+            The subkeys of the main mode crypto sets the GPO's main mode rules name (decision 568),
+            which are read though no GPMC dialog writes them.
 
         .EXAMPLE
             $held = Get-IpsecSettings -Record $records -NtAccountName $names -DomainSid $domainSid
@@ -1565,7 +1570,12 @@ function Get-IpsecSettings {
         # The domain's SID.
         [Parameter()]
         [AllowEmptyString()]
-        [string]$DomainSid
+        [string]$DomainSid,
+
+        # The main mode crypto sets the GPO's main mode rules name.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$MainModeCryptoSet = @()
     )
 
     process {
@@ -1736,8 +1746,10 @@ function Get-IpsecSettings {
                 }
 
                 $isDefault = $null -ne $indexed -and $group.Subkey -ieq $indexed
+                # Decision 568 item 3: a main mode rule's crypto set reads; one no rule names stays refused.
+                $ruleSet = $kind -ceq 'keyExchange' -and $MainModeCryptoSet -contains $group.Subkey
 
-                if ($kind -in 'keyExchange', 'dataProtection' -and -not $isDefault) {
+                if ($kind -in 'keyExchange', 'dataProtection' -and -not $isDefault -and -not $ruleSet) {
                     $text = "$setWhere is a crypto set other than the default, which no GPMC dialog writes"
                     & $script:IpsecRefuse -Text $text -Category 'Precondition'
                 }
@@ -1965,12 +1977,13 @@ $script:IpsecNewVersion = {
 # subkey (Version and Name kept) when not, or written under its well-known ID plus a fresh GUID with
 # its index value; each rule paired as stage 1's are, a kept rule written as held with the sets it
 # names, a new one under a fresh ID with its sets derived (GPMC's ComputerKerberos, UserKerberos
-# and EmptySet kept as held when the GPO holds them). A default declared as default, a set no rule
-# names and a key-only record are left out, so apply removes them.
+# and EmptySet kept as held when the GPO holds them); then the main mode rules likewise (decision
+# 568). A default declared as default, a set no rule names and a key-only record are left out, so
+# apply removes them.
 $script:IpsecKept = {
     [CmdletBinding()]
     param ([object]$HeldSettings, [object]$Settings, [object[]]$HeldRule, [object[]]$Rule, [string]$DomainSid,
-        [scriptblock]$NewId)
+        [scriptblock]$NewId, [object[]]$HeldMainModeRule = @(), [object[]]$MainModeRule = @())
 
     $out = [List[object]]::new()
     $root = $HeldSettings.Root
@@ -2077,6 +2090,7 @@ $script:IpsecKept = {
             $out.AddRange([object[]]@(& $script:IpsecSetRecord @setArgs))
         }
     }
+    # NetSecurity writes a main mode crypto set at this version too (probe-f2-mainmode).
     $freshSet = {
         param ([object]$Set)
         $subkey = & $NewId
@@ -2165,6 +2179,78 @@ $script:IpsecKept = {
                 $ruleId = & $NewId
                 $out.Add((& $script:IpsecRecord -Rest $ruleKey -Value $ruleId -Type 1 -Data $text -Fresh $false))
             }
+        }
+    }
+
+    # Decision 568: main mode rules, paired as connection security rules are. A kept rule with no
+    # cleanup is written as held with the sets it names. One with a cleanup is written again under its
+    # ID and version, without its Platform, keeping each set it names that holds no Name. A new rule
+    # gets a new ID. A set not kept is written under a new GUID with no Name, a default as its
+    # well-known ID.
+    if (@($HeldMainModeRule).Count + @($MainModeRule).Count -gt 0) {
+        $mainModeKey = $script:IpsecData.keys.mainModeRules
+        $mainModeSet = @(@('firstAuthentication', 'Authentication', 'Auth1Set'),
+            @('keyExchange', 'KeyExchange', 'Crypto1Set'))
+
+        $pairingArgs = @{ Held = @($HeldMainModeRule); Declared = @($MainModeRule) }
+
+        foreach ($entry in & $script:ConnectionSecurityRulePairing @pairingArgs) {
+            if ($entry.Action -ceq 'Remove') {
+                continue
+            }
+
+            $heldMainMode = $entry.Held
+
+            if ($null -ne $heldMainMode -and $null -eq $heldMainMode.Cleanup) {
+                $out.Add((& $script:IpsecHeldRecord -Item $heldMainMode.Record))
+
+                foreach ($reference in $heldMainMode.SetRef) {
+                    & $writeHeld -Set $HeldSettings.Set[$reference.Kind][$reference.Subkey]
+                }
+
+                continue
+            }
+
+            $setId = @{}
+
+            foreach ($pairing in $mainModeSet) {
+                $kind = $pairing[0]
+                $kept = $null
+
+                foreach ($reference in @(if ($null -ne $heldMainMode) { $heldMainMode.SetRef })) {
+                    $named = if ($reference.Kind -ceq $kind) { $HeldSettings.Set[$kind][$reference.Subkey] }
+
+                    if ($null -ne $named -and $null -eq $named.SetName) {
+                        $kept = $named
+                    }
+                }
+
+                if ($null -ne $kept) {
+                    & $writeHeld -Set $kept
+                    $setId[$kind] = $kept.Subkey
+                } elseif ($null -ne $entry.Declared.($pairing[2])) {
+                    $setId[$kind] = $entry.Declared.($pairing[2])
+                } else {
+                    $setId[$kind] = & $freshSet -Set $entry.Declared.($pairing[1])
+                }
+            }
+
+            $stringArgs = @{
+                Field      = $entry.Declared.Field
+                Auth1Set   = $setId['firstAuthentication']
+                Crypto1Set = $setId['keyExchange']
+                Version    = $script:IpsecData.ruleVersion
+            }
+            $recordArgs = @{ Rest = $mainModeKey; Type = 1; Fresh = $false }
+
+            if ($null -ne $heldMainMode) {
+                $stringArgs.Version = $heldMainMode.Version
+                $recordArgs.Value = $heldMainMode.Id
+            } else {
+                $recordArgs.Value = & $NewId
+            }
+
+            $out.Add((& $script:IpsecRecord @recordArgs -Data (& $script:MainModeRuleString @stringArgs)))
         }
     }
 

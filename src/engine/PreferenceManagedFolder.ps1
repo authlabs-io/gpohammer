@@ -36,7 +36,8 @@ $script:PreferenceManagedFolderAction = @(
 )
 # The Folder element's attributes: those captured, and the Common tab's, as every other type has.
 $script:PreferenceManagedFolderAttribute = @(
-    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Each delete option, declared in GPMC's words, and the attribute it is written as, in the order
 # GPMC writes them (decision 156).
@@ -57,7 +58,8 @@ $script:PreferenceManagedFolderProperty = @(
 $script:PreferenceManagedFolderDeleteFlag = [ordered]@{ readOnly = '0'; archive = '1'; hidden = '0' }
 $script:PreferenceManagedFolderField = @(
     @('action', 'path') + @($script:PreferenceManagedFolderDeleteOption.Keys) +
-    @('readOnly', 'hidden', 'archive', 'description', 'options', 'preferenceTargets', 'targets')
+    @('readOnly', 'hidden', 'archive', 'disabled', 'description', 'options', 'preferenceTargets',
+        'targets')
 )
 
 # An attribute's value as written, or $null when the node has none.
@@ -119,6 +121,7 @@ $script:PreferenceManagedFolderNew = {
         $folder[$key] = $Field[$key]
     }
 
+    $folder['Disabled'] = [bool]$Field['Disabled']
     $folder['Rewrite'] = $Field['Rewrite']
     $folder['Item'] = $Item
     [pscustomobject]$folder
@@ -274,7 +277,7 @@ function Get-PreferenceManagedFolder {
             without them (decision 553); Rewrite is null otherwise.
 
             Only what the Folders probe captured is read. Refused, Category Codec, naming the file
-            and item: an attribute or child not captured (a disabled item); what
+            and item: an attribute or child not captured; what
             Get-PreferenceTarget refuses; a hidden target (decision 143); a Properties attribute not
             captured, or missing; a delete option on a create, or none on a replace or
             delete; an action not captured; no image; a path that is empty; an attribute not 0 or

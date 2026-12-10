@@ -41,7 +41,8 @@ $script:PreferenceDriveMapShow = @(
 # removePolicy is unmeasured; this order puts the Common tab's attributes in the order of its boxes.
 # desc after image is as the Registry probe measured it (decision 151).
 $script:PreferenceDriveMapItemAttribute = @(
-    'clsid', 'name', 'status', 'image', 'desc', 'changed', 'uid', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'status', 'image', 'desc', 'changed', 'uid', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Properties' attributes: every captured item has all of them, in this order.
 $script:PreferenceDriveMapProperty = @(
@@ -50,7 +51,7 @@ $script:PreferenceDriveMapProperty = @(
 # A declared drive map's fields; a Delete item has none GPMC greys out, and description is optional.
 $script:PreferenceDriveMapField = @(
     'letter', 'firstAvailableFrom', 'action', 'location', 'label', 'reconnect', 'thisDrive', 'allDrives',
-    'description', 'options', 'preferenceTargets', 'targets'
+    'disabled', 'description', 'options', 'preferenceTargets', 'targets'
 )
 $script:PreferenceDriveMapGreyed = @('location', 'reconnect', 'thisDrive', 'allDrives')
 $script:PreferenceDriveMapLetter = '^[A-Z]$'
@@ -110,6 +111,7 @@ $script:PreferenceDriveMapNew = {
         Reconnect            = $Field['Reconnect']
         ThisDrive            = $Field['ThisDrive']
         AllDrives            = $Field['AllDrives']
+        Disabled             = [bool]$Field['Disabled']
         Description          = $Field['Description']
         StopOnError          = $Field['StopOnError']
         RunAsUser            = $Field['RunAsUser']
@@ -271,7 +273,7 @@ function Get-PreferenceDriveMap {
             ThisDrive and AllDrives are null: GPMC greys them out (project decision 130).
 
             Only what the Drive Maps probes and a test domain's files captured is read. Refused, Category Codec,
-            naming the file and item: an attribute or child not captured (a disabled item, a
+            naming the file and item: an attribute or child not captured (a
             comment inside the item), what Get-PreferenceTarget refuses, a hidden
             target (decision 143), apply once with removePolicy (GPMC greys it out), a Properties
             attribute missing or not captured, Connect as (a user

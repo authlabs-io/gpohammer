@@ -30,7 +30,8 @@ $script:ValidationExitCode = @{
 $script:ValidationSlot = [string[]]@(
     '*/policies', '*/registry', '*/certificates', '*/deployedPrinters', '*/preferences/*',
     'computer/firewall/inboundRules', 'computer/firewall/outboundRules',
-    'computer/firewall/connectionSecurityRules', 'computer/firewall/profiles', 'computer/applocker/*/rules',
+    'computer/firewall/connectionSecurityRules', 'computer/firewall/mainModeRules', 'computer/firewall/profiles',
+    'computer/applocker/*/rules',
     '*/scripts/*/scripts', '*/scripts/*/powerShellScripts', 'computer/wirelessPolicy/profiles',
     'computer/advancedAuditPolicy/globalObjectAccess/*', 'computer/advancedAuditPolicy/auditPolicies',
     'computer/securityTemplate/*', 'user/folderRedirection', 'permissions/*'

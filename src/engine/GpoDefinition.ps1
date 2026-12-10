@@ -141,14 +141,17 @@ $script:GpoDefinitionRawType = @{
 $script:GpoDefinitionRawDefault = '(Default)'
 
 # A REG_MULTI_SZ record's lines (each null-terminated, then a final null), or $null unless the data is
-# one or more non-empty lines in that shape.
+# one or more non-empty lines in that shape, or exactly two zero bytes, which GPMC writes for an empty
+# list (decision 565 item 7) and which gives no lines.
 $script:GpoDefinitionMultiLine = {
     [CmdletBinding()]
     param ([byte[]]$Data)
 
     $lines = $null
 
-    if ($Data.Length -ge 4 -and $Data.Length % 2 -eq 0) {
+    if ($Data.Length -eq 2 -and $Data[0] -eq 0 -and $Data[1] -eq 0) {
+        $lines = [string[]]@()
+    } elseif ($Data.Length -ge 4 -and $Data.Length % 2 -eq 0) {
         $decoded = [System.Text.Encoding]::Unicode.GetString($Data)
 
         if ($decoded.EndsWith("`0`0", [StringComparison]::Ordinal)) {
@@ -160,7 +163,8 @@ $script:GpoDefinitionMultiLine = {
         }
     }
 
-    $lines
+    # The comma keeps an empty or one-line list whole.
+    if ($null -eq $lines) { $null } else { , $lines }
 }
 
 # The content entry for a raw record's data, or the reason the record is refused: Entry is the
@@ -244,17 +248,21 @@ $script:GpoDefinitionRawEntry = {
                 $closed = $bytes
                 $decoded = [System.Text.Encoding]::Unicode.GetString($bytes)
 
-                if (-not $decoded.EndsWith("`0`0", [StringComparison]::Ordinal)) {
+                $isEmptyList = $bytes.Length -eq 2 -and $bytes[0] -eq 0 -and $bytes[1] -eq 0
+
+                if (-not $isEmptyList -and -not $decoded.EndsWith("`0`0", [StringComparison]::Ordinal)) {
                     $closing = if ($decoded.EndsWith([char]0)) { "`0" } else { "`0`0" }
                     $closed = [System.Text.Encoding]::Unicode.GetBytes($decoded + $closing)
                     $tidy = 'is missing its closing null character; apply writes it'
                 }
 
-                $data = & $script:GpoDefinitionMultiLine -Data $closed
+                $lines = & $script:GpoDefinitionMultiLine -Data $closed
 
-                if ($null -eq $data) {
-                    $problem = 'is REG_MULTI_SZ but its data is not one or more non-empty lines, each null-' +
-                    'terminated, then a final null'
+                if ($null -eq $lines) {
+                    $problem = 'is REG_MULTI_SZ but its data is not two null bytes (an empty list) or one or ' +
+                    'more non-empty lines, each null-terminated, then a final null'
+                } else {
+                    $data = [string[]]@($lines)
                 }
             }
             { $_ -in 'REG_SZ', 'REG_EXPAND_SZ' } {
@@ -459,19 +467,20 @@ $script:GpoDefinitionRawRecord = {
             }
             'REG_MULTI_SZ' {
                 $lines = @($Entry['data'] | ForEach-Object -Process { [string]$_ })
-                $isBad = $lines.Count -eq 0
+                $isBad = $false
 
                 foreach ($line in $lines) {
-                    $isBad = $isBad -or $line -eq '' -or $line.Contains([char]0)
+                    $isBad = $isBad -or $line.Length -eq 0 -or $line.Contains([char]0)
                 }
 
                 if ($isBad) {
                     & $refuse -Key $key -Value $recordArgs.Value -Text (
-                        'holds REG_MULTI_SZ lines that are not one or more non-empty lines without a null ' +
-                        'character')
+                        'holds REG_MULTI_SZ lines that are not non-empty lines without a null character')
                 }
 
-                $recordArgs.Data = & $script:AdmxStringData -Text (($lines -join [char]0) + [char]0)
+                # An empty list is one null character, as GPMC writes it (decision 565 item 7).
+                $listText = if ($lines.Count -eq 0) { '' } else { ($lines -join [char]0) + [char]0 }
+                $recordArgs.Data = & $script:AdmxStringData -Text $listText
             }
             { $_ -in 'REG_SZ', 'REG_EXPAND_SZ' } {
                 $text = [string]$Entry['data']
@@ -2668,7 +2677,9 @@ function ConvertTo-GpoDefinition {
             $withTargets = {
                 param ([System.Collections.IDictionary]$Entry, [int]$At)
 
-                & $script:GpoDefinitionItemTarget -Entry $Entry -Content $converted[$At].Content
+                # Decision 565 item 2: a disabled item declares disabled: true.
+                $stated = & $script:PreferenceFileEngineDisabledEntry -Entry $Entry -Item $items[$At]
+                & $script:GpoDefinitionItemTarget -Entry $stated -Content $converted[$At].Content
             }
             $driveMaps = @(for ($index = 0; $index -lt $maps.Count; $index++) {
                     $mapArgs = @{
@@ -3308,6 +3319,7 @@ function ConvertFrom-GpoDefinition {
             FirewallRule                        = $firewall.Rule
             FirewallIpsecSettings               = $firewall.IpsecSettings
             FirewallConnectionSecurityRule      = $firewall.ConnectionSecurityRule
+            FirewallMainModeRule                = $firewall.MainModeRule
             FirewallRecord                      = $firewall.Record
             AppLockerCollection                 = $appLocker.Collection
             AppLockerRecord                     = $appLocker.Record

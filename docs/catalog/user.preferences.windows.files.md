@@ -132,6 +132,16 @@ If left out: Ticked, as GPMC gives a new item. A delete refuses it.
 
 Search words: archive attribute, file attributes.
 
+### Disable this item
+
+`[*].disabled`: true or false; optional.
+
+Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.
+
+If left out: Unticked: the item applies.
+
+Search words: disable item, turn off item, skip item.
+
 ### Description
 
 `[*].description`: text; optional.

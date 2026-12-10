@@ -33,7 +33,8 @@ $script:GroupPolicyTemplateContent = @(
         Half = 'Computer'
         Part = @('computer.policies', 'computer.registry', 'computer.certificates', 'computer.firewall',
             'computer.firewall.profiles', 'computer.firewall.inboundRules', 'computer.firewall.outboundRules',
-            'computer.firewall.ipsecSettings', 'computer.firewall.connectionSecurityRules', 'computer.applocker',
+            'computer.firewall.ipsecSettings', 'computer.firewall.connectionSecurityRules',
+            'computer.firewall.mainModeRules', 'computer.applocker',
             'computer.applocker.executable', 'computer.applocker.executable.rules',
             'computer.applocker.windowsInstaller', 'computer.applocker.windowsInstaller.rules',
             'computer.applocker.script', 'computer.applocker.script.rules', 'computer.applocker.dll',
@@ -610,6 +611,13 @@ function New-GroupPolicyTemplate {
                         DomainSid              = $DomainSid
                         NewId                  = $script:FirewallNewId
                     }
+                    # A definition made before decision 568 (a spec's) has no FirewallMainModeRule.
+                    $mainModeProperty = $Declared.PSObject.Properties['FirewallMainModeRule']
+
+                    if ($null -ne $mainModeProperty) {
+                        $firewallArgs.MainModeRule = @($mainModeProperty.Value)
+                    }
+
                     $declaredRecords = @(& $script:FirewallKept @firewallArgs)
                     # PRD-0023: AppLocker's block likewise; a rule kept keeps its bytes.
                     $appLockerArgs = @{

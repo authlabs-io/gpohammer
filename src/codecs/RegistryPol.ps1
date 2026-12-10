@@ -324,8 +324,14 @@ function Test-RegistryPolRecord {
         } elseif ($type -eq 5) {
             $problem = 'big-endian numbers are not supported until a GPO has one'
         } elseif ($type -eq 7) {
-            if ($length -lt 4 -or $length % 2 -ne 0) {
-                $problem = "it carries $length bytes and a multi-string is an even number of at least 4"
+            if ($length -eq 2) {
+                # GPMC writes an empty list as one null character (decision 565 item 7).
+                if ($data[0] -ne 0 -or $data[1] -ne 0) {
+                    $problem = 'it carries 2 bytes and a multi-string of 2 bytes is one null character'
+                }
+            } elseif ($length -lt 4 -or $length % 2 -ne 0) {
+                $problem = "it carries $length bytes and a multi-string is 2 null bytes, or an even number of " +
+                'at least 4'
             } elseif ($data[$last] -ne 0 -or $data[$last - 1] -ne 0 -or $data[$last - 2] -ne 0 -or
                 $data[$last - 3] -ne 0) {
                 $problem = 'its list does not end with two null characters'

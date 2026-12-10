@@ -51,7 +51,7 @@ $script:GpoHammerContentPart = [string[]]@(
     'user.preferences.powerOptions', 'user.preferences.printers', 'user.preferences.regionalOptions',
     'computer.advancedAuditPolicy', 'computer.firewall', 'computer.firewall.profiles',
     'computer.firewall.inboundRules', 'computer.firewall.outboundRules', 'computer.firewall.ipsecSettings',
-    'computer.firewall.connectionSecurityRules', 'file'
+    'computer.firewall.connectionSecurityRules', 'computer.firewall.mainModeRules', 'file'
 )
 # The AppLocker parts (PRD-0023): the records, and each rule collection's settings and rules.
 $script:GpoHammerContentPart += [string[]]@('computer.applocker') + [string[]]@(

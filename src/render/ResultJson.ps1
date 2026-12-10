@@ -139,6 +139,7 @@ $script:ResultJsonObject = [ordered]@{
     'GpoHammer.RedirectedFolder'             = 'RedirectedFolder'
     'GpoHammer.FirewallRule'                 = 'FirewallRule'
     'GpoHammer.ConnectionSecurityRule'       = 'ConnectionSecurityRule'
+    'GpoHammer.MainModeRule'                 = 'MainModeRule'
     'GpoHammer.AppLockerRule'                = 'AppLockerRule'
 }
 
@@ -465,6 +466,17 @@ $script:ResultJsonProjection = [ordered]@{
         param ([object]$Value)
 
         # PRD-0018: the rule as declared; Id and Version are the GPO's (null for a rule not yet held).
+        [ordered]@{
+            Id      = $Value.Id
+            Version = $Value.Version
+            Name    = $Value.Name
+            Rule    = & $script:ResultJsonValue -Value $Value.Rule
+        }
+    }
+    'GpoHammer.MainModeRule'                 = {
+        param ([object]$Value)
+
+        # Decision 568: the rule as declared; Id and Version are the GPO's (null for a rule not yet held).
         [ordered]@{
             Id      = $Value.Id
             Version = $Value.Version

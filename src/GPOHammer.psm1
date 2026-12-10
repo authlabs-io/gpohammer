@@ -55,6 +55,7 @@ $script:SourceFile = @(
     'engine/FirewallRule.ps1'
     'engine/IpsecSettings.ps1'
     'engine/ConnectionSecurityRule.ps1'
+    'engine/MainModeRule.ps1'
     'engine/FirewallProfile.ps1'
     'engine/AppLockerRule.ps1'
     'engine/RuleCollection.ps1'

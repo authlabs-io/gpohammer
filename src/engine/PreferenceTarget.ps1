@@ -1522,10 +1522,12 @@ $script:PreferenceTargetRule = @{
 
             $label = 'an IP address range target'
             $at = @{ Label = $label; Where = $Where }
-            # A client ignores filterName, which GPMC does not write; the engine lists it as a cleanup
-            # and apply writes the target without it (decision 554).
+            # A client ignores filterName and filterInfo, which GPMC does not write; the engine lists them as
+            # a cleanup and apply writes the target without it (decision 554).
             $bare = $Node.PSObject.Copy()
-            $bare.Attribute = @($Node.Attribute | Where-Object -FilterScript { $_.Name -cne 'filterName' })
+            $bare.Attribute = @($Node.Attribute | Where-Object -FilterScript {
+                    $_.Name -cne 'filterName' -and $_.Name -cne 'filterInfo'
+                })
             $held = & $script:PreferenceTargetHeldShape @at -Node $bare -Name 'useIPv6', 'min', 'max'
 
             if (& $script:PreferenceTargetHeldFlag @at -Held $held -Name 'useIPv6') {

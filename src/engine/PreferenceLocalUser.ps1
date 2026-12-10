@@ -29,7 +29,8 @@ $script:PreferenceLocalUserAction = @('update', 'delete')
 # Decision 422: RID_GUEST for GPMC's Guest (built-in), from GPMC's list without a capture.
 $script:PreferenceLocalUserBuiltIn = @('', 'RID_ADMIN', 'RID_GUEST')
 $script:PreferenceLocalUserField = @(
-    'action', 'userName', 'builtInAccount', 'description', 'user', 'options', 'preferenceTargets', 'targets'
+    'action', 'userName', 'builtInAccount', 'disabled', 'description', 'user', 'options', 'preferenceTargets',
+    'targets'
 )
 # Each box: its declared name and the Properties attribute GPMC stores it in.
 $script:PreferenceLocalUserFlag = [ordered]@{
@@ -111,6 +112,7 @@ $script:PreferenceLocalUserNew = {
         $localUser[$key] = $Field[$key]
     }
 
+    $localUser['Disabled'] = [bool]$Field['Disabled']
     $localUser['Item'] = $Item
     [pscustomobject]$localUser
 }

@@ -75,13 +75,14 @@ $script:PreferenceScheduledTaskDeleteTask = {
 }
 # The item element's attributes: those captured, and the Common tab's, as every other type has.
 $script:PreferenceScheduledTaskAttribute = @(
-    'clsid', 'name', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Properties' attributes, in the order GPMC writes them; every captured item writes all of them.
 $script:PreferenceScheduledTaskProperty = @('action', 'name', 'runAs', 'logonType')
 # Declared item fields, in the schema's order.
 $script:PreferenceScheduledTaskField = @(
-    'type', 'name', 'action', 'description', 'task', 'options', 'preferenceTargets', 'targets'
+    'type', 'name', 'action', 'disabled', 'description', 'task', 'options', 'preferenceTargets', 'targets'
 )
 # What a client reads for an immediate task's hidden trigger (decision 178).
 $script:PreferenceScheduledTaskNow = '%LocalTimeXmlEx%'
@@ -368,6 +369,7 @@ $script:PreferenceScheduledTaskNew = {
         $task[$key] = $Field[$key]
     }
 
+    $task['Disabled'] = [bool]$Field['Disabled']
     # Why a Windows XP item's read differs from what the file holds (decision 534); null for any other.
     $task['Converted'] = $Field['Converted']
     $task['Item'] = $Item
@@ -2771,12 +2773,11 @@ $script:PreferenceScheduledTaskXpItem = {
         Converted = $reason -join '; '
     }
     $commonArgs = @{
-        Node    = $commonNode
-        Action  = $action.Name
-        Where   = $Where
-        Type    = 'ScheduledTasks'
-        Refuse  = $Refuse
-        ZeroOff = $true
+        Node   = $commonNode
+        Action = $action.Name
+        Where  = $Where
+        Type   = 'ScheduledTasks'
+        Refuse = $Refuse
     }
 
     if ($null -ne $NtAccountName) {
@@ -3031,12 +3032,11 @@ function Get-PreferenceScheduledTask {
                 Author = $read.Author
             }
             $commonArgs = @{
-                Node    = $node
-                Action  = $action.Name
-                Where   = $taskWhere
-                Type    = 'ScheduledTasks'
-                Refuse  = $refuse
-                ZeroOff = $true
+                Node   = $node
+                Action = $action.Name
+                Where  = $taskWhere
+                Type   = 'ScheduledTasks'
+                Refuse = $refuse
             }
 
             if ($PSBoundParameters.ContainsKey('NtAccountName')) {
@@ -3143,7 +3143,7 @@ function New-PreferenceScheduledTask {
         $deleted = $Content['action'] -ceq 'delete'
 
         $stated = @($script:PreferenceScheduledTaskField | Where-Object -FilterScript {
-                $_ -cnotin 'description', 'preferenceTargets' -and -not ($deleted -and $_ -ceq 'task')
+                $_ -cnotin 'disabled', 'description', 'preferenceTargets' -and -not ($deleted -and $_ -ceq 'task')
             })
 
         foreach ($name in $stated) {

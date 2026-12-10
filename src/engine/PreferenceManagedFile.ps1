@@ -37,7 +37,8 @@ $script:PreferenceManagedFileAction = @(
 )
 # The File element's attributes captured; GPMC writes the Common tab's after uid (Files probe 03).
 $script:PreferenceManagedFileAttribute = @(
-    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Properties' attributes, in the order GPMC writes them; fromPath is absent for Delete, suppress
 # for Create.
@@ -55,7 +56,7 @@ $script:PreferenceManagedFileFlag = [ordered]@{
 $script:PreferenceManagedFileDeleteFlag = [ordered]@{ readOnly = '0'; archive = '1'; hidden = '0'; suppress = '0' }
 $script:PreferenceManagedFileField = @(
     'action', 'sourceFiles', 'destinationFile', 'destinationFolder', 'deleteFiles', 'suppressErrors', 'readOnly',
-    'hidden', 'archive', 'description', 'options', 'preferenceTargets', 'targets'
+    'hidden', 'archive', 'disabled', 'description', 'options', 'preferenceTargets', 'targets'
 )
 $script:PreferenceManagedFilePath = @('sourceFiles', 'destinationFile', 'destinationFolder', 'deleteFiles')
 $script:PreferenceManagedFileWildcard = '[*?]'
@@ -129,6 +130,7 @@ $script:PreferenceManagedFileNew = {
         ReadOnly             = $Field['ReadOnly']
         Hidden               = $Field['Hidden']
         Archive              = $Field['Archive']
+        Disabled             = [bool]$Field['Disabled']
         Description          = $Field['Description']
         StopOnError          = $Field['StopOnError']
         RunAsUser            = $Field['RunAsUser']
@@ -282,7 +284,7 @@ function Get-PreferenceManagedFile {
             false (decision 155).
 
             Only what the Files probe captured is read. Refused, Category Codec, naming the file and
-            item: an attribute or child not captured (a disabled item); what Get-PreferenceTarget
+            item: an attribute or child not captured; what Get-PreferenceTarget
             refuses; a hidden target (decision 143); a Properties attribute not captured, or
             missing; fromPath on a delete, or none on another action; no image; an action not
             captured; a path that is empty; an attribute not 0 or 1; a name or status other than

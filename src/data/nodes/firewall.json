@@ -105,5 +105,24 @@
         }
       ]
     }
+  },
+  {
+    "id": "computer.policies.windows.security.firewall.main-mode-rules",
+    "parent": "computer.policies.windows.security.firewall",
+    "label": "Main Mode Rules",
+    "page": true,
+    "note": "GPMC has no dialog for main mode rules; New-NetIPsecMainModeRule writes them. A rule declares name and enabled; every other field left out means Any (or all profiles, or the IPsec defaults' sets). The first authentication and the key exchange are declared on the rule, and GPOHammer derives the sets GPMC stores. A rule is matched by its whole content: changing a field shows as one rule removed and one added.",
+    "example": {
+      "at": "$.computer.firewall.mainModeRules",
+      "value": [
+        {
+          "name": "Servers",
+          "enabled": true,
+          "endpoint2": ["10.0.0.0/8"],
+          "authentication": ["computerKerberos"],
+          "keyExchange": "default"
+        }
+      ]
+    }
   }
 ]

@@ -25,7 +25,7 @@
     { "at": "preferences.files[*].hidden", "label": "Hidden", "leftOut": "Disabled" },
     { "at": "preferences.files[*].readOnly", "label": "Read-only", "leftOut": "Disabled" },
     { "at": "preferences.files[*].suppressErrors", "leftOut": "Disabled" },
-    { "at": "preferences.folderOptions[*].properties.alwaysShowIconsNeverThumbnails", "leftOut": "Disabled" },
+    { "at": "preferences.folderOptions[*].properties.alwaysShowIconsNeverThumbnails", "leftOut": "No change" },
     { "at": "preferences.folderOptions[*].properties.alwaysShowMenus", "leftOut": "Disabled" },
     { "at": "preferences.folderOptions[*].properties.associatedClass", "label": "Associated Class" },
     { "at": "preferences.folderOptions[*].properties.displayFileIconOnThumbnails", "leftOut": "Enabled" },

@@ -918,15 +918,15 @@ $script:ConnectionSecurityRulePairing = {
 
 # The held authentication sets no held rule names and no default is, each as { Kind, Subkey }:
 # cleanups (decision 272 item 3). GPMC's fixed sets a declared rule's form writes are left out,
-# since apply keeps them.
+# since apply keeps them, and so are the sets a held main mode rule names (decision 568 item 7).
 $script:ConnectionSecurityRuleUnused = {
     [CmdletBinding()]
-    param ([object]$IpsecSettings, [object[]]$Held, [object[]]$Declared)
+    param ([object]$IpsecSettings, [object[]]$Held, [object[]]$Declared, [object[]]$MainModeRule = @())
 
     $named = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $wizard = $script:ConnectionSecurityRuleData.wizardSets
 
-    foreach ($rule in $Held) {
+    foreach ($rule in @($Held) + @($MainModeRule)) {
         foreach ($reference in $rule.SetRef) {
             $null = $named.Add("$($reference.Kind)`n$($reference.Subkey)")
         }
@@ -973,7 +973,8 @@ function Compare-ConnectionSecurityRule {
             saying so for an identical copy; Add for a declared rule no held rule pairs with. A
             held rule differing only in field order, an empty Desc, a set's ID or a version pairs
             and is not drift. Then one Remove per authentication set no held rule names, a cleanup
-            (decision 272 item 3), Subject the set's key.
+            (decision 272 item 3), Subject the set's key; a set a held main mode rule names is
+            used (decision 568 item 7).
 
         .PARAMETER Gpo
             The GPO, by definition name, for the drift items.
@@ -986,6 +987,9 @@ function Compare-ConnectionSecurityRule {
 
         .PARAMETER IpsecSettings
             The GPO's IPsec settings, from Get-IpsecSettings, for the sets no rule names.
+
+        .PARAMETER MainModeRule
+            The GPO's main mode rules, from Get-MainModeRule, whose sets are not unused.
 
         .EXAMPLE
             $compareArgs = @{ Current = $held; Desired = $declared; IpsecSettings = $settings }
@@ -1021,7 +1025,13 @@ function Compare-ConnectionSecurityRule {
         # The GPO's IPsec settings.
         [Parameter(Mandatory)]
         [PSTypeName('GpoHammer.IpsecSettings')]
-        [pscustomobject]$IpsecSettings
+        [pscustomobject]$IpsecSettings,
+
+        # The GPO's main mode rules.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.MainModeRule')]
+        [object[]]$MainModeRule = @()
     )
 
     process {
@@ -1048,7 +1058,7 @@ function Compare-ConnectionSecurityRule {
 
         $unusedArgs = @{ IpsecSettings = $IpsecSettings; Held = $Current; Declared = $Desired }
 
-        foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs) {
+        foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs -MainModeRule $MainModeRule) {
             $itemArgs = @{
                 Kind       = 'gpo'
                 Definition = $Gpo

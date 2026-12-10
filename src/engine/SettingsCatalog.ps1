@@ -268,6 +268,8 @@ $script:CatalogEntryFactWord = [ordered]@{
     'examples'          = 'Examples'
     # Decision 339: what validate leaves to plan (decision 262), said so the catalog can mark it.
     'x-checked-at-plan' = 'CheckedAtPlan'
+    # Decision 567: a GPMC check box, left out when unticked, so a form shows a check box.
+    'x-checkbox'        = 'Checkbox'
 }
 # Whether a schema node holds only annotations: x- keywords, $comment and the fact words, nothing
 # that constrains a value.
@@ -793,6 +795,10 @@ $script:CatalogEntryMissing = {
         $Fact['FreeText'] -ne $true) {
         'pattern or x-free-text'
     }
+
+    if ($Fact['Checkbox'] -eq $true -and -not (@($Type).Count -eq 1 -and $Type -contains 'boolean')) {
+        'a boolean type for x-checkbox'
+    }
 }
 
 # How the settings report shows an entry (decisions 358, 361-364, 368), from
@@ -895,7 +901,8 @@ function Get-CatalogEntry {
             ({ required = true } when a parent outside if/then/else requires it, else x-means),
             Keywords, Examples, FreeText, Unique (x-unique), Range (x-range, a documented range
             nothing enforces) and Duplicates (x-duplicates; decision 333), CheckedAtPlan
-            (x-checked-at-plan, what only plan checks; decision 339), TableFile (the data
+            (x-checked-at-plan, what only plan checks; decision 339), Checkbox (x-checkbox, a
+            check box left out when unticked; decision 567), TableFile (the data
             tables its facts come from), Report (how the settings report shows it, from the
             settings-report.json table: its own true and false words, unit phrase, item heading
             templates or join template; null when the table says nothing of it; decision 358),
@@ -1110,6 +1117,7 @@ function Get-CatalogEntry {
                 Range         = $fact['Range']
                 Duplicates    = $fact['Duplicates']
                 CheckedAtPlan = $fact['CheckedAtPlan']
+                Checkbox      = $fact['Checkbox'] -eq $true
                 TableFile     = @($tableFile)
                 Report        = $report
                 Missing       = $missing

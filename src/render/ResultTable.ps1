@@ -525,13 +525,15 @@ $script:ResultTableValue = {
 
         $shown -join ', '
     } elseif (($Part -like 'computer.firewall.*Rules' -and
-            $Value.PSObject.TypeNames[0] -cin 'GpoHammer.FirewallRule', 'GpoHammer.ConnectionSecurityRule') -or
+            $Value.PSObject.TypeNames[0] -cin 'GpoHammer.FirewallRule', 'GpoHammer.ConnectionSecurityRule',
+            'GpoHammer.MainModeRule') -or
         ($Part -like 'computer.applocker.*.rules' -and
         $Value.PSObject.TypeNames[0] -ceq 'GpoHammer.AppLockerRule')) {
-        # A firewall rule (PRD-0017), a connection security rule (PRD-0018) or an AppLocker rule
-        # (PRD-0023); its subject names it, and an AppLocker rule's subject holds its id too.
-        # Each other word as declared, a list joined by commas, a mapping (secure, a principal tab,
-        # a custom ICMP row, an authentication form, a tunnel) as compact JSON.
+        # A firewall rule (PRD-0017), a connection security rule (PRD-0018), a main mode rule
+        # (decision 568) or an AppLocker rule (PRD-0023); its subject names it, and an AppLocker
+        # rule's subject holds its id too. Each other word as declared, a list joined by commas, a
+        # mapping (secure, a principal tab, a custom ICMP row, an authentication form, a tunnel, a
+        # key exchange) as compact JSON.
         $wordText = {
             param ([object]$Word)
 

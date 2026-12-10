@@ -114,7 +114,8 @@ $script:FirewallProfileNumber = {
 # The firewall records of a Machine Registry.pol, sorted by what reads them: Version (PolicyVersion,
 # or $null), VersionRecord, ProfileRecord, RuleRecord, RuleKeyOnly (the key-only FirewallRules
 # record GPMC leaves after the last rule, decision 304), IpsecRecord (the root IPsec values and the
-# set keys, src/engine/IpsecSettings.ps1) and ConsecRecord (ConSecRules), in file order. Refused,
+# set keys, src/engine/IpsecSettings.ps1), ConsecRecord (ConSecRules) and MainModeRecord
+# (MainModeRules, decision 568), in file order. Refused,
 # Category Precondition, naming the key and value: a value no probe captured; a Registry.pol
 # instruction, or a key alone outside a set key and FirewallRules (decision 276 item 5, decision
 # 304); a PolicyVersion that is not a DWORD, or above the newest
@@ -130,6 +131,7 @@ $script:FirewallRead = {
     $ruleKeyOnly = [List[object]]::new()
     $ipsecRecords = [List[object]]::new()
     $consecRecords = [List[object]]::new()
+    $mainModeRecords = [List[object]]::new()
     $profileKeys = @($script:FirewallProfileData.profiles.key)
     $ipsec = $script:FirewallProfileData.ipsec
     $ipsecRoot = @($ipsec.crlValue) + @($ipsec.globals.value) + @($ipsec.tunnelLists.value)
@@ -177,6 +179,8 @@ $script:FirewallRead = {
             $profileRecords.Add($item)
         } elseif ($parts.Count -eq 1 -and $first -ieq $ipsec.keys.rules) {
             $consecRecords.Add($item)
+        } elseif ($parts.Count -eq 1 -and $first -ieq $ipsec.keys.mainModeRules) {
+            $mainModeRecords.Add($item)
         } elseif ($isSet -or ($parts.Count -eq 0 -and $ipsecRoot -contains $item.Value)) {
             $ipsecRecords.Add($item)
         } else {
@@ -186,13 +190,14 @@ $script:FirewallRead = {
     }
 
     [pscustomobject]@{
-        Version       = $version
-        VersionRecord = $versionRecord
-        ProfileRecord = $profileRecords.ToArray()
-        RuleRecord    = $ruleRecords.ToArray()
-        RuleKeyOnly   = $ruleKeyOnly.ToArray()
-        IpsecRecord   = $ipsecRecords.ToArray()
-        ConsecRecord  = $consecRecords.ToArray()
+        Version        = $version
+        VersionRecord  = $versionRecord
+        ProfileRecord  = $profileRecords.ToArray()
+        RuleRecord     = $ruleRecords.ToArray()
+        RuleKeyOnly    = $ruleKeyOnly.ToArray()
+        IpsecRecord    = $ipsecRecords.ToArray()
+        ConsecRecord   = $consecRecords.ToArray()
+        MainModeRecord = $mainModeRecords.ToArray()
     }
 }
 
@@ -783,21 +788,22 @@ $script:FirewallKeptRecord = {
 # (decision 254 item 7). Keys in registry-tree order, the block where the WindowsFirewall key sorts
 # among the other records; within a key, the values the GPO holds keep their place and new ones
 # follow. A rule plan keeps is written as held, byte for byte; one rewritten keeps its ID (and its
-# version, for a cleanup); a new one gets NewId's ID, or its predefined ID. The IPsec settings and
-# connection security rules are written as $script:IpsecKept builds them, its new records in built
-# order. Key spelling follows the GPO's. No firewall record at all when nothing is declared.
-# Positions run from 1.
+# version, for a cleanup); a new one gets NewId's ID, or its predefined ID. The IPsec settings,
+# connection security rules and main mode rules are written as $script:IpsecKept builds them, its
+# new records in built order. Key spelling follows the GPO's. No firewall record at all when nothing
+# is declared. Positions run from 1.
 $script:FirewallKept = {
     [CmdletBinding()]
     param ([object[]]$Record, [object[]]$Held, [object[]]$FirewallProfile, [object[]]$Rule,
-        [object]$IpsecSettings, [object[]]$ConnectionSecurityRule = @(),
+        [object]$IpsecSettings, [object[]]$ConnectionSecurityRule = @(), [object[]]$MainModeRule = @(),
         [System.Collections.IDictionary]$NtAccountName, [string]$DomainSid, [scriptblock]$NewId)
 
     $others = (& $script:FirewallClaim -Record $Record).Other
     $heldClaim = (& $script:FirewallClaim -Record $Held).Claimed
     $read = & $script:FirewallRead -Record $heldClaim
     $block = [List[object]]::new()
-    $declaredCount = @($FirewallProfile).Count + @($Rule).Count + @($ConnectionSecurityRule).Count
+    $declaredCount = @($FirewallProfile).Count + @($Rule).Count + @($ConnectionSecurityRule).Count +
+    @($MainModeRule).Count
 
     if ($declaredCount -gt 0 -or $null -ne $IpsecSettings) {
         $root = $script:FirewallProfileRoot
@@ -892,16 +898,28 @@ $script:FirewallKept = {
         }
 
         $ipsecArgs = @{ Record = $read.IpsecRecord; NtAccountName = $NtAccountName; DomainSid = $DomainSid }
+        $mainModeRecords = @($read.MainModeRecord)
+
+        # As $script:FirewallHeld reads them (decision 568).
+        if ($mainModeRecords.Count -gt 0) {
+            $ipsecArgs.MainModeCryptoSet = [string[]]@(& $script:MainModeRuleCryptoSet -Record $mainModeRecords)
+        }
+
         $heldSettings = Get-IpsecSettings @ipsecArgs
         $heldConsec = @(Get-ConnectionSecurityRule -Record $read.ConsecRecord -IpsecSettings $heldSettings)
+        $heldMainMode = @(if ($mainModeRecords.Count -gt 0) {
+                Get-MainModeRule -Record $mainModeRecords -IpsecSettings $heldSettings
+            })
         $fresh = [HashSet[object]]::new()
         $ipsecKeptArgs = @{
-            HeldSettings = $heldSettings
-            Settings     = $IpsecSettings
-            HeldRule     = $heldConsec
-            Rule         = @($ConnectionSecurityRule)
-            DomainSid    = $DomainSid
-            NewId        = $NewId
+            HeldSettings     = $heldSettings
+            Settings         = $IpsecSettings
+            HeldRule         = $heldConsec
+            Rule             = @($ConnectionSecurityRule)
+            HeldMainModeRule = $heldMainMode
+            MainModeRule     = @($MainModeRule)
+            DomainSid        = $DomainSid
+            NewId            = $NewId
         }
 
         foreach ($one in & $script:IpsecKept @ipsecKeptArgs) {
@@ -1152,10 +1170,11 @@ $script:FirewallNewId = {
 
 # A GPO definition's computer.firewall (PRD-0017, PRD-0018): Profile, the declared profiles, Domain,
 # Private then Public; Rule, the inbound rules then the outbound ones, in declaration order;
-# IpsecSettings, or $null; ConnectionSecurityRule, in declaration order; Record, the block as a GPO
-# holding nothing gets it, which extension names are derived from. Refused, Category Schema: a
-# block, profiles or rule list that is not a mapping or list, or is empty (decision 244); one
-# rule declared twice in its list (decision 338), or one connection security rule; Null
+# IpsecSettings, or $null; ConnectionSecurityRule and MainModeRule, in declaration order; Record,
+# the block as a GPO holding nothing gets it, which extension names are derived from. Refused,
+# Category Schema: a block, profiles or rule list that is not a mapping or list, or is empty
+# (decision 244); one rule declared twice in its list (decision 338), or one connection security
+# rule or main mode rule; Null
 # encapsulation in the data protection default beside a tunnel rule, which GPMC warns will not work
 # (probe-ipsec-08).
 $script:FirewallDeclared = {
@@ -1168,9 +1187,11 @@ $script:FirewallDeclared = {
     $rules = [List[object]]::new()
     $settings = $null
     $consec = [List[object]]::new()
+    $mainMode = [List[object]]::new()
 
     if ($null -ne $block) {
-        $known = @('profiles') + @($script:FirewallRuleList.Values) + @('ipsecSettings', 'connectionSecurityRules')
+        $known = @('profiles') + @($script:FirewallRuleList.Values) + @('ipsecSettings', 'connectionSecurityRules',
+            'mainModeRules')
 
         if ($block -isnot $map -or $block.Count -eq 0 -or
             @($block.Keys | Where-Object -FilterScript { $known -cnotcontains $_ }).Count -gt 0) {
@@ -1259,6 +1280,27 @@ $script:FirewallDeclared = {
             }
         }
 
+        if ($block.Contains('mainModeRules')) {
+            $declaredMainMode = $block['mainModeRules']
+
+            if ($declaredMainMode -isnot [System.Collections.IList] -or $declaredMainMode.Count -eq 0) {
+                $text = 'computer.firewall.mainModeRules is not a list of rules; leave out an empty one'
+                & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+            }
+
+            foreach ($entry in $declaredMainMode) {
+                $one = New-MainModeRule -Declaration $entry
+
+                if (@($mainMode | Where-Object -FilterScript { $_.Meaning -ceq $one.Meaning }).Count -gt 0) {
+                    $text = "computer.firewall.mainModeRules lists rule '$($one.Name)' twice; GPOHammer " +
+                    'matches a rule by its content'
+                    & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                }
+
+                $mainMode.Add($one)
+            }
+        }
+
         $protection = if ($null -ne $settings) { $settings.Default['dataProtection'] } else { $null }
         $nullEncapsulation = $false
 
@@ -1284,6 +1326,7 @@ $script:FirewallDeclared = {
         Rule                   = $rules.ToArray()
         IpsecSettings          = $settings
         ConnectionSecurityRule = $consec.ToArray()
+        MainModeRule           = $mainMode.ToArray()
         DomainSid              = ''
     }
     $newId = $script:FirewallNewId
@@ -1293,12 +1336,14 @@ $script:FirewallDeclared = {
         Rule                   = $rules.ToArray()
         IpsecSettings          = $settings
         ConnectionSecurityRule = $consec.ToArray()
+        MainModeRule           = $mainMode.ToArray()
         Record                 = @(& $script:FirewallKept @keptArgs -NtAccountName @{} -NewId $newId)
     }
 }
 
 # What a GPO's Machine Registry.pol holds under WindowsFirewall: Version (PolicyVersion or $null),
-# Profile, Rule, IpsecSettings and ConnectionSecurityRule as the readers give them, RuleKeyOnly (the
+# Profile, Rule, IpsecSettings, ConnectionSecurityRule and MainModeRule as the readers give them,
+# the crypto sets main mode rules name read too (decision 568 item 3), RuleKeyOnly (the
 # key-only FirewallRules record, decision 304), and Content, whether it holds any of them (an IPsec
 # set or key-only record counts; the FirewallRules one does not, as it means no rule).
 $script:FirewallHeld = {
@@ -1313,8 +1358,18 @@ $script:FirewallHeld = {
     $heldProfiles = @(Get-FirewallProfile -Record $read.ProfileRecord)
     $heldRules = @(Get-FirewallRule @ruleArgs)
     $ipsecArgs = @{ Record = $read.IpsecRecord; NtAccountName = $NtAccountName; DomainSid = $DomainSid }
+    $mainModeRecords = @($read.MainModeRecord)
+
+    # Only a GPO holding main mode rules reaches src/engine/MainModeRule.ps1 (decision 568).
+    if ($mainModeRecords.Count -gt 0) {
+        $ipsecArgs.MainModeCryptoSet = [string[]]@(& $script:MainModeRuleCryptoSet -Record $mainModeRecords)
+    }
+
     $heldSettings = Get-IpsecSettings @ipsecArgs
     $heldConsec = @(Get-ConnectionSecurityRule -Record $read.ConsecRecord -IpsecSettings $heldSettings)
+    $heldMainMode = @(if ($mainModeRecords.Count -gt 0) {
+            Get-MainModeRule -Record $mainModeRecords -IpsecSettings $heldSettings
+        })
 
     [pscustomobject]@{
         Version                = $read.Version
@@ -1322,8 +1377,9 @@ $script:FirewallHeld = {
         Rule                   = $heldRules
         IpsecSettings          = $heldSettings
         ConnectionSecurityRule = $heldConsec
+        MainModeRule           = $heldMainMode
         RuleKeyOnly            = @($read.RuleKeyOnly)
-        Content                = $heldProfiles.Count + $heldRules.Count + $heldConsec.Count +
+        Content                = $heldProfiles.Count + $heldRules.Count + $heldConsec.Count + $heldMainMode.Count +
         @($read.IpsecRecord).Count -gt 0
     }
 }
@@ -1432,6 +1488,7 @@ $script:FirewallContent = {
     }
 
     $unusedArgs = @{ IpsecSettings = $settings; Held = @($Held.ConnectionSecurityRule); Declared = @() }
+    $unusedArgs.MainModeRule = @($Held.MainModeRule)
 
     foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs) {
         $subject = "$($script:ConnectionSecurityRuleData.keys.($unused.Kind))\$($unused.Subkey)"
@@ -1441,6 +1498,31 @@ $script:FirewallContent = {
 
     if ($keptConsec.Count -gt 0) {
         $block.connectionSecurityRules = @(foreach ($one in $keptConsec) { $one.Rule })
+    }
+
+    # Decision 568: main mode rules as connection security rules, a Platform condition or a set's Name
+    # a cleanup.
+    $keptMainMode = [List[object]]::new()
+
+    foreach ($one in $Held.MainModeRule) {
+        $copy = @($keptMainMode | Where-Object -FilterScript { $_.Meaning -ceq $one.Meaning })
+        $reason = if ($copy.Count -gt 0) {
+            "is an identical copy of rule $($copy[0].Id); apply removes it"
+        } else {
+            $one.Cleanup
+        }
+
+        if ($null -ne $reason) {
+            & $addCleanup -Part $script:MainModeRuleWhere -Subject $one.Name -Reason $reason
+        }
+
+        if ($copy.Count -eq 0) {
+            $keptMainMode.Add($one)
+        }
+    }
+
+    if ($keptMainMode.Count -gt 0) {
+        $block.mainModeRules = @(foreach ($one in $keptMainMode) { $one.Rule })
     }
 
     if ($block.Count -gt 0) {
@@ -1457,8 +1539,12 @@ $script:FirewallCompare = {
 
     $settings = $Declared.FirewallIpsecSettings
     $consec = @($Declared.FirewallConnectionSecurityRule)
-    $wanted = @($Declared.FirewallProfile).Count + @($Declared.FirewallRule).Count + $consec.Count -gt 0 -or
-    $null -ne $settings
+    # A definition made before decision 568 (a spec's) has no FirewallMainModeRule.
+    $mainModeProperty = $Declared.PSObject.Properties['FirewallMainModeRule']
+    $mainMode = @(if ($null -ne $mainModeProperty) { $mainModeProperty.Value })
+    $heldMainMode = @($Held.MainModeRule)
+    $wanted = @($Declared.FirewallProfile).Count + @($Declared.FirewallRule).Count + $consec.Count +
+    $mainMode.Count -gt 0 -or $null -ne $settings
     $checkArgs = @{ Rule = @($Declared.FirewallRule); IpsecSettings = $settings; NtAccountName = $NtAccountName }
     & $script:FirewallCheck @checkArgs -Gpo $Gpo
     $versionArgs = @{ Gpo = $Gpo; Current = $Held.Version; HeldContent = $Held.Content; Declared = $wanted }
@@ -1484,6 +1570,12 @@ $script:FirewallCompare = {
         Current       = @($Held.ConnectionSecurityRule)
         Desired       = $consec
         IpsecSettings = $Held.IpsecSettings
+        MainModeRule  = $heldMainMode
     }
     Compare-ConnectionSecurityRule -Gpo $Gpo @consecArgs
+
+    # Only a GPO or definition holding main mode rules reaches src/engine/MainModeRule.ps1.
+    if ($heldMainMode.Count + $mainMode.Count -gt 0) {
+        Compare-MainModeRule -Gpo $Gpo -Current $heldMainMode -Desired $mainMode
+    }
 }

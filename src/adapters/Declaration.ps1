@@ -232,8 +232,6 @@ $script:DeclarationSchemaMessage = {
 
     if ($null -eq $option) {
         $optionProblem = $null
-    } elseif ($Keyword -eq 'minItems' -and [object]::ReferenceEquals($node, $option)) {
-        $optionProblem = 'needs one or more non-empty entries'
     } elseif ($Keyword -eq 'minLength' -and [object]::ReferenceEquals($node, $option['items'])) {
         $optionProblem = 'needs one or more non-empty entries'
         $optionDepth = 2

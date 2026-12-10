@@ -39,14 +39,16 @@ $script:PreferenceLocalGroupAction = @(
 )
 # The Group element's attributes: those captured, and the Common tab's, as every other type has.
 $script:PreferenceLocalGroupAttribute = @(
-    'clsid', 'name', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Decision 195: the User side's current user choice, declared, and userAction as stored; the
 # default writes none.
 $script:PreferenceLocalGroupCurrentUser = [ordered]@{ add = 'ADD'; remove = 'REMOVE'; doNotConfigure = $null }
 $script:PreferenceLocalGroupMemberAction = [ordered]@{ add = 'ADD'; remove = 'REMOVE' }
 $script:PreferenceLocalGroupField = @(
-    'action', 'groupName', 'groupSid', 'description', 'group', 'options', 'preferenceTargets', 'targets'
+    'action', 'groupName', 'groupSid', 'disabled', 'description', 'group', 'options', 'preferenceTargets',
+    'targets'
 )
 $script:PreferenceLocalGroupGroupField = @(
     'renameTo', 'description', 'deleteAllMemberUsers', 'deleteAllMemberGroups', 'currentUser', 'members'
@@ -143,6 +145,7 @@ $script:PreferenceLocalGroupNew = {
         $group[$key] = $Field[$key]
     }
 
+    $group['Disabled'] = [bool]$Field['Disabled']
     $group['Item'] = $Item
     [pscustomobject]$group
 }

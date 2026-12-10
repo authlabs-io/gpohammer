@@ -93,7 +93,7 @@
     ] },
     { "key": "folderOptions", "kind": "folderOptions", "fields": [
         {"field":"kind"},
-        {"field":"properties.alwaysShowIconsNeverThumbnails","default":false},
+        {"field":"properties.alwaysShowIconsNeverThumbnails"},
         {"field":"properties.alwaysShowMenus","default":false},
         {"field":"properties.displayFileIconOnThumbnails","default":true},
         {"field":"properties.displayFileSizeInFolderTips","default":true},

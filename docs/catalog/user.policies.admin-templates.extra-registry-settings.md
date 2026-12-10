@@ -118,7 +118,7 @@ Search words: client extension, CSE, clientExtension.
 
 ### Data
 
-`[*].data`: a whole number or text or a list, at least 0 for REG_DWORD and REG_QWORD, at most 18446744073709551615 for REG_DWORD and REG_QWORD, matching `^([0-9A-Fa-f]{2})*$`, at least 1 item, repeats kept; optional.
+`[*].data`: a whole number or text or a list, at least 0 for REG_DWORD and REG_QWORD, at most 18446744073709551615 for REG_DWORD and REG_QWORD, matching `^([0-9A-Fa-f]{2})*$`, repeats kept; optional.
 
 The registry value's data, in the form its type takes: a number for REG_DWORD and REG_QWORD, text for REG_SZ and REG_EXPAND_SZ, a list of lines for REG_MULTI_SZ, hex for REG_BINARY. The range applies to REG_DWORD and REG_QWORD and the hex pattern to REG_BINARY only.
 

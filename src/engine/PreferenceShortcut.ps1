@@ -37,7 +37,8 @@ $script:PreferenceShortcutAction = @(
 )
 # The Shortcut element's attributes: those captured, and the Common tab's, as every other type has.
 $script:PreferenceShortcutAttribute = @(
-    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors'
+    'clsid', 'name', 'status', 'image', 'changed', 'uid', 'desc', 'userContext', 'removePolicy', 'bypassErrors',
+    'disabled'
 )
 # Properties' attributes, in the order GPMC writes them; every captured item writes all of them.
 $script:PreferenceShortcutProperty = @(
@@ -70,7 +71,7 @@ $script:PreferenceShortcutVirtualKey = & {
 # Declared fields, in GPMC's order (decision 165), and those GPMC greys out.
 $script:PreferenceShortcutField = @(
     'action', 'shortcutPath', 'targetType', 'targetPath', 'arguments', 'startIn', 'shortcutKey', 'run',
-    'comment', 'iconFilePath', 'iconIndex', 'description', 'options', 'preferenceTargets', 'targets'
+    'comment', 'iconFilePath', 'iconIndex', 'disabled', 'description', 'options', 'preferenceTargets', 'targets'
 )
 $script:PreferenceShortcutUrlGreyed = @('arguments', 'startIn', 'run', 'comment')
 $script:PreferenceShortcutDeleteGreyed = @(
@@ -228,6 +229,7 @@ $script:PreferenceShortcutNew = {
         $shortcut[$key] = $Field[$key]
     }
 
+    $shortcut['Disabled'] = [bool]$Field['Disabled']
     $shortcut['Item'] = $Item
     [pscustomobject]$shortcut
 }
@@ -389,7 +391,7 @@ function Get-PreferenceShortcut {
             read as held, whitespace at an edge included (decision 154).
 
             Only what the Shortcuts probes captured is read. Refused, Category Codec, naming the
-            file and item: an attribute or child not captured (a disabled item); what
+            file and item: an attribute or child not captured; what
             Get-PreferenceTarget refuses; a hidden target (decision 143); a Properties attribute not
             captured, or missing; a Shell Object (decision 306, refused for good) or another target type
             not captured; a pidl on any other; an action not captured; no image; an empty shortcut

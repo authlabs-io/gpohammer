@@ -88,7 +88,8 @@
           "not": { "required": ["Object"] },
           "additionalProperties": { "$ref": "#/$defs/value" }
         },
-        { "$ref": "#/$defs/preferenceRegistryCollection" }
+        { "$ref": "#/$defs/preferenceRegistryCollection" },
+        { "$ref": "#/$defs/mainModeRule" }
       ]
     },
     "gpoPermission": {
@@ -630,6 +631,19 @@
       "required": ["Object", "Id", "Version", "Name", "Rule"],
       "properties": {
         "Object": { "const": "ConnectionSecurityRule" },
+        "Id": { "type": ["string", "null"] },
+        "Version": { "type": ["string", "null"] },
+        "Name": { "type": "string" },
+        "Rule": { "type": "object" }
+      }
+    },
+    "mainModeRule": {
+      "description": "An IPsec main mode rule (decision 568): its words as declared, under the GPO's ID and rule version when held.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Object", "Id", "Version", "Name", "Rule"],
+      "properties": {
+        "Object": { "const": "MainModeRule" },
         "Id": { "type": ["string", "null"] },
         "Version": { "type": ["string", "null"] },
         "Name": { "type": "string" },

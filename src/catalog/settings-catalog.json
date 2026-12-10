@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.10",
+  "catalogVersion": "0.9.11",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",
@@ -580,6 +580,30 @@
               "10.0.0.1",
               "10.0.1.0/24"
             ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "computer.policies.windows.security.firewall.main-mode-rules",
+      "parent": "computer.policies.windows.security.firewall",
+      "label": "Main Mode Rules",
+      "gpmc": "Computer Configuration > Policies > Windows Settings > Security Settings > Windows Defender Firewall with Advanced Security > Main Mode Rules",
+      "page": true,
+      "note": "GPMC has no dialog for main mode rules; New-NetIPsecMainModeRule writes them. A rule declares name and enabled; every other field left out means Any (or all profiles, or the IPsec defaults' sets). The first authentication and the key exchange are declared on the rule, and GPOHammer derives the sets GPMC stores. A rule is matched by its whole content: changing a field shows as one rule removed and one added.",
+      "example": {
+        "at": "$.computer.firewall.mainModeRules",
+        "value": [
+          {
+            "name": "Servers",
+            "enabled": true,
+            "endpoint2": [
+              "10.0.0.0/8"
+            ],
+            "authentication": [
+              "computerKerberos"
+            ],
+            "keyExchange": "default"
           }
         ]
       }
@@ -3469,10 +3493,9 @@
       "described": true,
       "node": "computer.policies.admin-templates.all-settings",
       "label": "Option value",
-      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry; no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
+      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A map needs at least one entry, and so does a list, except for a multi-line text, which may be empty (decision 565); no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
       "minimum": 0,
       "maximum": 4294967295,
-      "minItems": 1,
       "unit": "the option's own, as the policy states it",
       "whenLeftOut": {
         "means": "An option of an Enabled policy cannot be left out; it is refused."
@@ -3758,7 +3781,6 @@
       "description": "The registry value's data, in the form its type takes: a number for REG_DWORD and REG_QWORD, text for REG_SZ and REG_EXPAND_SZ, a list of lines for REG_MULTI_SZ, hex for REG_BINARY. The range applies to REG_DWORD and REG_QWORD and the hex pattern to REG_BINARY only.",
       "minimum": 0,
       "maximum": 18446744073709551615,
-      "minItems": 1,
       "pattern": "^([0-9A-Fa-f]{2})*$",
       "unit": "for REG_DWORD and REG_QWORD",
       "whenLeftOut": {
@@ -16254,6 +16276,274 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules",
+      "definition": "firewall",
+      "schemaPointer": "#/$defs/firewall/properties/mainModeRules",
+      "type": "list",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Main Mode Rules",
+      "description": "The IPsec main mode rules: which key exchange and first authentication methods apply to traffic between which computers. GPMC has no dialog for them; New-NetIPsecMainModeRule writes them. A rule is matched by its whole content, so changing a field shows as one rule removed and one added; declaring the same rule twice is refused.",
+      "minItems": 1,
+      "whenLeftOut": {
+        "means": "The GPO holds no main mode rules; apply removes any it has."
+      },
+      "duplicates": "refused",
+      "keywords": [
+        "main mode",
+        "IKE",
+        "phase 1",
+        "New-NetIPsecMainModeRule",
+        "key exchange rule"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].name",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/name",
+      "type": "string",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Name",
+      "description": "The rule's name.",
+      "minLength": 1,
+      "whenLeftOut": {
+        "required": true
+      },
+      "freeText": true,
+      "keywords": [
+        "main mode rule name",
+        "IPsec rule name"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].description",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/description",
+      "type": "string",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Description",
+      "description": "Free text about the rule.",
+      "whenLeftOut": {
+        "means": "The rule has no description."
+      },
+      "freeText": true,
+      "keywords": [
+        "rule comment",
+        "rule notes"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].enabled",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/enabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Enabled",
+      "description": "Whether the rule is turned on. A disabled rule stays in the GPO.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": [
+        "turn off rule",
+        "disable rule"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].profiles",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/profiles",
+      "type": "list",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Profiles",
+      "description": "The network location types the rule applies to.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "values": [
+        {
+          "value": "domain",
+          "label": "Domain",
+          "meaning": "When connected to the domain."
+        },
+        {
+          "value": "private",
+          "label": "Private",
+          "meaning": "When connected to a private network."
+        },
+        {
+          "value": "public",
+          "label": "Public",
+          "meaning": "When connected to a public network."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "All profiles."
+      },
+      "keywords": [
+        "network location",
+        "domain network",
+        "private network",
+        "public network"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].endpoint1",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/endpoint1",
+      "type": "list",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Endpoint 1",
+      "description": "The addresses of the computers on one side of the connection: IPv4 or IPv6 addresses, ranges such as 10.0.0.1-10.0.0.20, and subnets such as 10.0.0.0/8. Each entry may be listed once, ignoring case.",
+      "minItems": 1,
+      "whenLeftOut": {
+        "means": "Any IP address."
+      },
+      "duplicates": "refused",
+      "keywords": [
+        "local addresses",
+        "computers in endpoint 1",
+        "subnet",
+        "IP address"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].endpoint2",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/endpoint2",
+      "type": "list",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Endpoint 2",
+      "description": "The addresses of the computers on the other side of the connection: the entries endpoint 1 takes, and the predefined sets of computers below. Each entry may be listed once, ignoring case.",
+      "minItems": 1,
+      "values": [
+        {
+          "value": "localSubnet",
+          "label": "Local subnet",
+          "meaning": "The computer's own subnet."
+        },
+        {
+          "value": "dnsServers",
+          "label": "DNS servers",
+          "meaning": "The computer's DNS servers."
+        },
+        {
+          "value": "dhcpServers",
+          "label": "DHCP servers",
+          "meaning": "The computer's DHCP servers."
+        },
+        {
+          "value": "winsServers",
+          "label": "WINS servers",
+          "meaning": "The computer's WINS servers."
+        },
+        {
+          "value": "defaultGateway",
+          "label": "Default gateway",
+          "meaning": "The computer's default gateways."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "Any IP address."
+      },
+      "duplicates": "refused",
+      "keywords": [
+        "remote addresses",
+        "computers in endpoint 2",
+        "subnet",
+        "IP address",
+        "DNS servers"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].group",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/group",
+      "type": "string",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Group",
+      "description": "The group the rule belongs to.",
+      "whenLeftOut": {
+        "means": "The rule belongs to no group."
+      },
+      "freeText": true,
+      "keywords": [
+        "rule group",
+        "rule category"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].authentication",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/authentication",
+      "type": "string|list",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "First authentication",
+      "description": "The first authentication methods the rule uses: default, or a list of methods as for the IPsec defaults' authentication first: computerKerberos, computerNtlm, anonymous or { computerCertificate: {...} }.",
+      "values": [
+        {
+          "value": "default",
+          "label": "Default",
+          "meaning": "Uses the IPsec defaults' first authentication methods."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "The same as default: the first authentication default of the IPsec settings."
+      },
+      "duplicates": "refused",
+      "freeText": true,
+      "keywords": [
+        "Kerberos",
+        "certificate",
+        "first authentication",
+        "phase 1 authentication"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.mainModeRules[*].keyExchange",
+      "definition": "mainModeRule",
+      "schemaPointer": "#/$defs/mainModeRule/properties/keyExchange",
+      "type": "string|object",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall.main-mode-rules",
+      "label": "Key exchange (Main Mode)",
+      "description": "The main mode key exchange the rule uses: default, or a mapping of methods, keyLifetimeMinutes, keyLifetimeSessions and useDiffieHellmanForEnhancedSecurity as for the IPsec defaults' keyExchange.",
+      "values": [
+        {
+          "value": "default",
+          "label": "Default",
+          "meaning": "Uses the IPsec defaults' key exchange."
+        }
+      ],
+      "whenLeftOut": {
+        "means": "The same as default: the key exchange default of the IPsec settings."
+      },
+      "freeText": true,
+      "keywords": [
+        "main mode",
+        "IKE",
+        "Diffie-Hellman",
+        "key lifetime",
+        "phase 1"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.applocker",
       "definition": "computerSide",
       "schemaPointer": "#/$defs/computerSide/properties/applocker",
@@ -23107,6 +23397,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.registry[*].disabled",
+      "definition": "registryItem",
+      "schemaPointer": "#/$defs/registryItem/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.registry",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.registry[*].description",
       "definition": "registryItem",
       "schemaPointer": "#/$defs/registryItem/properties/description",
@@ -23156,6 +23466,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -23204,6 +23515,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -23228,6 +23540,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -25542,6 +25855,7 @@
       "whenLeftOut": {
         "means": "Unticked: the collection applies."
       },
+      "checkbox": true,
       "keywords": [
         "disable collection",
         "turn off items"
@@ -25578,6 +25892,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -25597,6 +25912,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "security context",
         "run as user",
@@ -28014,6 +28330,7 @@
       "whenLeftOut": {
         "means": "Unticked, for a replace or update. A create or delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "ignore errors",
         "continue on file error"
@@ -28035,6 +28352,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "read-only attribute",
         "file attributes"
@@ -28057,6 +28375,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "hidden attribute",
         "file attributes"
@@ -28087,6 +28406,26 @@
         "label": "Archive",
         "leftOut": "Enabled"
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.files[*].disabled",
+      "definition": "managedFile",
+      "schemaPointer": "#/$defs/managedFile/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.files",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
     },
     {
       "kind": "gpo",
@@ -28139,6 +28478,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -28187,6 +28527,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -28211,6 +28552,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -30639,6 +30981,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "read-only attribute",
         "folder attributes"
@@ -30661,6 +31004,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "hidden attribute",
         "folder attributes"
@@ -30691,6 +31035,26 @@
         "label": "Archive",
         "leftOut": "Enabled"
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.preferences.folders[*].disabled",
+      "definition": "managedFolder",
+      "schemaPointer": "#/$defs/managedFolder/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.folders",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
     },
     {
       "kind": "gpo",
@@ -30743,6 +31107,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -30791,6 +31156,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -30815,6 +31181,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -33363,6 +33730,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.shortcuts[*].disabled",
+      "definition": "shortcut",
+      "schemaPointer": "#/$defs/shortcut/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.shortcuts",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.shortcuts[*].description",
       "definition": "shortcut",
       "schemaPointer": "#/$defs/shortcut/properties/description",
@@ -33412,6 +33799,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -33460,6 +33848,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -33484,6 +33873,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -35852,6 +36242,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.scheduledTasks[*].disabled",
+      "definition": "scheduledTask",
+      "schemaPointer": "#/$defs/scheduledTask/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.scheduled-tasks",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.scheduledTasks[*].description",
       "definition": "scheduledTask",
       "schemaPointer": "#/$defs/scheduledTask/properties/description",
@@ -37493,6 +37903,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -37541,6 +37952,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -37565,6 +37977,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -40034,6 +40447,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.localGroups[*].disabled",
+      "definition": "localGroup",
+      "schemaPointer": "#/$defs/localGroup/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.local-users-and-groups",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.localGroups[*].description",
       "definition": "localGroup",
       "schemaPointer": "#/$defs/localGroup/properties/description",
@@ -40337,6 +40770,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -40385,6 +40819,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -40409,6 +40844,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -42781,6 +43217,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.localUsers[*].disabled",
+      "definition": "localUser",
+      "schemaPointer": "#/$defs/localUser/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.local-users-and-groups",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.localUsers[*].description",
       "definition": "localUser",
       "schemaPointer": "#/$defs/localUser/properties/description",
@@ -43011,6 +43467,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -43059,6 +43516,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -43083,6 +43541,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -45653,6 +46112,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.dataSources[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.data-sources",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.dataSources[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -45702,6 +46181,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -45750,6 +46230,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -45774,6 +46255,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -48334,6 +48816,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.devices[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.devices",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.devices[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -48383,6 +48885,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -48431,6 +48934,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -48455,6 +48959,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -50998,6 +51503,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.environmentVariables[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.environment",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.environmentVariables[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -51047,6 +51572,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -51095,6 +51621,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -51119,6 +51646,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -53730,7 +54258,7 @@
       "label": "Always show icons, never thumbnails",
       "description": "Whether folders show icons instead of thumbnails. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -53738,7 +54266,7 @@
         "icons only"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54250,6 +54778,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.folderOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.folder-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.folderOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -54299,6 +54847,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -54347,6 +54896,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -54371,6 +54921,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -56904,6 +57455,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.iniFiles[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.ini-files",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.iniFiles[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -56953,6 +57524,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -57001,6 +57573,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -57025,6 +57598,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -59711,6 +60285,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.networkOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.network-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.networkOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -59760,6 +60354,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -59808,6 +60403,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -59832,6 +60428,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -62499,6 +63096,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.networkShares[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.windows.network-shares",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.networkShares[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -62548,6 +63165,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -62596,6 +63214,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -62620,6 +63239,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -66551,6 +67171,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.powerOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.power-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.powerOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -66600,6 +67240,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -66648,6 +67289,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -66672,6 +67314,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -69663,6 +70306,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.printers[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.printers",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.printers[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -69712,6 +70375,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -69760,6 +70424,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -69784,6 +70449,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -72697,6 +73363,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.preferences.services[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.preferences.control-panel.services",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.preferences.services[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -72746,6 +73432,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -72794,6 +73481,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -72818,6 +73506,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -75738,10 +76427,9 @@
       "described": true,
       "node": "user.policies.admin-templates.all-settings",
       "label": "Option value",
-      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry; no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
+      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A map needs at least one entry, and so does a list, except for a multi-line text, which may be empty (decision 565); no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
       "minimum": 0,
       "maximum": 4294967295,
-      "minItems": 1,
       "unit": "the option's own, as the policy states it",
       "whenLeftOut": {
         "means": "An option of an Enabled policy cannot be left out; it is refused."
@@ -76027,7 +76715,6 @@
       "description": "The registry value's data, in the form its type takes: a number for REG_DWORD and REG_QWORD, text for REG_SZ and REG_EXPAND_SZ, a list of lines for REG_MULTI_SZ, hex for REG_BINARY. The range applies to REG_DWORD and REG_QWORD and the hex pattern to REG_BINARY only.",
       "minimum": 0,
       "maximum": 18446744073709551615,
-      "minItems": 1,
       "pattern": "^([0-9A-Fa-f]{2})*$",
       "unit": "for REG_DWORD and REG_QWORD",
       "whenLeftOut": {
@@ -76359,6 +77046,7 @@
       "whenLeftOut": {
         "means": "Unticked: the drive is mapped but not saved. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "persistent",
         "restore at logon",
@@ -76465,6 +77153,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.driveMaps[*].disabled",
+      "definition": "driveMap",
+      "schemaPointer": "#/$defs/driveMap/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.drive-maps",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.driveMaps[*].description",
       "definition": "driveMap",
       "schemaPointer": "#/$defs/driveMap/properties/description",
@@ -76514,6 +77222,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -76563,6 +77272,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -76587,6 +77297,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -79074,6 +79785,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.registry[*].disabled",
+      "definition": "registryItem",
+      "schemaPointer": "#/$defs/registryItem/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.registry",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.registry[*].description",
       "definition": "registryItem",
       "schemaPointer": "#/$defs/registryItem/properties/description",
@@ -79123,6 +79854,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -79172,6 +79904,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -79196,6 +79929,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -81510,6 +82244,7 @@
       "whenLeftOut": {
         "means": "Unticked: the collection applies."
       },
+      "checkbox": true,
       "keywords": [
         "disable collection",
         "turn off items"
@@ -81546,6 +82281,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -81565,6 +82301,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "security context",
         "run as user",
@@ -83982,6 +84719,7 @@
       "whenLeftOut": {
         "means": "Unticked, for a replace or update. A create or delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "ignore errors",
         "continue on file error"
@@ -84003,6 +84741,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "read-only attribute",
         "file attributes"
@@ -84025,6 +84764,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "hidden attribute",
         "file attributes"
@@ -84055,6 +84795,26 @@
         "label": "Archive",
         "leftOut": "Enabled"
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.files[*].disabled",
+      "definition": "managedFile",
+      "schemaPointer": "#/$defs/managedFile/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.files",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
     },
     {
       "kind": "gpo",
@@ -84107,6 +84867,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -84156,6 +84917,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -84180,6 +84942,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -86608,6 +87371,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "read-only attribute",
         "folder attributes"
@@ -86630,6 +87394,7 @@
       "whenLeftOut": {
         "means": "Unticked. A delete refuses it."
       },
+      "checkbox": true,
       "keywords": [
         "hidden attribute",
         "folder attributes"
@@ -86660,6 +87425,26 @@
         "label": "Archive",
         "leftOut": "Enabled"
       }
+    },
+    {
+      "kind": "gpo",
+      "id": "$.user.preferences.folders[*].disabled",
+      "definition": "managedFolder",
+      "schemaPointer": "#/$defs/managedFolder/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.folders",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
     },
     {
       "kind": "gpo",
@@ -86712,6 +87497,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -86761,6 +87547,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -86785,6 +87572,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -89336,6 +90124,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.shortcuts[*].disabled",
+      "definition": "shortcut",
+      "schemaPointer": "#/$defs/shortcut/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.shortcuts",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.shortcuts[*].description",
       "definition": "shortcut",
       "schemaPointer": "#/$defs/shortcut/properties/description",
@@ -89385,6 +90193,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -89434,6 +90243,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -89458,6 +90268,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -91826,6 +92637,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.scheduledTasks[*].disabled",
+      "definition": "scheduledTask",
+      "schemaPointer": "#/$defs/scheduledTask/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.scheduled-tasks",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.scheduledTasks[*].description",
       "definition": "scheduledTask",
       "schemaPointer": "#/$defs/scheduledTask/properties/description",
@@ -93467,6 +94298,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -93515,6 +94347,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -93539,6 +94372,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -96008,6 +96842,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.localGroups[*].disabled",
+      "definition": "localGroup",
+      "schemaPointer": "#/$defs/localGroup/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.local-users-and-groups",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.localGroups[*].description",
       "definition": "localGroup",
       "schemaPointer": "#/$defs/localGroup/properties/description",
@@ -96311,6 +97165,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -96360,6 +97215,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -96384,6 +97240,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -98756,6 +99613,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.localUsers[*].disabled",
+      "definition": "localUser",
+      "schemaPointer": "#/$defs/localUser/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.local-users-and-groups",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.localUsers[*].description",
       "definition": "localUser",
       "schemaPointer": "#/$defs/localUser/properties/description",
@@ -98986,6 +99863,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -99035,6 +99913,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -99059,6 +99938,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -101629,6 +102509,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.dataSources[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.data-sources",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.dataSources[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -101678,6 +102578,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -101727,6 +102628,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -101751,6 +102653,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -104311,6 +105214,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.devices[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.devices",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.devices[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -104360,6 +105283,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -104409,6 +105333,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -104433,6 +105358,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -106976,6 +107902,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.environmentVariables[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.environment",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.environmentVariables[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -107025,6 +107971,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -107074,6 +108021,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -107098,6 +108046,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -109714,7 +110663,7 @@
       "label": "Always show icons, never thumbnails",
       "description": "Whether folders show icons instead of thumbnails. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -109722,7 +110671,7 @@
         "icons only"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110291,6 +111240,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.folderOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.folder-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.folderOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -110340,6 +111309,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -110389,6 +111359,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -110413,6 +111384,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -112946,6 +113918,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.iniFiles[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.windows.ini-files",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.iniFiles[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -112995,6 +113987,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -113044,6 +114037,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -113068,6 +114062,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -115754,6 +116749,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.networkOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.network-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.networkOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -115803,6 +116818,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -115852,6 +116868,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -115876,6 +116893,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -119807,6 +120825,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.powerOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.power-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.powerOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -119856,6 +120894,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -119904,6 +120943,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -119928,6 +120968,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -122942,6 +123983,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.printers[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.printers",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.printers[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -122991,6 +124052,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -123040,6 +124102,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -123064,6 +124127,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",
@@ -125576,6 +126640,26 @@
     },
     {
       "kind": "gpo",
+      "id": "$.user.preferences.regionalOptions[*].disabled",
+      "definition": "preferenceSetting",
+      "schemaPointer": "#/$defs/preferenceSetting/properties/disabled",
+      "type": "boolean",
+      "described": true,
+      "node": "user.preferences.control-panel.regional-options",
+      "label": "Disable this item",
+      "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+      "whenLeftOut": {
+        "means": "Unticked: the item applies."
+      },
+      "checkbox": true,
+      "keywords": [
+        "disable item",
+        "turn off item",
+        "skip item"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.user.preferences.regionalOptions[*].description",
       "definition": "preferenceSetting",
       "schemaPointer": "#/$defs/preferenceSetting/properties/description",
@@ -125625,6 +126709,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "continue on error",
         "error handling",
@@ -125674,6 +126759,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "out of scope",
         "undo preference",
@@ -125698,6 +126784,7 @@
       "whenLeftOut": {
         "means": "Unticked."
       },
+      "checkbox": true,
       "keywords": [
         "run once",
         "do not reapply",

@@ -179,6 +179,10 @@
             "type": "string",
             "minLength": 1
           },
+          "checkbox": {
+            "description": "A GPMC check box: a frontend shows a check box that writes true when ticked and leaves the key out when not (decision 567).",
+            "const": true
+          },
           "rules": {
             "description": "The IDs of the declaration rules that name this key (ADR-0021 rule 5; decision 426).",
             "type": "array",

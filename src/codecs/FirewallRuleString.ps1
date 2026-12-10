@@ -28,9 +28,12 @@ $script:FirewallRuleStringKnown = @{
     ConnectionSecurityRule = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(@($script:FirewallRuleStringData.ipsec.ruleFields) +
             @($script:FirewallRuleStringData.ipsec.refusedRuleFields.name)), [StringComparer]::Ordinal)
+    MainModeRule           = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($script:FirewallRuleStringData.ipsec.mainModeRuleFields), [StringComparer]::Ordinal)
 }
-# The one field a string may hold empty: a connection security rule's Desc, as GPMC writes it.
-$script:FirewallRuleStringEmpty = @{ FirewallRule = @(); ConnectionSecurityRule = @('Desc') }
+# The one field a string may hold empty: a connection security rule's Desc, as GPMC writes it. A main mode
+# rule holds none empty: its probe wrote Desc only when given.
+$script:FirewallRuleStringEmpty = @{ FirewallRule = @(); ConnectionSecurityRule = @('Desc'); MainModeRule = @() }
 $script:FirewallRuleStringVersionPattern = '^v\d+\.\d+$'
 
 # One validated pair. Where names the string for a refusal; Kind picks the fields known.
@@ -101,7 +104,7 @@ function Get-FirewallRuleString {
 
         # Which rule the string is.
         [Parameter()]
-        [ValidateSet('FirewallRule', 'ConnectionSecurityRule')]
+        [ValidateSet('FirewallRule', 'ConnectionSecurityRule', 'MainModeRule')]
         [string]$Kind = 'FirewallRule'
     )
 
@@ -178,7 +181,7 @@ function Set-FirewallRuleString {
 
         # Which rule the string is.
         [Parameter()]
-        [ValidateSet('FirewallRule', 'ConnectionSecurityRule')]
+        [ValidateSet('FirewallRule', 'ConnectionSecurityRule', 'MainModeRule')]
         [string]$Kind = 'FirewallRule'
     )
 

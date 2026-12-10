@@ -7,7 +7,17 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { NamePair } from '@/policy/built-in-names'
 import type { CatalogEntry } from '@/policy/catalog'
-import { isList, isPick, isRequired, LEFT_OUT, leftOutMeans, picks, takesNumber } from './form-values'
+import {
+  isList,
+  isPick,
+  isRequired,
+  isTicked,
+  LEFT_OUT,
+  leftOutMeans,
+  picks,
+  takesNumber,
+  tickedRaw,
+} from './form-values'
 
 export const BOX =
   'border-input bg-background focus:border-brand focus:ring-brand/30 h-8 w-full rounded-md border px-2 text-sm outline-none focus:ring-2'
@@ -55,6 +65,15 @@ export function Field({
 
 export function Input({ f, value, set }: { f: CatalogEntry; value?: string; set: (v: string) => void }) {
   const means = leftOutMeans(f)
+  if (f.checkbox && f.type === 'boolean')
+    return (
+      <input
+        type="checkbox"
+        className="accent-brand mt-2 block"
+        checked={isTicked(f, value)}
+        onChange={(e) => set(tickedRaw(f, e.target.checked))}
+      />
+    )
   if (isPick(f))
     return (
       <select className={BOX} value={value ?? LEFT_OUT} onChange={(e) => set(e.target.value)}>

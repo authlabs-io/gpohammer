@@ -94,6 +94,16 @@ The SID of the built-in group picked in Group name, such as S-1-5-32-544, or '' 
 
 Search words: built-in group SID, well-known SID, S-1-5-32-544, S-1-5-32-555.
 
+### Disable this item
+
+`localGroups[*].disabled`: true or false; optional.
+
+Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.
+
+If left out: Unticked: the item applies.
+
+Search words: disable item, turn off item, skip item.
+
 ### Description
 
 `localGroups[*].description`: text; optional.
@@ -1419,6 +1429,16 @@ Which built-in account User name is, when picked from GPMC's list. '' for a name
 | `RID_GUEST` | Guest (built-in) | The built-in Guest account, found by its relative ID rather than its name. |
 
 Search words: RID_ADMIN, RID_GUEST, built-in administrator, built-in guest, subAuthority, Administrator (built-in).
+
+### Disable this item
+
+`localUsers[*].disabled`: true or false; optional.
+
+Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.
+
+If left out: Unticked: the item applies.
+
+Search words: disable item, turn off item, skip item.
 
 ### Description
 

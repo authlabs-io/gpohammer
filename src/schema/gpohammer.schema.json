@@ -2354,6 +2354,7 @@
         "reconnect": {
           "x-label": "Reconnect",
           "description": "Ticked, the mapped drive is saved in the user's settings and restored at each later logon.",
+          "x-checkbox": true,
           "x-means": "Unticked: the drive is mapped but not saved. A delete refuses it.",
           "x-keywords": ["persistent", "restore at logon", "persistent mapping"],
           "type": "boolean"
@@ -2382,8 +2383,17 @@
           ],
           "enum": ["noChange", "show", "hide"]
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -2416,6 +2426,7 @@
         "stopOnError": {
           "x-label": "Stop processing items in this extension if an error occurs on this item",
           "description": "Ticked, a failure of this collection stops the remaining items of the same preference type in this GPO. The default lets the others process.",
+          "x-checkbox": true,
           "x-means": "Unticked.",
           "x-keywords": ["continue on error", "error handling", "bypass errors"],
           "type": "boolean"
@@ -2423,6 +2434,7 @@
         "runAsUser": {
           "x-label": "Run in logged-on user's security context (user policy option)",
           "description": "Ticked, the collection is processed as the logged-on user rather than as SYSTEM. Refused on the computer side, where GPMC greys it out.",
+          "x-checkbox": true,
           "x-means": "Unticked.",
           "x-keywords": ["security context", "run as user", "SYSTEM account"],
           "type": "boolean"
@@ -2458,6 +2470,7 @@
         "disabled": {
           "x-label": "Disabled",
           "description": "Ticked, the collection and its items are not applied.",
+          "x-checkbox": true,
           "x-means": "Unticked: the collection applies.",
           "x-keywords": ["disable collection", "turn off items"],
           "type": "boolean"
@@ -2564,8 +2577,17 @@
           "x-means": "Empty text for REG_SZ; required for any other type. Not used for a key on its own or a delete.",
           "x-keywords": ["registry data", "value to set", "hex", "number"]
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -2644,6 +2666,7 @@
         "suppressErrors": {
           "x-label": "Suppress errors on individual file actions",
           "description": "Ticked, a failure on one file (in use, access denied, source missing) does not stop the others; such errors show only in the trace file. A create refuses it.",
+          "x-checkbox": true,
           "x-means": "Unticked, for a replace or update. A create or delete refuses it.",
           "x-keywords": ["ignore errors", "continue on file error"],
           "type": "boolean"
@@ -2651,6 +2674,7 @@
         "readOnly": {
           "x-label": "Attributes: Read-only",
           "description": "Ticked, the destination files get the read-only attribute; an unticked attribute is removed.",
+          "x-checkbox": true,
           "x-means": "Unticked. A delete refuses it.",
           "x-keywords": ["read-only attribute", "file attributes"],
           "type": "boolean"
@@ -2658,6 +2682,7 @@
         "hidden": {
           "x-label": "Attributes: Hidden",
           "description": "Ticked, the destination files get the hidden attribute; an unticked attribute is removed.",
+          "x-checkbox": true,
           "x-means": "Unticked. A delete refuses it.",
           "x-keywords": ["hidden attribute", "file attributes"],
           "type": "boolean"
@@ -2669,8 +2694,17 @@
           "x-keywords": ["archive attribute", "file attributes"],
           "type": "boolean"
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -2756,6 +2790,7 @@
         "readOnly": {
           "x-label": "Attributes: Read-only",
           "description": "Ticked, the folder gets the read-only attribute.",
+          "x-checkbox": true,
           "x-means": "Unticked. A delete refuses it.",
           "x-keywords": ["read-only attribute", "folder attributes"],
           "type": "boolean"
@@ -2763,6 +2798,7 @@
         "hidden": {
           "x-label": "Attributes: Hidden",
           "description": "Ticked, the folder gets the hidden attribute.",
+          "x-checkbox": true,
           "x-means": "Unticked. A delete refuses it.",
           "x-keywords": ["hidden attribute", "folder attributes"],
           "type": "boolean"
@@ -2774,8 +2810,17 @@
           "x-keywords": ["archive attribute", "folder attributes"],
           "type": "boolean"
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -2892,8 +2937,17 @@
             }
           }
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -3023,8 +3077,17 @@
           "minimum": 0,
           "maximum": 2147483647
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference.",
           "x-means": "No description.",
@@ -3082,8 +3145,17 @@
           ],
           "enum": ["create", "replace", "update", "delete"]
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference. It is not the task's own description, which is task.description.",
           "x-means": "No description.",
@@ -3163,8 +3235,17 @@
           "type": "string",
           "pattern": "^(S-1-[0-9]+(-[0-9]+)+)?$"
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference. The General tab's Description is group.description.",
           "x-means": "No description.",
@@ -3310,8 +3391,17 @@
           ],
           "enum": ["", "RID_ADMIN", "RID_GUEST"]
         },
+        "disabled": {
+          "$comment": "Decision 565 item 2: GPMC writes disabled=\"1\" last on the item element.",
+          "x-label": "Disable this item",
+          "description": "Ticked, the item stays in the GPO but a client skips it, as GPMC's Disable on the item's context menu.",
+          "x-checkbox": true,
+          "x-means": "Unticked: the item applies.",
+          "x-keywords": ["disable item", "turn off item", "skip item"],
+          "type": "boolean"
+        },
         "description": {
-          "$comment": "The Common tab's Description, the one optional field (project decision 151).",
+          "$comment": "The Common tab's Description (project decision 151).",
           "x-label": "Description",
           "description": "The Common tab's Description: free text kept with the item, such as a change reference. The General tab's Description is user.description.",
           "x-means": "No description.",
@@ -3948,6 +4038,7 @@
         "stopOnError": {
           "x-label": "Stop processing items in this extension if an error occurs on this item",
           "description": "Ticked, a failure of this item stops the remaining items of the same preference type in this GPO. The default lets the others process.",
+          "x-checkbox": true,
           "x-means": "Unticked.",
           "x-keywords": ["continue on error", "error handling", "bypass errors"],
           "type": "boolean"
@@ -3962,6 +4053,7 @@
         "removeWhenNotApplied": {
           "x-label": "Remove this item when it is no longer applied",
           "description": "Ticked, the item's results are removed once it stops applying, for example when item-level targeting no longer matches. GPMC makes the action Replace, so any other action is refused with it; it is also refused with applyOnce.",
+          "x-checkbox": true,
           "x-means": "Unticked.",
           "x-keywords": ["out of scope", "undo preference", "cleanup"],
           "type": "boolean"
@@ -3969,6 +4061,7 @@
         "applyOnce": {
           "x-label": "Apply once and do not reapply",
           "description": "Ticked, the item is applied to a user or computer once and not rewritten at later refreshes. It is refused with removeWhenNotApplied.",
+          "x-checkbox": true,
           "x-means": "Unticked.",
           "x-keywords": ["run once", "do not reapply", "one time"],
           "type": "boolean"
@@ -4241,7 +4334,7 @@
     },
     "admxElementValue": {
       "x-label": "Option value",
-      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A list or a map needs at least one entry; no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
+      "description": "A string, a number, true or false, a list of lines, or a map for a list of entries. A map needs at least one entry, and so does a list, except for a multi-line text, which may be empty (decision 565); no line and no entry name may be empty, but an entry's text may be. A repeated line is kept for a multi-line text or a numbered list; a list whose entries are their own names refuses two with the same name, ignoring case.",
       "x-means": "An option of an Enabled policy cannot be left out; it is refused.",
       "x-keywords": ["option value", "element value", "setting value"],
       "x-unit": "the option's own, as the policy states it",
@@ -4250,7 +4343,6 @@
       "type": ["string", "integer", "boolean", "array", "object"],
       "minimum": 0,
       "maximum": 4294967295,
-      "minItems": 1,
       "items": { "type": "string", "minLength": 1 },
       "minProperties": 1,
       "propertyNames": { "minLength": 1 },
@@ -4408,7 +4500,6 @@
             "properties": {
               "data": {
                 "type": "array",
-                "minItems": 1,
                 "items": { "type": "string", "minLength": 1 }
               }
             }
@@ -5816,6 +5907,117 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/connectionSecurityRule" }
+        },
+        "mainModeRules": {
+          "x-label": "Main Mode Rules",
+          "x-node": "computer.policies.windows.security.firewall.main-mode-rules",
+          "description": "The IPsec main mode rules: which key exchange and first authentication methods apply to traffic between which computers. GPMC has no dialog for them; New-NetIPsecMainModeRule writes them. A rule is matched by its whole content, so changing a field shows as one rule removed and one added; declaring the same rule twice is refused.",
+          "x-means": "The GPO holds no main mode rules; apply removes any it has.",
+          "x-keywords": ["main mode", "IKE", "phase 1", "New-NetIPsecMainModeRule", "key exchange rule"],
+          "x-duplicates": "refused",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/mainModeRule" }
+        }
+      }
+    },
+    "mainModeRule": {
+      "$comment": "Decision 568. The authentication and keyExchange shapes are checked by the value layer, as the IPsec defaults' are.",
+      "description": "One IPsec main mode rule: the first authentication methods and the key exchange it uses for the traffic it matches.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "enabled"],
+      "properties": {
+        "name": {
+          "x-label": "Name",
+          "description": "The rule's name.",
+          "x-keywords": ["main mode rule name", "IPsec rule name"],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "x-label": "Description",
+          "description": "Free text about the rule.",
+          "x-means": "The rule has no description.",
+          "x-keywords": ["rule comment", "rule notes"],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "enabled": {
+          "x-label": "Enabled",
+          "description": "Whether the rule is turned on. A disabled rule stays in the GPO.",
+          "x-keywords": ["turn off rule", "disable rule"],
+          "type": "boolean"
+        },
+        "profiles": {
+          "x-label": "Profiles",
+          "description": "The network location types the rule applies to.",
+          "x-means": "All profiles.",
+          "x-keywords": ["network location", "domain network", "private network", "public network"],
+          "x-values": [
+            { "value": "domain", "label": "Domain", "meaning": "When connected to the domain." },
+            { "value": "private", "label": "Private", "meaning": "When connected to a private network." },
+            { "value": "public", "label": "Public", "meaning": "When connected to a public network." }
+          ],
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["domain", "private", "public"] }
+        },
+        "endpoint1": {
+          "x-label": "Endpoint 1",
+          "description": "The addresses of the computers on one side of the connection: IPv4 or IPv6 addresses, ranges such as 10.0.0.1-10.0.0.20, and subnets such as 10.0.0.0/8. Each entry may be listed once, ignoring case.",
+          "x-means": "Any IP address.",
+          "x-keywords": ["local addresses", "computers in endpoint 1", "subnet", "IP address"],
+          "x-duplicates": "refused",
+          "$ref": "#/$defs/firewallWords"
+        },
+        "endpoint2": {
+          "x-label": "Endpoint 2",
+          "description": "The addresses of the computers on the other side of the connection: the entries endpoint 1 takes, and the predefined sets of computers below. Each entry may be listed once, ignoring case.",
+          "x-means": "Any IP address.",
+          "x-keywords": ["remote addresses", "computers in endpoint 2", "subnet", "IP address", "DNS servers"],
+          "x-duplicates": "refused",
+          "x-values": [
+            { "value": "localSubnet", "label": "Local subnet", "meaning": "The computer's own subnet." },
+            { "value": "dnsServers", "label": "DNS servers", "meaning": "The computer's DNS servers." },
+            { "value": "dhcpServers", "label": "DHCP servers", "meaning": "The computer's DHCP servers." },
+            { "value": "winsServers", "label": "WINS servers", "meaning": "The computer's WINS servers." },
+            { "value": "defaultGateway", "label": "Default gateway", "meaning": "The computer's default gateways." }
+          ],
+          "$ref": "#/$defs/firewallWords"
+        },
+        "group": {
+          "x-label": "Group",
+          "description": "The group the rule belongs to.",
+          "x-means": "The rule belongs to no group.",
+          "x-keywords": ["rule group", "rule category"],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "authentication": {
+          "x-label": "First authentication",
+          "description": "The first authentication methods the rule uses: default, or a list of methods as for the IPsec defaults' authentication first: computerKerberos, computerNtlm, anonymous or { computerCertificate: {...} }.",
+          "x-means": "The same as default: the first authentication default of the IPsec settings.",
+          "x-keywords": ["Kerberos", "certificate", "first authentication", "phase 1 authentication"],
+          "x-duplicates": "refused",
+          "x-values": [
+            { "value": "default", "label": "Default", "meaning": "Uses the IPsec defaults' first authentication methods." }
+          ],
+          "x-free-text": true,
+          "type": ["string", "array"]
+        },
+        "keyExchange": {
+          "x-label": "Key exchange (Main Mode)",
+          "description": "The main mode key exchange the rule uses: default, or a mapping of methods, keyLifetimeMinutes, keyLifetimeSessions and useDiffieHellmanForEnhancedSecurity as for the IPsec defaults' keyExchange.",
+          "x-means": "The same as default: the key exchange default of the IPsec settings.",
+          "x-keywords": ["main mode", "IKE", "Diffie-Hellman", "key lifetime", "phase 1"],
+          "x-values": [
+            { "value": "default", "label": "Default", "meaning": "Uses the IPsec defaults' key exchange." }
+          ],
+          "x-free-text": true,
+          "type": ["string", "object"]
         }
       }
     },

@@ -30,6 +30,14 @@ export const picks = (f: CatalogEntry) =>
         { value: false, label: 'Disabled' },
       ]
 
+/** Whether a check box field's box is ticked: only a declared true ticks it. */
+export const isTicked = (f: CatalogEntry, raw: string | undefined) =>
+  raw !== undefined && raw !== LEFT_OUT && picks(f)[Number(raw)]?.value === true
+
+/** A check box's box text: true when ticked, left out when not, so false is never written. */
+export const tickedRaw = (f: CatalogEntry, ticked: boolean) =>
+  ticked ? String(picks(f).findIndex((p) => p.value === true)) : LEFT_OUT
+
 /** Typed text as the value the schema wants: a number or true/false where the field's type allows one. */
 export function scalar(f: CatalogEntry, text: string): unknown {
   const t = text.trim()
