@@ -225,3 +225,21 @@ export function whenWords(at: Date, now = new Date()): string {
     ? time
     : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`
 }
+
+/**
+ * The folder that holds policy/, from a run's Path (the policy folder as the run saw it), or '' when
+ * the Path does not end in policy (GPOHammer decision 576).
+ */
+export function folderOfPolicy(policyPath: string): string {
+  const m = /^(.*[^\\/])[\\/]policy[\\/]?$/i.exec(policyPath.trim())
+  return m ? m[1] : ''
+}
+
+/**
+ * A command to paste anywhere: it first moves to the folder that holds policy/, when its full path is
+ * known, so relative paths such as -Path policy find the folder (GPOHammer decision 576).
+ */
+export function fromFolder(text: string, folder: string): string {
+  const at = folder.trim()
+  return at ? `Set-Location -LiteralPath '${at.replace(/'/g, "''")}'\n${text}` : text
+}

@@ -211,20 +211,21 @@ $script:PreferenceRegistryItemRelabelled = {
 }
 
 # A held item with its Properties element's value attribute set to Data: the plain hex apply writes
-# for a REG_BINARY value held with commas (decision 565).
+# for a REG_BINARY value held with commas (decision 565), or its hive attribute (AttributeName 'hive')
+# for a hive held empty (decision 570).
 $script:PreferenceRegistryItemWithValue = {
     [CmdletBinding()]
-    param ([object]$Item, [string]$Data)
+    param ([object]$Item, [string]$Data, [string]$AttributeName = 'value')
 
     $node = $Item.Node.PSObject.Copy()
     $node.Child = @(foreach ($child in $Item.Node.Child) {
             if ($child.Name -ceq 'Properties') {
                 $properties = $child.PSObject.Copy()
                 $properties.Attribute = @(foreach ($attribute in $child.Attribute) {
-                        if ($attribute.Name -ceq 'value') {
+                        if ($attribute.Name -ceq $AttributeName) {
                             [pscustomobject]@{
                                 PSTypeName = 'GpoHammer.PreferenceAttribute'
-                                Name       = 'value'
+                                Name       = $AttributeName
                                 Value      = $Data
                             }
                         } else {
@@ -721,6 +722,12 @@ function Get-PreferenceRegistryItem {
             $action = $action[0]
             $isDelete = $action.Name -ceq 'delete'
             $hive = & $value -Of $held -Name 'hive'
+            $emptyHive = $hive -ceq '' -and $Side -ceq 'Machine'
+
+            # Decision 570: a client reads an empty hive on the Computer side as HKEY_CURRENT_USER.
+            if ($emptyHive) {
+                $hive = 'HKEY_CURRENT_USER'
+            }
 
             if ($hive -cnotin $script:PreferenceRegistryItemHive) {
                 $offered = $script:PreferenceRegistryItemHive -join ', '
@@ -857,6 +864,17 @@ function Get-PreferenceRegistryItem {
             if ($relabel.Count -gt 0) {
                 $field['Rewrite'] = ($relabelReason -join ' and ') + '; apply rewrites it'
                 $kept = & $script:PreferenceRegistryItemRelabelled -Item $item -Label $relabel
+            }
+
+            if ($emptyHive) {
+                $hiveReason = 'has an empty hive, which a client reads as HKEY_CURRENT_USER; ' +
+                'apply writes HKEY_CURRENT_USER'
+                $field['Rewrite'] = if ($null -ne $field['Rewrite']) {
+                    $field['Rewrite'] + '; ' + $hiveReason
+                } else {
+                    $hiveReason
+                }
+                $kept = & $script:PreferenceRegistryItemWithValue -Item $kept -Data $hive -AttributeName 'hive'
             }
 
             if ($type -ceq 'REG_BINARY' -and -not $isKey -and -not $isDelete -and $read -cne $data) {

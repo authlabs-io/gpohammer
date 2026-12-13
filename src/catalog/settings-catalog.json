@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.11",
+  "catalogVersion": "0.9.12",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",
@@ -2909,7 +2909,7 @@
         }
       ],
       "whenLeftOut": {
-        "required": true
+        "means": "A GPO definition holding a reference block has no status; any other without it is refused."
       },
       "keywords": [
         "disable GPO",
@@ -2918,6 +2918,137 @@
         "disable computer settings",
         "gpo flags"
       ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference",
+      "definition": "gpoDefinition",
+      "schemaPointer": "#/$defs/gpoDefinition/properties/reference",
+      "type": "object",
+      "described": true,
+      "node": "gpo.details",
+      "label": "Reference",
+      "description": "Marks the GPO as a reference GPO: GPOHammer tracks its identity and links and manages nothing else on it. Replaces status, permissions and settings.",
+      "whenLeftOut": {
+        "means": "The GPO is managed: it holds its status, permissions and settings."
+      },
+      "keywords": [
+        "reference GPO",
+        "leave alone",
+        "refused GPO",
+        "unmanaged GPO"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.kind",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/kind",
+      "type": "choice",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.note",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/note",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.wmiFilter",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/wmiFilter",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.version",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/version",
+      "type": "object",
+      "described": true,
+      "node": "gpo.details",
+      "label": "Version",
+      "description": "The GPO version numbers when last read.",
+      "whenLeftOut": {
+        "required": true
+      },
+      "keywords": []
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.version.computer",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/version/properties/computer",
+      "type": "integer",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.version.user",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/version/properties/user",
+      "type": "integer",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused",
+      "type": "object",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.by",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/by",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.on",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/on",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.parts",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts",
+      "type": "list",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.parts[*].part",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts/items/properties/part",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.parts[*].at",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts/items/properties/at",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.parts[*].reason",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts/items/properties/reason",
+      "type": "string",
+      "described": false
     },
     {
       "kind": "gpo",
@@ -2972,7 +3103,7 @@
       "label": "Permissions",
       "description": "Who the GPO applies to and who may manage it: GPMC's Security Filtering list on the Scope tab and its Delegation tab.",
       "whenLeftOut": {
-        "required": true
+        "means": "A GPO definition holding a reference block has no permissions; any other without them is refused."
       },
       "keywords": []
     },
@@ -11403,6 +11534,25 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.firewall.profiles.domain.stealthModeForIpsec",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/stealthModeForIpsec",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Stealth mode for IPsec",
+      "description": "True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.",
+      "whenLeftOut": {
+        "means": "Not configured: no value is written, and apply removes any the GPO holds."
+      },
+      "keywords": [
+        "stealth mode",
+        "IPsec secured packet exemption",
+        "unlisted port response"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.firewall.profiles.domain.applyLocalConnectionSecurityRules",
       "definition": "firewallProfile",
       "schemaPointer": "#/$defs/firewallProfile/properties/applyLocalConnectionSecurityRules",
@@ -11494,6 +11644,25 @@
       "keywords": [
         "log blocked traffic",
         "dropped connections",
+        "firewall troubleshooting"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.profiles.domain.logging.logIgnoredRules",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/logging/properties/logIgnoredRules",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Log ignored rules",
+      "description": "True logs each firewall rule the computer ignores, for example one it could not parse.",
+      "whenLeftOut": {
+        "means": "Not configured: Windows uses its default, which logs nothing."
+      },
+      "keywords": [
+        "log ignored rules",
+        "ignored firewall rules",
         "firewall troubleshooting"
       ]
     },
@@ -11689,6 +11858,25 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.firewall.profiles.private.stealthModeForIpsec",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/stealthModeForIpsec",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Stealth mode for IPsec",
+      "description": "True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.",
+      "whenLeftOut": {
+        "means": "Not configured: no value is written, and apply removes any the GPO holds."
+      },
+      "keywords": [
+        "stealth mode",
+        "IPsec secured packet exemption",
+        "unlisted port response"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.firewall.profiles.private.applyLocalConnectionSecurityRules",
       "definition": "firewallProfile",
       "schemaPointer": "#/$defs/firewallProfile/properties/applyLocalConnectionSecurityRules",
@@ -11780,6 +11968,25 @@
       "keywords": [
         "log blocked traffic",
         "dropped connections",
+        "firewall troubleshooting"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.profiles.private.logging.logIgnoredRules",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/logging/properties/logIgnoredRules",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Log ignored rules",
+      "description": "True logs each firewall rule the computer ignores, for example one it could not parse.",
+      "whenLeftOut": {
+        "means": "Not configured: Windows uses its default, which logs nothing."
+      },
+      "keywords": [
+        "log ignored rules",
+        "ignored firewall rules",
         "firewall troubleshooting"
       ]
     },
@@ -11975,6 +12182,25 @@
     },
     {
       "kind": "gpo",
+      "id": "$.computer.firewall.profiles.public.stealthModeForIpsec",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/stealthModeForIpsec",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Stealth mode for IPsec",
+      "description": "True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.",
+      "whenLeftOut": {
+        "means": "Not configured: no value is written, and apply removes any the GPO holds."
+      },
+      "keywords": [
+        "stealth mode",
+        "IPsec secured packet exemption",
+        "unlisted port response"
+      ]
+    },
+    {
+      "kind": "gpo",
       "id": "$.computer.firewall.profiles.public.applyLocalConnectionSecurityRules",
       "definition": "firewallProfile",
       "schemaPointer": "#/$defs/firewallProfile/properties/applyLocalConnectionSecurityRules",
@@ -12066,6 +12292,25 @@
       "keywords": [
         "log blocked traffic",
         "dropped connections",
+        "firewall troubleshooting"
+      ]
+    },
+    {
+      "kind": "gpo",
+      "id": "$.computer.firewall.profiles.public.logging.logIgnoredRules",
+      "definition": "firewallProfile",
+      "schemaPointer": "#/$defs/firewallProfile/properties/logging/properties/logIgnoredRules",
+      "type": "boolean",
+      "described": true,
+      "node": "computer.policies.windows.security.firewall",
+      "label": "Log ignored rules",
+      "description": "True logs each firewall rule the computer ignores, for example one it could not parse.",
+      "whenLeftOut": {
+        "means": "Not configured: Windows uses its default, which logs nothing."
+      },
+      "keywords": [
+        "log ignored rules",
+        "ignored firewall rules",
         "firewall troubleshooting"
       ]
     },
@@ -54280,7 +54525,7 @@
       "label": "Always show menus",
       "description": "Whether Windows Explorer always shows its menu bar. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54288,7 +54533,7 @@
         "explorer menus"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54302,7 +54547,7 @@
       "label": "Display file icon on thumbnails",
       "description": "Whether a thumbnail also shows the icon of its file type. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54310,7 +54555,7 @@
         "file type icon"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54324,7 +54569,7 @@
       "label": "Display file size information in folder tips",
       "description": "Whether the pop-up tip for a folder shows the size of its contents. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54332,7 +54577,7 @@
         "folder size"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54346,7 +54591,7 @@
       "label": "Display simple folder view in Navigation pane",
       "description": "Whether the navigation pane uses the simple folder view. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54354,7 +54599,7 @@
         "folder tree"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54368,7 +54613,7 @@
       "label": "Display the full path in the title bar",
       "description": "Whether a folder window's title bar shows the folder's full path. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54377,7 +54622,7 @@
       ],
       "report": {
         "label": "Display the full path in the titlebar (classic folders only)",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54398,7 +54643,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes GPMC's default: showHiddenFilesAndFolders."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54417,7 +54662,7 @@
       "label": "Hide extensions for known file types",
       "description": "Whether file names of registered types are shown without their extension. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54425,7 +54670,7 @@
         "file extensions"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54439,7 +54684,7 @@
       "label": "Hide protected operating system files (Recommended)",
       "description": "Whether protected operating system files stay hidden. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54447,7 +54692,7 @@
         "super hidden"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54461,7 +54706,7 @@
       "label": "Launch folder windows in a separate process",
       "description": "Whether each folder window runs as its own process. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54470,7 +54715,7 @@
       ],
       "report": {
         "label": "Launch folder windows in separate process",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54484,7 +54729,7 @@
       "label": "Remember each folder's view settings",
       "description": "Whether each folder keeps its own view settings. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54492,7 +54737,7 @@
         "view state"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54506,7 +54751,7 @@
       "label": "Restore previous folder windows at logon",
       "description": "Whether the folder windows open at logoff reopen at the next logon. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54514,7 +54759,7 @@
         "persist windows"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54528,7 +54773,7 @@
       "label": "Show drive letters",
       "description": "Whether drive letters are shown with drive names. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54536,7 +54781,7 @@
         "drive names"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54550,7 +54795,7 @@
       "label": "Show encrypted or compressed NTFS files in color",
       "description": "Whether encrypted and compressed NTFS files are shown in a different color. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54559,7 +54804,7 @@
         "EFS"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54573,7 +54818,7 @@
       "label": "Show pop-up description for folder and desktop items",
       "description": "Whether pointing at a folder or desktop item shows a pop-up description. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54581,7 +54826,7 @@
         "info tip"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54595,7 +54840,7 @@
       "label": "Show preview handlers in preview pane",
       "description": "Whether the preview pane shows file contents through preview handlers. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54603,7 +54848,7 @@
         "preview handler"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54617,7 +54862,7 @@
       "label": "Use check boxes to select items",
       "description": "Whether items show a check box for selecting them. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54625,7 +54870,7 @@
         "select items"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54639,7 +54884,7 @@
       "label": "Use Sharing Wizard (Recommended)",
       "description": "Whether sharing a folder uses the Sharing Wizard. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -54648,7 +54893,7 @@
       ],
       "report": {
         "label": "Use sharing wizard (Recommended)",
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -54669,7 +54914,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes GPMC's default: selectTheTypedItemInTheView."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65643,7 +65888,7 @@
       "label": "Make this the active Power Scheme",
       "description": "Whether the plan becomes the computer's active plan. If several items set it, the last one processed wins.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65653,7 +65898,7 @@
       ],
       "report": {
         "label": "Make this the active Power Plan:",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -65667,7 +65912,7 @@
       "label": "Require a password on wakeup",
       "description": "Whether the computer asks for a password when it wakes from sleep or hibernation, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65693,7 +65938,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: yes."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "wake password AC"
@@ -65717,7 +65962,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: yes."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "wake password DC"
@@ -65734,7 +65979,7 @@
       "label": "Turn off hard disk after",
       "description": "How long the computer is idle before the hard disk is turned off, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65756,7 +66001,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0 for Balanced and High performance, 20 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "disk timeout AC"
@@ -65776,7 +66021,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0 for Balanced and High performance, 5 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "disk timeout DC"
@@ -65793,7 +66038,7 @@
       "label": "Sleep after",
       "description": "How long the computer is idle before it goes to sleep, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65816,7 +66061,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "sleep timeout AC"
@@ -65836,7 +66081,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "sleep timeout DC"
@@ -65853,7 +66098,7 @@
       "label": "Allow hybrid sleep",
       "description": "Whether sleep first saves the user's work to disk so the computer can resume almost at once and survive a power loss, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65884,13 +66129,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hybrid sleep AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -65916,13 +66161,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hybrid sleep DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -65936,7 +66181,7 @@
       "label": "Hibernate after",
       "description": "How long the computer is idle before it hibernates, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -65958,7 +66203,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hibernate timeout AC"
@@ -65978,7 +66223,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hibernate timeout DC"
@@ -65995,7 +66240,7 @@
       "label": "Lid close action",
       "description": "What closing the lid of a portable computer does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66036,13 +66281,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: sleep."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "lid AC"
       ],
       "report": {
-        "leftOut": "Sleep"
+        "leftOut": "No change"
       }
     },
     {
@@ -66078,13 +66323,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: sleep."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "lid DC"
       ],
       "report": {
-        "leftOut": "Sleep"
+        "leftOut": "No change"
       }
     },
     {
@@ -66098,7 +66343,7 @@
       "label": "Power button action",
       "description": "What pressing the computer's power button does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66139,13 +66384,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "power button AC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -66181,13 +66426,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "power button DC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -66201,7 +66446,7 @@
       "label": "Start menu power button",
       "description": "What the Start menu's power button does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66242,13 +66487,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: hibernate."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "start menu AC"
       ],
       "report": {
-        "leftOut": "Hibernate"
+        "leftOut": "No change"
       }
     },
     {
@@ -66284,13 +66529,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: hibernate."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "start menu DC"
       ],
       "report": {
-        "leftOut": "Hibernate"
+        "leftOut": "No change"
       }
     },
     {
@@ -66304,7 +66549,7 @@
       "label": "Link State Power Management",
       "description": "How far PCI Express links are allowed to drop into low-power states, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66341,13 +66586,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: moderatePowerSavings for Balanced, off for High performance, maximumPowerSavings for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "ASPM AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -66378,13 +66623,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: maximumPowerSavings for Balanced and Power saver, off for High performance."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "ASPM DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -66398,7 +66643,7 @@
       "label": "Minimum processor state",
       "description": "The lowest speed the processor drops to, as a percent of its maximum, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66418,7 +66663,7 @@
       "description": "The processor's lowest state on mains power. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100 for High performance, 5 for the others."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66440,7 +66685,7 @@
       "description": "The processor's lowest state on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66461,7 +66706,7 @@
       "label": "Maximum processor state",
       "description": "The highest speed the processor runs at, as a percent of its maximum, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66481,7 +66726,7 @@
       "description": "The processor's highest state on mains power. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66503,7 +66748,7 @@
       "description": "The processor's highest state on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66524,7 +66769,7 @@
       "label": "Turn off display after",
       "description": "How long the computer is idle before the display is turned off, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66546,7 +66791,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10 for Balanced, 15 for High performance, 5 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "monitor timeout AC"
@@ -66566,7 +66811,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5 for Balanced, 10 for High performance, 2 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "monitor timeout DC"
@@ -66583,7 +66828,7 @@
       "label": "Adaptive display",
       "description": "Whether Windows waits longer before turning the display off if the keyboard or mouse keeps switching it back on, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66614,13 +66859,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: on."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "adaptive display AC"
       ],
       "report": {
-        "leftOut": "On"
+        "leftOut": "No change"
       }
     },
     {
@@ -66646,13 +66891,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: on."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "adaptive display DC"
       ],
       "report": {
-        "leftOut": "On"
+        "leftOut": "No change"
       }
     },
     {
@@ -66666,7 +66911,7 @@
       "label": "Critical battery action",
       "description": "What the computer does when the battery reaches the critical level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66707,13 +66952,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "critical battery AC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -66749,13 +66994,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "critical battery DC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -66769,7 +67014,7 @@
       "label": "Low battery level",
       "description": "The battery charge, as a percent, at which the low-battery notification and action apply, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66789,7 +67034,7 @@
       "description": "The low battery level while plugged in. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66811,7 +67056,7 @@
       "description": "The low battery level on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66832,7 +67077,7 @@
       "label": "Critical battery level",
       "description": "The battery charge, as a percent, at which the critical battery action applies, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66852,7 +67097,7 @@
       "description": "The critical battery level while plugged in. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66874,7 +67119,7 @@
       "description": "The critical battery level on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -66895,7 +67140,7 @@
       "label": "Low battery notification",
       "description": "Whether Windows notifies the user at the low battery level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -66926,13 +67171,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "battery warning AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -66958,13 +67203,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "battery warning DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -66978,7 +67223,7 @@
       "label": "Low battery action",
       "description": "What the computer does when the battery reaches the low level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -67019,13 +67264,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "low battery AC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -67061,13 +67306,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "low battery DC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -110688,7 +110933,7 @@
       "label": "Always show menus",
       "description": "Whether Windows Explorer always shows its menu bar. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110696,7 +110941,7 @@
         "explorer menus"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110713,7 +110958,7 @@
       "label": "Display file icon on thumbnails",
       "description": "Whether a thumbnail also shows the icon of its file type. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110721,7 +110966,7 @@
         "file type icon"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110738,7 +110983,7 @@
       "label": "Display file size information in folder tips",
       "description": "Whether the pop-up tip for a folder shows the size of its contents. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110746,7 +110991,7 @@
         "folder size"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110763,7 +111008,7 @@
       "label": "Display simple folder view in Navigation pane",
       "description": "Whether the navigation pane uses the simple folder view. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110771,7 +111016,7 @@
         "folder tree"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110788,7 +111033,7 @@
       "label": "Display the full path in the title bar",
       "description": "Whether a folder window's title bar shows the folder's full path. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110797,7 +111042,7 @@
       ],
       "report": {
         "label": "Display the full path in the titlebar (classic folders only)",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110821,7 +111066,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes GPMC's default: showHiddenFilesAndFolders."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110843,7 +111088,7 @@
       "label": "Hide extensions for known file types",
       "description": "Whether file names of registered types are shown without their extension. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110851,7 +111096,7 @@
         "file extensions"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110868,7 +111113,7 @@
       "label": "Hide protected operating system files (Recommended)",
       "description": "Whether protected operating system files stay hidden. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110876,7 +111121,7 @@
         "super hidden"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110893,7 +111138,7 @@
       "label": "Launch folder windows in a separate process",
       "description": "Whether each folder window runs as its own process. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110902,7 +111147,7 @@
       ],
       "report": {
         "label": "Launch folder windows in separate process",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110919,7 +111164,7 @@
       "label": "Remember each folder's view settings",
       "description": "Whether each folder keeps its own view settings. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110927,7 +111172,7 @@
         "view state"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110944,7 +111189,7 @@
       "label": "Restore previous folder windows at logon",
       "description": "Whether the folder windows open at logoff reopen at the next logon. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110952,7 +111197,7 @@
         "persist windows"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110969,7 +111214,7 @@
       "label": "Show drive letters",
       "description": "Whether drive letters are shown with drive names. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -110977,7 +111222,7 @@
         "drive names"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -110994,7 +111239,7 @@
       "label": "Show encrypted or compressed NTFS files in color",
       "description": "Whether encrypted and compressed NTFS files are shown in a different color. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -111003,7 +111248,7 @@
         "EFS"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -111020,7 +111265,7 @@
       "label": "Show pop-up description for folder and desktop items",
       "description": "Whether pointing at a folder or desktop item shows a pop-up description. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -111028,7 +111273,7 @@
         "info tip"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -111045,7 +111290,7 @@
       "label": "Show preview handlers in preview pane",
       "description": "Whether the preview pane shows file contents through preview handlers. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -111053,7 +111298,7 @@
         "preview handler"
       ],
       "report": {
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -111070,7 +111315,7 @@
       "label": "Use check boxes to select items",
       "description": "Whether items show a check box for selecting them. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -111078,7 +111323,7 @@
         "select items"
       ],
       "report": {
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -111095,7 +111340,7 @@
       "label": "Use Sharing Wizard (Recommended)",
       "description": "Whether sharing a folder uses the Sharing Wizard. Global Folder Options items only.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, true."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -111104,7 +111349,7 @@
       ],
       "report": {
         "label": "Use sharing wizard (Recommended)",
-        "leftOut": "Enabled"
+        "leftOut": "No change"
       },
       "rules": [
         "preference-settings.user-folder-options-kind"
@@ -111128,7 +111373,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes GPMC's default: selectTheTypedItemInTheView."
+        "means": "Left out, the user's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119297,7 +119542,7 @@
       "label": "Make this the active Power Scheme",
       "description": "Whether the plan becomes the computer's active plan. If several items set it, the last one processed wins.",
       "whenLeftOut": {
-        "means": "Takes GPMC's default, false."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119307,7 +119552,7 @@
       ],
       "report": {
         "label": "Make this the active Power Plan:",
-        "leftOut": "Disabled"
+        "leftOut": "No change"
       }
     },
     {
@@ -119321,7 +119566,7 @@
       "label": "Require a password on wakeup",
       "description": "Whether the computer asks for a password when it wakes from sleep or hibernation, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119347,7 +119592,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: yes."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "wake password AC"
@@ -119371,7 +119616,7 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: yes."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "wake password DC"
@@ -119388,7 +119633,7 @@
       "label": "Turn off hard disk after",
       "description": "How long the computer is idle before the hard disk is turned off, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119410,7 +119655,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0 for Balanced and High performance, 20 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "disk timeout AC"
@@ -119430,7 +119675,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0 for Balanced and High performance, 5 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "disk timeout DC"
@@ -119447,7 +119692,7 @@
       "label": "Sleep after",
       "description": "How long the computer is idle before it goes to sleep, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119470,7 +119715,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "sleep timeout AC"
@@ -119490,7 +119735,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "sleep timeout DC"
@@ -119507,7 +119752,7 @@
       "label": "Allow hybrid sleep",
       "description": "Whether sleep first saves the user's work to disk so the computer can resume almost at once and survive a power loss, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119538,13 +119783,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hybrid sleep AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -119570,13 +119815,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hybrid sleep DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -119590,7 +119835,7 @@
       "label": "Hibernate after",
       "description": "How long the computer is idle before it hibernates, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119612,7 +119857,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hibernate timeout AC"
@@ -119632,7 +119877,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 0."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "hibernate timeout DC"
@@ -119649,7 +119894,7 @@
       "label": "Lid close action",
       "description": "What closing the lid of a portable computer does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119690,13 +119935,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: sleep."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "lid AC"
       ],
       "report": {
-        "leftOut": "Sleep"
+        "leftOut": "No change"
       }
     },
     {
@@ -119732,13 +119977,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: sleep."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "lid DC"
       ],
       "report": {
-        "leftOut": "Sleep"
+        "leftOut": "No change"
       }
     },
     {
@@ -119752,7 +119997,7 @@
       "label": "Power button action",
       "description": "What pressing the computer's power button does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119793,13 +120038,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "power button AC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -119835,13 +120080,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "power button DC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -119855,7 +120100,7 @@
       "label": "Start menu power button",
       "description": "What the Start menu's power button does, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119896,13 +120141,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: hibernate."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "start menu AC"
       ],
       "report": {
-        "leftOut": "Hibernate"
+        "leftOut": "No change"
       }
     },
     {
@@ -119938,13 +120183,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: hibernate."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "start menu DC"
       ],
       "report": {
-        "leftOut": "Hibernate"
+        "leftOut": "No change"
       }
     },
     {
@@ -119958,7 +120203,7 @@
       "label": "Link State Power Management",
       "description": "How far PCI Express links are allowed to drop into low-power states, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -119995,13 +120240,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: moderatePowerSavings for Balanced, off for High performance, maximumPowerSavings for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "ASPM AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -120032,13 +120277,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: maximumPowerSavings for Balanced and Power saver, off for High performance."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "ASPM DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -120052,7 +120297,7 @@
       "label": "Minimum processor state",
       "description": "The lowest speed the processor drops to, as a percent of its maximum, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120072,7 +120317,7 @@
       "description": "The processor's lowest state on mains power. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100 for High performance, 5 for the others."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120094,7 +120339,7 @@
       "description": "The processor's lowest state on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120115,7 +120360,7 @@
       "label": "Maximum processor state",
       "description": "The highest speed the processor runs at, as a percent of its maximum, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120135,7 +120380,7 @@
       "description": "The processor's highest state on mains power. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120157,7 +120402,7 @@
       "description": "The processor's highest state on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 100."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120178,7 +120423,7 @@
       "label": "Turn off display after",
       "description": "How long the computer is idle before the display is turned off, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120200,7 +120445,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10 for Balanced, 15 for High performance, 5 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "monitor timeout AC"
@@ -120220,7 +120465,7 @@
       "maximum": 9999,
       "unit": "minutes",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5 for Balanced, 10 for High performance, 2 for Power saver."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "monitor timeout DC"
@@ -120237,7 +120482,7 @@
       "label": "Adaptive display",
       "description": "Whether Windows waits longer before turning the display off if the keyboard or mouse keeps switching it back on, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120268,13 +120513,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: on."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "adaptive display AC"
       ],
       "report": {
-        "leftOut": "On"
+        "leftOut": "No change"
       }
     },
     {
@@ -120300,13 +120545,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: on."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "adaptive display DC"
       ],
       "report": {
-        "leftOut": "On"
+        "leftOut": "No change"
       }
     },
     {
@@ -120320,7 +120565,7 @@
       "label": "Critical battery action",
       "description": "What the computer does when the battery reaches the critical level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120361,13 +120606,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "critical battery AC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -120403,13 +120648,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: shutdown."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "critical battery DC"
       ],
       "report": {
-        "leftOut": "Shutdown"
+        "leftOut": "No change"
       }
     },
     {
@@ -120423,7 +120668,7 @@
       "label": "Low battery level",
       "description": "The battery charge, as a percent, at which the low-battery notification and action apply, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120443,7 +120688,7 @@
       "description": "The low battery level while plugged in. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120465,7 +120710,7 @@
       "description": "The low battery level on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 10."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120486,7 +120731,7 @@
       "label": "Critical battery level",
       "description": "The battery charge, as a percent, at which the critical battery action applies, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120506,7 +120751,7 @@
       "description": "The critical battery level while plugged in. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120528,7 +120773,7 @@
       "description": "The critical battery level on battery. MS-GPPREF requires 0 to 100.",
       "unit": "percent",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: 5."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "range": {
         "minimum": 0,
@@ -120549,7 +120794,7 @@
       "label": "Low battery notification",
       "description": "Whether Windows notifies the user at the low battery level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120580,13 +120825,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "battery warning AC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -120612,13 +120857,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: off."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "battery warning DC"
       ],
       "report": {
-        "leftOut": "Off"
+        "leftOut": "No change"
       }
     },
     {
@@ -120632,7 +120877,7 @@
       "label": "Low battery action",
       "description": "What the computer does when the battery reaches the low level, plugged in and on battery.",
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default for both."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "freeText": true,
       "keywords": [
@@ -120673,13 +120918,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "low battery AC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -120715,13 +120960,13 @@
         }
       ],
       "whenLeftOut": {
-        "means": "Takes the chosen plan's own default: doNothing."
+        "means": "Left out, the plan's setting is left as it is."
       },
       "keywords": [
         "low battery DC"
       ],
       "report": {
-        "leftOut": "Do nothing"
+        "leftOut": "No change"
       }
     },
     {
@@ -134546,6 +134791,46 @@
     {
       "kind": "bindings",
       "id": "$['wmi-filter'].*",
+      "definition": "section",
+      "schemaPointer": "#/$defs/section/additionalProperties",
+      "type": "string",
+      "described": true,
+      "node": "bindings",
+      "label": "Binding",
+      "description": "a quoted, braced upper-case GUID such as '{31B2F340-016D-11D2-945F-00C04FB984F9}'",
+      "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$",
+      "whenLeftOut": {
+        "means": "The definition is unbound; apply binds it to the one existing object of its name, or creates the object."
+      },
+      "checkedAtPlan": "Plan reads the GPO or WMI filter by this GUID and refuses a binding to one the domain does not hold.",
+      "keywords": [
+        "GUID",
+        "object id",
+        "binding"
+      ]
+    },
+    {
+      "kind": "bindings",
+      "id": "$.reference",
+      "definition": "#",
+      "schemaPointer": "#/properties/reference",
+      "type": "map",
+      "described": true,
+      "node": "bindings",
+      "label": "reference",
+      "description": "Reference GPO definitions, by definition name, bound to their GPOs' GUIDs. Optional, and written only when it holds a binding. A binding here whose definition was deleted is unbound, never deleted.",
+      "whenLeftOut": {
+        "means": "No reference GPO definition is bound yet."
+      },
+      "keywords": [
+        "reference GPO binding",
+        "reference GPO GUID",
+        "definition name to GUID"
+      ]
+    },
+    {
+      "kind": "bindings",
+      "id": "$.reference.*",
       "definition": "section",
       "schemaPointer": "#/$defs/section/additionalProperties",
       "type": "string",

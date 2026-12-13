@@ -7,7 +7,7 @@ import schema from '../../../src/schema/gpohammer.schema.json'
 import type { GpoDefinition } from '@/generated/declaration'
 import type { Side } from './report'
 
-export type GpoStatus = GpoDefinition['status']
+export type GpoStatus = NonNullable<GpoDefinition['status']>
 
 type XValue = { value: string; label: string; meaning: string }
 const VALUES: XValue[] = (schema as { $defs: { gpoDefinition: { properties: { status: { 'x-values': XValue[] } } } } })
@@ -37,3 +37,6 @@ export function withSide(status: GpoStatus, side: Side, enabled: boolean): GpoSt
 
 /** Every status in the schema's order, with GPMC's label: the GPO Status menu. */
 export const STATUSES = VALUES.map((v) => ({ value: v.value as GpoStatus, label: v.label }))
+
+/** The status a managed GPO declares; a reference GPO has none, so it reads as the schema's default. */
+export const statusOf = (gpo: GpoDefinition): GpoStatus => gpo.status ?? 'AllSettingsEnabled'

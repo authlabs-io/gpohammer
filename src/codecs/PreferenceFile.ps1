@@ -30,7 +30,7 @@ $script:PreferenceFileDataPath = Join-Path -Path (Split-Path -Path $PSScriptRoot
 $script:PreferenceFileData = Get-Content -Raw -LiteralPath (
     Join-Path -Path $script:PreferenceFileDataPath -ChildPath 'preference-types.json') | ConvertFrom-Json
 $script:PreferenceFileGuidPattern = '^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$'
-$script:PreferenceFileChangedPattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+$script:PreferenceFileChangedPattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{1,2}:[0-9]{2}:[0-9]{2}$'
 # Throws on a byte that is not UTF-8, where the default decoder would put U+FFFD in its place.
 $script:PreferenceFileUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
 # The name a comment has in the tree, which no element can have.

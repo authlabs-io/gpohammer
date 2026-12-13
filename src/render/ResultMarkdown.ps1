@@ -115,6 +115,7 @@ $script:ResultMarkdownSection = {
         $whole = @($group | Where-Object -FilterScript { $_.Part -ceq '(gpo)' })
         $isNew = @($whole | Where-Object -Property Action -CEQ -Value 'Add').Count -gt 0
         $isGone = @($whole | Where-Object -Property Action -CEQ -Value 'Remove').Count -gt 0
+        $isUnbound = @($whole | Where-Object -Property Action -CEQ -Value 'Unbind').Count -gt 0
         $filterGone = @($group | Where-Object -FilterScript {
                 $_.Part -ceq '(wmi-filter)' -and $_.Action -ceq 'Remove'
             }).Count -gt 0
@@ -122,6 +123,8 @@ $script:ResultMarkdownSection = {
             'new GPO'
         } elseif ($isGone) {
             'GPO to delete'
+        } elseif ($isUnbound) {
+            'reference GPO to unbind'
         } elseif ($filterGone) {
             'WMI filter to delete'
         } elseif ($script:ResultMarkdownKind.ContainsKey($first.Kind)) {
@@ -132,7 +135,8 @@ $script:ResultMarkdownSection = {
 
         $reportLines = [string[]]@()
 
-        if (-not [string]::IsNullOrEmpty($Report) -and $first.Kind -ceq 'gpo' -and -not $isGone) {
+        if (-not [string]::IsNullOrEmpty($Report) -and $first.Kind -ceq 'gpo' -and -not $isGone -and
+            -not $isUnbound) {
             $reportArgs = @{ PolicyPath = $PolicyPath; Definition = $first.Definition; When = $Report }
             $reportLines = [string[]]@(& $script:ResultMarkdownReport @reportArgs)
         }
@@ -262,6 +266,19 @@ $script:ResultMarkdownContext = {
         ''
         "$(& $script:ResultTableCount -Count $empty.Count -Noun 'empty content file') in " +
         "$(& $script:ResultTableCount -Count $holding.Count -Noun 'GPO'), which apply deletes; not drift."
+    }
+
+    $referenceRow = @(& $script:ResultTableReferenceRow -Result $Result)
+    ''
+    & $script:ResultTableReferenceSummary -Row $referenceRow
+
+    foreach ($one in $referenceRow) {
+        $lines = @(& $script:ResultTableReferenceLine -Row $one)
+        "- $(& $script:ResultMarkdownCell -Value $lines[0])"
+
+        foreach ($line in $lines[1..($lines.Count - 1)]) {
+            "  - $(& $script:ResultMarkdownCell -Value $line)"
+        }
     }
 }
 

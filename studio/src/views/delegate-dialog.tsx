@@ -17,7 +17,7 @@ import { Note } from './common'
 import { FormContext } from './form-context'
 import { AccountPicker } from './item-editors'
 
-type Permissions = GpoDefinition['permissions']
+type Permissions = NonNullable<GpoDefinition['permissions']>
 
 /** The group or user: picked, or fixed when a line is being changed. */
 function PrincipalField({

@@ -137,19 +137,21 @@
     { "word": "displayANotification", "value": "DisableNotifications", "invert": true },
     { "word": "allowUnicastResponse", "value": "DisableUnicastResponsesToMulticastBroadcast", "invert": true },
     { "word": "applyLocalFirewallRules", "value": "AllowLocalPolicyMerge" },
-    { "word": "applyLocalConnectionSecurityRules", "value": "AllowLocalIPsecPolicyMerge" }
+    { "word": "applyLocalConnectionSecurityRules", "value": "AllowLocalIPsecPolicyMerge" },
+    { "word": "stealthModeForIpsec", "value": "DisableStealthModeIPsecSecuredPacketExemption" }
   ],
   "blockAllValue": "DoNotAllowExceptions",
   "profileWriteOrder": [
     "DisableNotifications", "DisableUnicastResponsesToMulticastBroadcast", "AllowLocalPolicyMerge",
     "AllowLocalIPsecPolicyMerge", "EnableFirewall", "DefaultOutboundAction", "DefaultInboundAction",
-    "DoNotAllowExceptions"
+    "DoNotAllowExceptions", "DisableStealthModeIPsecSecuredPacketExemption"
   ],
   "loggingSettings": [
     { "word": "name", "value": "LogFilePath", "type": "REG_SZ" },
     { "word": "sizeLimitKb", "value": "LogFileSize", "type": "REG_DWORD" },
     { "word": "logDroppedPackets", "value": "LogDroppedPackets", "type": "boolean" },
-    { "word": "logSuccessfulConnections", "value": "LogSuccessfulConnections", "type": "boolean" }
+    { "word": "logSuccessfulConnections", "value": "LogSuccessfulConnections", "type": "boolean" },
+    { "word": "logIgnoredRules", "value": "LogIgnoredRules", "type": "boolean" }
   ]
   ,
   "ipsec": {

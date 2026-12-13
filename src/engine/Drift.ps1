@@ -26,19 +26,24 @@ $script:DriftOrphan = @{
         Gone = 'its definition was deleted and the domain no longer holds the filter; apply drops its binding'
     }
 }
+# Decision 572 item 3: a reference orphan's Unbind, which never deletes the GPO.
+$script:DriftUnbindNote = 'its definition was deleted; it was a reference GPO, so apply drops its binding and ' +
+'keeps the GPO, which no definition then binds'
 
 # An orphan's one drift item (project decision 117): a Remove, Subject and Current its object's name,
-# or its braced GUID with a cleanup when the domain no longer holds it.
+# or its braced GUID with a cleanup when the domain no longer holds it. A reference orphan's is an
+# Unbind instead (decision 572 item 3), with the same cleanup when its GPO is gone.
 $script:DriftOrphanItem = {
     [CmdletBinding()]
     param ([object]$Binding)
 
     $about = $script:DriftOrphan[[string]$Binding.Kind]
+    $isReference = $Binding.Source -ceq 'ReferenceOrphan'
     $itemArgs = @{
         Kind       = $Binding.Kind
         Definition = $Binding.Definition
         Part       = $about.Part
-        Action     = 'Remove'
+        Action     = if ($isReference) { 'Unbind' } else { 'Remove' }
         Desired    = $null
     }
 
@@ -46,7 +51,8 @@ $script:DriftOrphanItem = {
         $braced = & $script:DriftBraced -Id $Binding.Id
         New-DriftItem @itemArgs -Subject $braced -Current $braced -Cleanup $about.Gone
     } else {
-        New-DriftItem @itemArgs -Subject $Binding.Name -Current $Binding.Name -Note $about.Note
+        $orphanNote = if ($isReference) { $script:DriftUnbindNote } else { $about.Note }
+        New-DriftItem @itemArgs -Subject $Binding.Name -Current $Binding.Name -Note $orphanNote
     }
 }
 
@@ -76,6 +82,67 @@ $script:DriftFilterId = {
         }
 
         [guid]$Matches[1]
+    }
+}
+
+# A GPO definition's reference block (decision 572 item 7), or null for a managed one. A definition
+# object with no Reference property reads as managed.
+$script:DriftReferenceBlock = {
+    [CmdletBinding()]
+    param ([object]$Declaration)
+
+    $found = $Declaration.PSObject.Properties['Reference']
+
+    if ($null -ne $found) {
+        $found.Value
+    }
+}
+
+# Decision 572 item 2: the note on a changed filter's drift, naming every GPO in the domain whose
+# gPCWQLFilter points at it, in three groups: managed GPOs and orphans by definition name, then
+# references (a reference orphan too) by definition name, then GPOs no definition binds by display
+# name; each group sorted ordinally. Null when no GPO points at the filter.
+$script:DriftFilteredText = {
+    [CmdletBinding()]
+    param ([object[]]$Container, [guid]$Filter, [hashtable]$Binding, [object]$Gpo)
+
+    $managed = [System.Collections.Generic.List[string]]::new()
+    $referenced = [System.Collections.Generic.List[string]]::new()
+    $unboundGpo = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($held in $Container) {
+        $bound = $Binding[[guid]$held.Id]
+        $label = if ($null -ne $bound) { [string]$bound.Definition } else { [string]$held.DisplayName }
+        $filterOf = & $script:DriftFilterId -Reference $held.WmiFilter -Gpo $label
+
+        if ($filterOf -ne $Filter) {
+            continue
+        }
+
+        if ($null -eq $bound) {
+            $unboundGpo.Add("'$label'")
+        } elseif ($bound.Source -ceq 'ReferenceOrphan' -or ($Gpo.ContainsKey($label) -and
+                $null -ne (& $script:DriftReferenceBlock -Declaration $Gpo[$label]))) {
+            $referenced.Add($label)
+        } else {
+            $managed.Add($label)
+        }
+    }
+
+    $groups = @(
+        foreach ($group in @(
+                @($managed, 'GPO ', ''),
+                @($referenced, 'reference GPO ', ', not managed'),
+                @($unboundGpo, 'unbound GPO ', ', not managed'))) {
+            if ($group[0].Count -gt 0) {
+                $group[0].Sort([System.StringComparer]::Ordinal)
+                $group[1] + ($group[0] -join ', ') + $group[2]
+            }
+        }
+    )
+
+    if ($groups.Count -gt 0) {
+        'also filters ' + ($groups -join '; ')
     }
 }
 
@@ -641,13 +708,25 @@ function Get-Drift {
             }
         }
 
+        # Each GPO binding holding an ID, by that ID, for a changed filter's note.
+        $gpoBinding = @{}
+
+        foreach ($one in @($Binding | Where-Object -FilterScript { $_.Kind -eq 'gpo' -and $null -ne $_.Id })) {
+            $gpoBinding[[guid]$one.Id] = $one
+        }
+
         foreach ($one in @($Binding | Where-Object -FilterScript { $_.Kind -eq 'gpo' })) {
-            if ($one.Source -ceq 'Orphan') {
+            if ($one.Source -cin 'Orphan', 'ReferenceOrphan') {
                 & $script:DriftOrphanItem -Binding $one
                 continue
             }
 
             $declaration = $DeclarationSet.Gpo[$one.Definition]
+
+            # Decision 572 item 1: a reference GPO's content is not compared; its links are, below.
+            if ($null -ne (& $script:DriftReferenceBlock -Declaration $declaration)) {
+                continue
+            }
 
             $gpoArgs = @{
                 Name            = $one.Definition
@@ -705,7 +784,34 @@ function Get-Drift {
             }
 
             $declared = ConvertFrom-WmiFilterDefinition -Content $DeclarationSet.WmiFilter[$one.Definition].Content
-            Compare-WmiFilter -Definition $one.Definition -Current $held -Desired $declared
+            $filterItem = @(Compare-WmiFilter -Definition $one.Definition -Current $held -Desired $declared)
+
+            # Decision 572 item 2: a changed filter's drift names every GPO it filters, marking those
+            # not managed.
+            if ($filterItem.Count -gt 0 -and $null -ne $one.Id) {
+                $filterArgs = @{
+                    Container = $containers
+                    Filter    = [guid]$one.Id
+                    Binding   = $gpoBinding
+                    Gpo       = $DeclarationSet.Gpo
+                }
+                $text = & $script:DriftFilteredText @filterArgs
+
+                if (-not [string]::IsNullOrEmpty($text)) {
+                    foreach ($item in $filterItem) {
+                        $joined = $text
+                        $was = $item.PSObject.Properties['Note']
+
+                        if ($null -ne $was -and -not [string]::IsNullOrEmpty($was.Value)) {
+                            $joined = "$($was.Value); $text"
+                        }
+
+                        $item | Add-Member -NotePropertyName 'Note' -NotePropertyValue $joined -Force
+                    }
+                }
+            }
+
+            $filterItem | ForEach-Object -Process { $_ }
         }
 
         $linkNames = [string[]]@($DeclarationSet.LinkOrder.Keys)
@@ -766,6 +872,211 @@ function Get-Drift {
                 Note       = $script:DriftUnboundNote -f $DeclarationSet.Path, (& $script:DriftBraced -Id $gpo.Id)
             }
             New-DriftItem @itemArgs
+        }
+    }
+}
+
+
+# One note on a reference GPO row (decision 572 item 8): a code and the text, which says to import again.
+$script:DriftReferenceNotice = {
+    [CmdletBinding()]
+    param ([string]$Code, [string]$Text)
+
+    [pscustomobject]@{ PSTypeName = 'GpoHammer.ReferenceNotice'; Code = $Code; Text = $Text }
+}
+
+# A WMI filter as a notice names it.
+$script:DriftReferenceFilterText = {
+    [CmdletBinding()]
+    param ([string]$Name)
+
+    if ([string]::IsNullOrEmpty($Name)) { 'none' } else { "'$Name'" }
+}
+
+function Get-ReferenceGpo {
+    <#
+        .SYNOPSIS
+            Lists the reference GPOs of a declaration set, each with what changed since it was referenced.
+
+        .DESCRIPTION
+            Emits one GpoHammer.ReferenceGpo per GPO definition with a reference block (decision 572),
+            by definition name, ordinally: Definition, Name (the display name as found), Kind (refused
+            or chosen), Note (the declared note, or null), Part (a refused one's parts: Part, At and
+            Reason), Computer and User (the declared version halves), Date and By (when and by which
+            version a refused one was refused, else null) and Notice, each a Code and its Text:
+              ChangedSinceReferenced  the GPO's version in the domain differs from the declared one;
+              NewerVersionMayRead     a refused one, and the module's version is newer than By;
+              WmiFilterChanged        the filter the GPO points at differs from the declared one;
+              LinkedSinceImported     a chosen one noted as unlinked when imported, now linked.
+            A reference is never drift: nothing here is compared as content, and nothing is written.
+            A definition not bound yet, or whose GPO the domain does not hold, has no Notice.
+
+        .PARAMETER DeclarationSet
+            The declarations, from Get-DeclarationSet.
+
+        .PARAMETER DomainSnapshot
+            The domain, from Get-DomainSnapshot.
+
+        .PARAMETER Binding
+            Each definition's binding, from Get-Binding.
+
+        .PARAMETER ModuleVersion
+            The running module's version, or null when it is not known: NewerVersionMayRead is then
+            never given.
+
+        .EXAMPLE
+            $reference = @(Get-ReferenceGpo -DeclarationSet $set -DomainSnapshot $snapshot -Binding $bindings)
+
+            Returns one row per reference GPO; nothing when the set holds none.
+
+        .LINK
+            docs/adr/0003-declaration-model.md
+    #>
+
+    # No SupportsShouldProcess: the engine changes nothing (ADR-0001 rule 8).
+    [CmdletBinding()]
+    [OutputType('GpoHammer.ReferenceGpo')]
+    param (
+        # The declarations.
+        [Parameter(Mandatory)]
+        [object]$DeclarationSet,
+
+        # The domain.
+        [Parameter(Mandatory)]
+        [object]$DomainSnapshot,
+
+        # Each definition's binding.
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Binding,
+
+        # The running module's version.
+        [Parameter()]
+        [AllowNull()]
+        [version]$ModuleVersion = $null
+    )
+
+    process {
+        $ordinal = [System.StringComparer]::Ordinal
+        $containerById = @{}
+        $filterNameById = @{}
+        $idByName = @{}
+        $linked = [System.Collections.Generic.HashSet[guid]]::new()
+
+        foreach ($container in @($DomainSnapshot.GroupPolicyContainer)) {
+            $containerById[[guid]$container.Id] = $container
+        }
+
+        foreach ($one in $Binding) {
+            if ($null -eq $one.Id) {
+                continue
+            }
+
+            if ($one.Kind -eq 'gpo') {
+                $idByName[[string]$one.Definition] = [guid]$one.Id
+            } else {
+                $filterNameById[[guid]$one.Id] = [string]$one.Definition
+            }
+        }
+
+        foreach ($scope in @($DomainSnapshot.Scope.Values)) {
+            foreach ($link in @($scope.LinkOrder.Link)) {
+                $null = $linked.Add([guid]$link.GpoId)
+            }
+        }
+
+        $names = [string[]]@($DeclarationSet.Gpo.Keys | Where-Object -FilterScript {
+                $null -ne (& $script:DriftReferenceBlock -Declaration $DeclarationSet.Gpo[$_])
+            })
+        [array]::Sort($names, $ordinal)
+
+        foreach ($name in $names) {
+            $declaration = $DeclarationSet.Gpo[$name]
+            $block = & $script:DriftReferenceBlock -Declaration $declaration
+            $kind = [string]$block['kind']
+            $declaredNote = if ($block.Contains('note')) { [string]$block['note'] } else { $null }
+            $declaredFilter = if ($block.Contains('wmiFilter')) { [string]$block['wmiFilter'] } else { $null }
+            $version = $block['version']
+            $parts = [object[]]@()
+            $date = $null
+            $by = $null
+
+            if ($kind -ceq 'refused') {
+                $refused = $block['refused']
+                $date = [string]$refused['on']
+                $by = [string]$refused['by']
+                $parts = [object[]]@(foreach ($part in @($refused['parts'])) {
+                        [pscustomobject]@{
+                            Part   = [string]$part['part']
+                            At     = [string]$part['at']
+                            Reason = [string]$part['reason']
+                        }
+                    })
+            }
+
+            $notice = [System.Collections.Generic.List[object]]::new()
+            $again = 'import it again to manage it'
+
+            if ($idByName.ContainsKey($name) -and $containerById.ContainsKey($idByName[$name])) {
+                $held = $containerById[$idByName[$name]]
+                $number = [uint32]([int64]$held.VersionNumber -band 0xFFFFFFFF)
+                $userNow = [int]($number -shr 16)
+                $computerNow = [int]($number -band 0xFFFF)
+
+                if ($userNow -ne [int]$version['user'] -or $computerNow -ne [int]$version['computer']) {
+                    $text = "the GPO is now at version user $userNow, computer $computerNow; it was user " +
+                    "$($version['user']), computer $($version['computer']) when referenced; $again"
+                    $notice.Add((& $script:DriftReferenceNotice -Code 'ChangedSinceReferenced' -Text $text))
+                }
+
+                $parsed = $null
+
+                if ($kind -ceq 'refused' -and $null -ne $ModuleVersion -and
+                    [version]::TryParse($by, [ref]$parsed) -and $ModuleVersion -gt $parsed) {
+                    $text = "GPOHammer $ModuleVersion is newer than $by, which refused this GPO, and may read " +
+                    "it; $again"
+                    $notice.Add((& $script:DriftReferenceNotice -Code 'NewerVersionMayRead' -Text $text))
+                }
+
+                $filterId = & $script:DriftFilterId -Reference $held.WmiFilter -Gpo $name
+                $heldFilter = $null
+
+                if ($null -ne $filterId) {
+                    $heldFilter = & $script:DriftBraced -Id $filterId
+
+                    if ($filterNameById.ContainsKey($filterId)) {
+                        $heldFilter = $filterNameById[$filterId]
+                    }
+                }
+
+                if ($heldFilter -cne $declaredFilter) {
+                    $now = & $script:DriftReferenceFilterText -Name $heldFilter
+                    $was = & $script:DriftReferenceFilterText -Name $declaredFilter
+                    $text = "its WMI filter is now $now, was $was; $again"
+                    $notice.Add((& $script:DriftReferenceNotice -Code 'WmiFilterChanged' -Text $text))
+                }
+
+                $unlinked = $kind -ceq 'chosen' -and $declaredNote -clike 'Unlinked when imported*'
+
+                if ($unlinked -and $linked.Contains($idByName[$name])) {
+                    $text = "it was unlinked when imported and is linked now; $again"
+                    $notice.Add((& $script:DriftReferenceNotice -Code 'LinkedSinceImported' -Text $text))
+                }
+            }
+
+            [pscustomobject]@{
+                PSTypeName = 'GpoHammer.ReferenceGpo'
+                Definition = $name
+                Name       = [string]$declaration.Content['name']
+                Kind       = $kind
+                Note       = $declaredNote
+                Part       = $parts
+                Computer   = [int]$version['computer']
+                User       = [int]$version['user']
+                Date       = $date
+                By         = $by
+                Notice     = [object[]]$notice.ToArray()
+            }
         }
     }
 }

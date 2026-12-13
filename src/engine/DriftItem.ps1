@@ -26,7 +26,7 @@ function New-DriftItem {
         .DESCRIPTION
             Emits one GpoHammer.DriftItem with Kind, Definition, Part, Subject, Action, Current,
             Desired, Cleanup and Note, in that order. An Add has a desired value and no current
-            one, a Remove or an Import the reverse, and a Change both; anything else is refused
+            one, a Remove, an Import or an Unbind the reverse, and a Change both; anything else is refused
             (Category Precondition): it is a compare's mistake, not the user's.
 
         .PARAMETER Kind
@@ -46,7 +46,9 @@ function New-DriftItem {
 
         .PARAMETER Action
             What removes the difference: Add, Change or Remove, which apply does; or Import, for a
-            GPO no definition binds, which only a human can do (project decision 76).
+            GPO no definition binds, which only a human can do (project decision 76); or Unbind, for
+            a reference GPO whose definition was deleted: apply drops its binding and keeps the GPO
+            (project decision 572 item 3).
 
         .PARAMETER Current
             The value the domain holds; null for an Add.
@@ -102,7 +104,7 @@ function New-DriftItem {
 
         # What removes the difference.
         [Parameter(Mandatory)]
-        [ValidateSet('Add', 'Change', 'Remove', 'Import')]
+        [ValidateSet('Add', 'Change', 'Remove', 'Import', 'Unbind')]
         [string]$Action,
 
         # The domain's value.
@@ -131,7 +133,7 @@ function New-DriftItem {
             'Add' {
                 if ($null -ne $Current) { 'a current value' } elseif ($null -eq $Desired) { 'no desired value' }
             }
-            { $_ -in 'Remove', 'Import' } {
+            { $_ -in 'Remove', 'Import', 'Unbind' } {
                 if ($null -ne $Desired) { 'a desired value' } elseif ($null -eq $Current) { 'no current value' }
             }
             default {
@@ -141,7 +143,7 @@ function New-DriftItem {
 
         if ($null -ne $problem) {
             $text = "A drift item for $Action has $problem; an Add has only a desired value, a Remove or an " +
-            'Import only a current one, a Change both'
+            'Import or an Unbind only a current one, a Change both'
             throw [GpoHammerException]::new($text, 'Precondition', $script:DriftItemAdr)
         }
 

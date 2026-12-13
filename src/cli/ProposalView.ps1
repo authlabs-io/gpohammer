@@ -649,6 +649,7 @@ function Invoke-ProposalView {
                 ))
             $statusBar.ColorScheme = $view.Theme.Dialog
             $top.Add($window, $statusBar)
+            & $script:TerminalUiPartGuard -View $view
 
             & $view.Show -View $view -Index 0
 

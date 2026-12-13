@@ -24,27 +24,60 @@ $script:BindingsFileReader = [pscustomobject]@{
     Noun   = 'the bindings file'
 }
 
-# Each section, by its key in the file, and the output property that holds it.
+# Each section, by its key in the file, and the output property that holds it. The reference section
+# (decision 572 item 3) is optional, and written only when it holds a binding.
 $script:BindingsFileSection = [ordered]@{
     'gpo'        = 'Gpo'
     'wmi-filter' = 'WmiFilter'
+    'reference'  = 'Reference'
 }
 
+# A top-level reference: key, as a reference GPO definition holds instead of its settings.
+$script:BindingsFileReferenceKey = '(?m)^([''"]?)reference\1[ \t]*:'
+
 # The checks the schema cannot make, for a file that passed it: a key that is not a definition name
-# (at the key), and one GUID bound twice in a section (at the later value). Emits error records.
+# (at the key), one GUID bound twice in a section (at the later value), and in gpo and reference,
+# which both bind GPOs, one GUID or one definition name in both (at the reference). Emits error
+# records.
 $script:BindingsFileCheck = {
     [CmdletBinding()]
     param ([string]$Path, [object]$Entry)
 
+    $gpoFirst = [System.Collections.Generic.Dictionary[guid, string]]::new()
+
     foreach ($section in $script:BindingsFileSection.Keys) {
         $first = [System.Collections.Generic.Dictionary[guid, string]]::new()
+        $held = $Entry.Content[$section]
 
-        foreach ($name in @($Entry.Content[$section].Keys)) {
+        if ($section -cne 'wmi-filter') {
+            $first = $gpoFirst
+        }
+
+        if ($null -eq $held) {
+            continue
+        }
+
+        foreach ($name in @($held.Keys)) {
             $segment = @($section, [string]$name)
             $location = & $script:DeclarationLocation -Content $Entry.Content -Segment $segment
-            $text = $Entry.Content[$section][$name]
+            $text = $held[$name]
             $earlier = $null
             $message = $null
+
+            if ($section -ceq 'reference' -and $null -ne $Entry.Content['gpo'] -and
+                @($Entry.Content['gpo'].Keys) -ccontains [string]$name) {
+                $position = & $script:DeclarationPosition -Root $Entry.Root -Segment $segment -Key $true
+                $already = & $script:DeclarationLocation -Content $Entry.Content -Segment @('gpo', [string]$name)
+                $message = "${location}: definition name '$name' is already bound at $already"
+                $errorArgs = @{
+                    File    = 0
+                    Path    = $Path
+                    Line    = $position.Line
+                    Column  = $position.Column
+                    Message = $message
+                }
+                & $script:DeclarationError @errorArgs
+            }
 
             if ($name -cnotmatch $script:DeclarationNamePattern) {
                 $position = & $script:DeclarationPosition -Root $Entry.Root -Segment $segment -Key $true
@@ -61,7 +94,7 @@ $script:BindingsFileCheck = {
 
             if ($first.TryGetValue([guid]$text, [ref]$earlier)) {
                 $position = & $script:DeclarationPosition -Root $Entry.Root -Segment $segment -Key $false
-                $already = & $script:DeclarationLocation -Content $Entry.Content -Segment @($section, $earlier)
+                $already = & $script:DeclarationLocation -Content $Entry.Content -Segment ($earlier -split ' ', 2)
                 $message = "${location}: GUID '$text' is already bound at $already"
                 $errorArgs = @{
                     File    = 0
@@ -72,7 +105,7 @@ $script:BindingsFileCheck = {
                 }
                 & $script:DeclarationError @errorArgs
             } else {
-                $first[[guid]$text] = [string]$name
+                $first[[guid]$text] = "$section $name"
             }
         }
     }
@@ -151,9 +184,15 @@ $script:BindingsFileObject = {
     if ($null -ne $Entry) {
         foreach ($section in $script:BindingsFileSection.Keys) {
             $byName = $bound[$script:BindingsFileSection[$section]]
+            $held = $Entry.Content[$section]
 
-            foreach ($name in @($Entry.Content[$section].Keys)) {
-                $byName.Add([string]$name, [guid]$Entry.Content[$section][$name])
+            foreach ($name in @(if ($null -ne $held) { $held.Keys })) {
+                $byName.Add([string]$name, [guid]$held[$name])
+
+                # A reference GPO is a GPO: Gpo holds every GPO binding (decision 572 item 3).
+                if ($section -ceq 'reference') {
+                    $bound['Gpo'].Add([string]$name, [guid]$held[$name])
+                }
             }
         }
     }
@@ -163,6 +202,34 @@ $script:BindingsFileObject = {
         Path       = $Path
         Gpo        = $bound['Gpo']
         WmiFilter  = $bound['WmiFilter']
+        Reference  = $bound['Reference']
+    }
+}
+
+# Which section each GPO binding is written in (decision 572 item 3): reference when its definition
+# file beside the bindings file (gpos/<name>.yaml) holds a top-level reference: key, gpo when it holds
+# none, and for a binding with no definition file (an orphan) the section the file there now gives
+# it, else gpo. Emits the definition names to write in the reference section.
+$script:BindingsFileReferenceName = {
+    [CmdletBinding()]
+    param ([string]$Path, [string[]]$Name)
+
+    $folder = Join-Path -Path (Split-Path -Path $Path -Parent) -ChildPath 'gpos'
+    $before = (& $script:BindingsFileReadAll -Path $Path -Collect $true).Entry
+    $hadReference = @(if ($null -ne $before -and $null -ne $before.Content['reference']) {
+            $before.Content['reference'].Keys
+        })
+
+    foreach ($one in $Name) {
+        $file = Join-Path -Path $folder -ChildPath "$one.yaml"
+
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            if ((Get-Content -LiteralPath $file -Raw) -cmatch $script:BindingsFileReferenceKey) {
+                $one
+            }
+        } elseif ($hadReference -ccontains $one) {
+            $one
+        }
     }
 }
 
@@ -173,10 +240,13 @@ function Get-BindingsFile {
             Reads policy/bindings.yaml and validates it against src/schema/bindings.schema.json.
 
         .DESCRIPTION
-            Emits one GpoHammer.BindingsFile: its Path, and Gpo and WmiFilter, each a dictionary
-            from definition name to [guid], in the order written. Names are looked up exactly, as
-            definition names are lower case. A GUID is a value, so the Default Domain Controllers
-            Policy's, which AD spells with one lower-case f, matches its upper-case binding.
+            Emits one GpoHammer.BindingsFile: its Path, and Gpo, WmiFilter and Reference, each a
+            dictionary from definition name to [guid], in the order written. Gpo holds every GPO
+            binding, from the gpo section and then the optional reference section; Reference holds
+            the reference section alone (project decision 572 item 3). Names are looked up exactly,
+            as definition names are lower case. A GUID is a value, so the Default Domain
+            Controllers Policy's, which AD spells with one lower-case f, matches its upper-case
+            binding.
 
             A file that does not exist is no bindings (project decision 67): every definition then
             binds by name.
@@ -187,8 +257,9 @@ function Get-BindingsFile {
               - every schema error, reworded: a missing or unknown section, a section that is not a
                 map (an empty one is written {}), a value that is not a quoted, braced upper-case
                 GUID (an unquoted one reads as a map);
-              - for a file that passes the schema: a key that is not a definition name, and one
-                GUID bound twice in a section.
+              - for a file that passes the schema: a key that is not a definition name, one GUID
+                bound twice in a section or in gpo and reference both, and one definition name in
+                gpo and reference both.
             A YAML syntax error or duplicate key refuses at once, at YamlDotNet's position, and two
             keys differing only in case are an error at the later key.
 
@@ -232,9 +303,13 @@ function Set-BindingsFile {
             Writes policy/bindings.yaml whole, and checks it reads back.
 
         .DESCRIPTION
-            Writes both sections, gpo then wmi-filter, each sorted ordinally by definition name,
-            each GUID quoted, braced and upper case, an empty section as {} (ADR-0004 rule 12,
-            project decision 67), as declaration text. Replaces any file there: the bindings file
+            Writes the sections gpo, wmi-filter and reference, each sorted ordinally by definition
+            name, each GUID quoted, braced and upper case, an empty section as {} (ADR-0004 rule 12,
+            project decision 67), as declaration text; reference is written only when it holds a
+            binding. A GPO binding goes into reference when its definition file beside the bindings
+            file (gpos/<name>.yaml) has a top-level reference key, and into gpo otherwise; one with
+            no definition file keeps the section the old file had it in, so an orphan stays a
+            reference orphan (project decision 572 item 3). Replaces any file there: the bindings file
             has one canonical form and is rewritten whole (ADR-0004 rule 5). Then reads it back with
             Get-BindingsFile and emits what it read, one GpoHammer.BindingsFile.
 
@@ -249,7 +324,8 @@ function Set-BindingsFile {
             The bindings file, policy/bindings.yaml.
 
         .PARAMETER Gpo
-            Each GPO definition's definition name to its GPO's ID ([guid]).
+            Each GPO definition's definition name to its GPO's ID ([guid]), reference GPO
+            definitions included.
 
         .PARAMETER WmiFilter
             Each WMI filter definition's definition name to its filter's ID ([guid]).
@@ -282,15 +358,29 @@ function Set-BindingsFile {
     process {
         & $script:DeclarationYamlCheck
 
+        $gpoNames = [string[]]@($Gpo.Keys | ForEach-Object -Process { [string]$_ })
+        $referenceNames = [string[]]@(& $script:BindingsFileReferenceName -Path $Path -Name $gpoNames)
         $given = @{
             Gpo       = $Gpo
             WmiFilter = $WmiFilter
+            Reference = $Gpo
         }
         $content = [ordered]@{}
 
         foreach ($section in $script:BindingsFileSection.Keys) {
             $byName = $given[$script:BindingsFileSection[$section]]
-            $names = [string[]]@($byName.Keys | ForEach-Object -Process { [string]$_ })
+            $names = [string[]]@(foreach ($key in $byName.Keys) {
+                    $isReference = $referenceNames -ccontains [string]$key
+                    $kept = switch ($section) {
+                        'gpo' { -not $isReference }
+                        'reference' { $isReference }
+                        default { $true }
+                    }
+
+                    if ($kept) {
+                        [string]$key
+                    }
+                })
             [array]::Sort($names, [System.StringComparer]::Ordinal)
             $written = [ordered]@{}
 
@@ -298,7 +388,9 @@ function Set-BindingsFile {
                 $written[$name] = '{' + ([guid]$byName[$name]).ToString().ToUpperInvariant() + '}'
             }
 
-            $content[$section] = $written
+            if ($section -cne 'reference' -or $written.Count -gt 0) {
+                $content[$section] = $written
+            }
         }
 
         $text = (Set-DeclarationText -Content $content).Text
@@ -321,10 +413,15 @@ function Set-BindingsFile {
                 $readSection = [ordered]@{}
 
                 foreach ($name in $byName.Keys) {
-                    $readSection[$name] = '{' + $byName[$name].ToString().ToUpperInvariant() + '}'
+                    # Gpo holds the reference bindings too; they are compared in their own section.
+                    if ($section -cne 'gpo' -or -not $read.Reference.ContainsKey($name)) {
+                        $readSection[$name] = '{' + $byName[$name].ToString().ToUpperInvariant() + '}'
+                    }
                 }
 
-                $readBack[$section] = $readSection
+                if ($section -cne 'reference' -or $readSection.Count -gt 0) {
+                    $readBack[$section] = $readSection
+                }
             }
 
             $difference = & $script:DeclarationSame -Written $content -Read $readBack -Location ''

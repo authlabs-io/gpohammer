@@ -13,6 +13,8 @@ import {
 import type { Freshness } from '@/policy/report'
 import { cn } from '@/lib/utils'
 import logo from '@/assets/logo.png'
+import { fromFolder } from '@/policy/working-mode'
+import { useFolderPath } from '@/views/working-mode-context'
 
 export const Muted = ({ children, className, title }: { children: ReactNode; className?: string; title?: string }) => (
   <p className={cn('text-muted-foreground text-xs', className)} title={title}>
@@ -218,20 +220,42 @@ export function FreshnessNote({ freshness, what = 'definition' }: { freshness: F
 
 const copy = (text: string) => void navigator.clipboard?.writeText(text)
 
-/** A command to run, with a Copy button. */
-export function Script({ text, label = 'PowerShell, from the root of your clone' }: { text: string; label?: string }) {
+const FROM_ROOT = ', from the root of your clone'
+
+/**
+ * A command to run, with a Copy button. One run from the root of the folder starts with Set-Location to
+ * the folder's full path, when it is known, so it pastes into any window (GPOHammer decision 576); the
+ * box above it takes the path where the Studio does not know it.
+ */
+export function Script({ text, label = `PowerShell${FROM_ROOT}` }: { text: string; label?: string }) {
+  const folder = useFolderPath()
+  const fromRoot = label.endsWith(FROM_ROOT)
+  const shown = fromRoot ? fromFolder(text, folder.path) : text
   return (
     <div className="border-divider overflow-hidden rounded-lg border">
       <div className="border-divider bg-muted/40 flex items-center border-b py-0.5 pr-1 pl-3">
-        <span className="text-label text-xs font-semibold">{label}</span>
+        <span className="text-label text-xs font-semibold">
+          {fromRoot && folder.path.trim() ? label.slice(0, -FROM_ROOT.length) : label}
+        </span>
         <span className="ml-auto">
-          <Command icon={<Copy20Regular />} onClick={() => copy(text)}>
+          <Command icon={<Copy20Regular />} onClick={() => copy(shown)}>
             Copy
           </Command>
         </span>
       </div>
+      {fromRoot && (
+        <label className="border-divider flex items-center gap-2 border-b px-3 py-1 text-xs">
+          <span className="text-muted-foreground shrink-0">This folder’s full path</span>
+          <input
+            className="min-w-0 flex-1 bg-transparent font-mono outline-none"
+            placeholder="such as C:\GPOHammer\corp.example: the folder that holds policy"
+            value={folder.path}
+            onChange={(e) => folder.setPath(e.target.value)}
+          />
+        </label>
+      )}
       <pre className="max-h-72 overflow-auto px-3 py-2.5 font-mono text-[12.5px] leading-relaxed wrap-break-word whitespace-pre-wrap">
-        {text}
+        {shown}
       </pre>
     </div>
   )

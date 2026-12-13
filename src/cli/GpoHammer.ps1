@@ -253,8 +253,19 @@ $script:GpoHammerRead = {
     # ADR-0010 rule 9: the apply group is in every GPO's declared permissions.
     $driftArgs = @{ DeclarationSet = $set; DomainSnapshot = $snapshot; Binding = $binding }
     $found = [object[]]@(Get-Drift @driftArgs -ApplyGroup $ApplyGroup)
+    # Decision 572 item 8: the reference GPOs, in their own list; never drift. The module's version is
+    # known only inside the loaded module.
+    $running = $ExecutionContext.SessionState.Module
+    $referenceArgs = @{ DeclarationSet = $set; DomainSnapshot = $snapshot; Binding = $binding }
+
+    if ($null -ne $running) {
+        $referenceArgs['ModuleVersion'] = $running.Version
+    }
+
+    $reference = [object[]]@(Get-ReferenceGpo @referenceArgs)
 
     [pscustomobject]@{
+        Reference      = $reference
         DeclarationSet = $set
         DomainSnapshot = $snapshot
         Binding        = $binding
@@ -629,6 +640,21 @@ $script:GpoHammerApplyCheck = {
         throw [GpoHammerException]::new($text, 'Precondition', $script:GpoHammerAdr)
     }
 
+    # Decision 572 item 3: unbinding a reference leaves a GPO no definition binds, as above.
+    $unbinding = @($Drift | Where-Object -FilterScript { $_.Action -ceq 'Unbind' -and $null -eq $_.Cleanup })
+
+    if ($unbinding.Count -gt 0 -and -not $AllowUnboundGpo) {
+        $text = "$($unbinding.Count) reference GPO(s) lost their definition, and apply only unbinds one, leaving"
+        $text += ' a GPO no definition binds, so the run could not end clean. Put the definition back, delete'
+        $text += ' the GPO in GPMC, or pass -AllowUnboundGpo to unbind it and apply around it.'
+        $text += ' Nothing was written:'
+
+        foreach ($item in $unbinding) {
+            $text += "`n  gpo '$($item.Definition)': '$($item.Subject)'`n    $($item.Note)"
+        }
+
+        throw [GpoHammerException]::new($text, 'Precondition', $script:GpoHammerAdr)
+    }
 
     $unbuilt = @($Drift | Where-Object -FilterScript {
             $parts = $script:GpoHammerApplyPart[[string]$_.Kind]
@@ -671,6 +697,45 @@ $script:GpoHammerDeletion = {
     @($Drift | Where-Object -FilterScript {
             $_.Part -cin '(gpo)', '(wmi-filter)' -and $_.Action -ceq 'Remove' -and $null -eq $_.Cleanup
         })
+}
+
+# Decision 572 item 1: apply never writes a reference GPO. Refuses, before any write, Category
+# Precondition, citing ADR-0004, any GPO drift item whose definition is a reference (an Import names
+# a GUID and an Unbind a deleted definition, so neither does); plan makes none, so one is a compare's
+# mistake that must not reach the domain.
+$script:GpoHammerReferenceCheck = {
+    [CmdletBinding()]
+    param ([object]$Read, [object[]]$Drift)
+
+    $declared = $Read.DeclarationSet.Gpo
+    $written = @($Drift | Where-Object -FilterScript {
+            $_.Kind -ceq 'gpo' -and $declared.ContainsKey([string]$_.Definition) -and
+            $null -ne (& $script:DriftReferenceBlock -Declaration $declared[[string]$_.Definition])
+        })
+
+    if ($written.Count -gt 0) {
+        $text = 'Apply never writes a reference GPO, and these drift items would. Nothing was written:'
+
+        foreach ($item in $written) {
+            $text += "`n  gpo '$($item.Definition)': $($item.Action) $($item.Part) $($item.Subject)"
+        }
+
+        throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0004-gpo-identity.md')
+    }
+}
+
+# Decision 572 item 3: the binding of each reference orphan's Unbind item, which apply drops with the
+# orphans' (never deleting the GPO), in drift order.
+$script:GpoHammerUnbind = {
+    [CmdletBinding()]
+    param ([object]$Read, [object[]]$Drift)
+
+    foreach ($item in @($Drift | Where-Object -Property Action -CEQ -Value 'Unbind')) {
+        @($Read.Binding | Where-Object -FilterScript {
+                $_.Source -ceq 'ReferenceOrphan' -and $_.Kind -ceq $item.Kind -and
+                $_.Definition -ceq $item.Definition
+            })
+    }
 }
 
 # Each orphan's binding, by its kind and definition name.
@@ -729,7 +794,8 @@ $script:GpoHammerDefaultGpoCheck = {
 # Precondition, citing ADR-0004, without -AllowDelete: each orphan apply would delete. Then together:
 # a -BackupPath that is not a folder, when a GPO is deleted; an orphan GPO linked on a scope no link
 # order manages, the domain's scopes and its sites read whole (Get-Scope), each link listed; an orphan
-# WMI filter a GPO no definition binds still points at, each such GPO listed.
+# WMI filter a GPO apply does not clear still points at (one no definition binds, or a reference, decision
+# 572 item 2), each such GPO listed.
 $script:GpoHammerDeleteCheck = {
     [CmdletBinding()]
     param ([object]$Read, [object[]]$Drift, [string]$Server, [bool]$AllowDelete, [string]$BackupPath)
@@ -783,10 +849,13 @@ $script:GpoHammerDeleteCheck = {
         }
     }
 
-    $bound = [System.Collections.Generic.HashSet[guid]]::new()
+    # Decision 572 item 2: apply clears a managed GPO's pointer before the delete, and deletes an orphan
+    # GPO first; every other GPO pointing at the filter (a reference, a reference orphan, or a GPO no
+    # definition binds) keeps its pointer, so the delete is refused.
+    $boundBy = @{}
 
     foreach ($one in @($Read.Binding | Where-Object -FilterScript { $_.Kind -ceq 'gpo' -and $null -ne $_.Id })) {
-        $null = $bound.Add([guid]$one.Id)
+        $boundBy[[guid]$one.Id] = $one
     }
 
     foreach ($item in @($deletes | Where-Object -Property Kind -CEQ -Value 'wmi-filter')) {
@@ -794,14 +863,23 @@ $script:GpoHammerDeleteCheck = {
 
         foreach ($container in @($Read.DomainSnapshot.GroupPolicyContainer)) {
             $holder = & $script:GpoHammerBraced -Id $container.Id
+            $one = $boundBy[[guid]$container.Id]
+            $why = if ($null -eq $one) {
+                'which no definition binds'
+            } elseif ($one.Source -ceq 'ReferenceOrphan') {
+                "which reference GPO definition '$($one.Definition)' bound, and apply only unbinds"
+            } elseif ($one.Source -cne 'Orphan' -and $null -ne (& $script:DriftReferenceBlock -Declaration (
+                        $Read.DeclarationSet.Gpo[$one.Definition]))) {
+                "which reference GPO definition '$($one.Definition)' binds, and apply never writes"
+            }
 
-            if (-not $bound.Contains([guid]$container.Id)) {
+            if ($null -ne $why) {
                 $points = & $script:DriftFilterId -Reference ([string]$container.WmiFilter) -Gpo $holder
 
                 if ($null -ne $points -and $points -eq $id) {
                     $braced = & $script:GpoHammerBraced -Id $id
                     $lines.Add("wmi-filter '$($item.Definition)': cannot delete ${braced}: GPO $holder" +
-                        " '$($container.DisplayName)', which no definition binds, uses it")
+                        " '$($container.DisplayName)', $why, uses it")
                 }
             }
         }
@@ -1724,17 +1802,33 @@ $script:GpoHammerBindingDrop = {
 }
 
 # Writes bindings.yaml when a binding was matched by name (ADR-0004 rule 5, decision 91), or a WMI
-# filter or a GPO was created this run (its New binding now holding an ID), and adds one write per
-# binding recorded. An orphan's binding stays until its object is deleted (decision 117).
+# filter or a GPO was created this run (its New binding now holding an ID), or a file binding sits in
+# the section of the other GPO definition form (decision 572 item 3: Set-BindingsFile moves it), and
+# adds one write per binding recorded or moved. An orphan's binding stays until its object is deleted
+# (decision 117).
 $script:GpoHammerBindingWrite = {
     [CmdletBinding()]
-    param ([string]$Path, [object[]]$Binding, [System.Collections.Generic.List[object]]$Write)
+    param ([string]$Path, [object[]]$Binding, [object]$DeclarationSet,
+        [System.Collections.Generic.List[object]]$Write)
 
     $matched = @($Binding | Where-Object -FilterScript {
             $_.Source -ceq 'Name' -or ($_.Source -ceq 'New' -and $null -ne $_.Id)
         })
+    # A declaration set read before bindings.yaml had a reference section, or a fake of one, has none.
+    $bindingsFound = $DeclarationSet.PSObject.Properties['Bindings']
+    $referenceFound = if ($null -ne $bindingsFound -and $null -ne $bindingsFound.Value) {
+        $bindingsFound.Value.PSObject.Properties['Reference']
+    }
+    $inReference = @(if ($null -ne $referenceFound -and $null -ne $referenceFound.Value) {
+            $referenceFound.Value.Keys
+        })
+    $moved = @($Binding | Where-Object -FilterScript {
+            $_.Kind -ceq 'gpo' -and $_.Source -ceq 'File' -and $DeclarationSet.Gpo.ContainsKey($_.Definition) -and
+            ($null -ne (& $script:DriftReferenceBlock -Declaration $DeclarationSet.Gpo[$_.Definition])) -ne
+            ($inReference -ccontains $_.Definition)
+        })
 
-    if ($matched.Count -gt 0) {
+    if ($matched.Count -gt 0 -or $moved.Count -gt 0) {
         $none = [System.Collections.Generic.HashSet[string]]::new()
         & $script:GpoHammerBindingSave -Path $Path -Binding $Binding -Dropped $none
 
@@ -1742,6 +1836,13 @@ $script:GpoHammerBindingWrite = {
             $braced = '{' + ([guid]$one.Id).ToString().ToUpperInvariant() + '}'
             $writeArgs = @{ Kind = $one.Kind; Definition = $one.Definition; Target = 'bindings.yaml' }
             $Write.Add((New-Write @writeArgs -Action Set -Current $null -Desired $braced))
+        }
+
+        foreach ($one in $moved) {
+            $from = if ($inReference -ccontains $one.Definition) { 'reference' } else { 'gpo' }
+            $to = if ($from -ceq 'gpo') { 'reference' } else { 'gpo' }
+            $writeArgs = @{ Kind = 'gpo'; Definition = $one.Definition; Target = 'bindings.yaml section' }
+            $Write.Add((New-Write @writeArgs -Action Set -Current $from -Desired $to))
         }
     }
 }
@@ -1767,7 +1868,8 @@ function Invoke-GpoHammer {
 ; Note, what to check before apply, such as a PolicyDefinitions/
             copy that differs from the central store, or a scope created,
             renamed, moved or deleted since policy/scopes.yaml was written (nothing is read when there
-            is none); Refusal, null or the
+            is none); Reference, one row per reference GPO with its kind, parts or note, version and the
+            notices on it (never drift, never in the exit code); Refusal, null or the
             refusal record.
 
             Plan's outcome is NoDrift (0) or Drift (2). A run with no drift item is NoDrift even when
@@ -2077,6 +2179,7 @@ function Invoke-Run {
         $linkPlan = [object[]]@()
         $refusal = $null
         $note = [string[]]@()
+        $reference = [object[]]@()
         $allowed = $AllowUnboundGpo.IsPresent
 
         $applyOnly = @(if (-not $isApply) {
@@ -2144,6 +2247,7 @@ function Invoke-Run {
                 $null = Test-Prerequisite -Server $server
                 $read = & $script:GpoHammerRead -Path $full -Server $server -Gate $gate -ApplyGroup $applyGroup
                 $binding = $read.Binding
+                $reference = [object[]]@($read.Reference)
                 # Decision 102: an empty content file is cleaned by apply but is not drift.
                 $isEmpty = $script:GpoHammerIsEmptyFile
                 $drift = [object[]]@($read.Found | Where-Object -FilterScript { -not (& $isEmpty -Item $_) })
@@ -2158,6 +2262,7 @@ function Invoke-Run {
 
                 if ($isApply) {
                     & $script:GpoHammerApplyCheck -Drift $drift -AllowUnboundGpo $allowed
+                    & $script:GpoHammerReferenceCheck -Read $read -Drift $drift
                     $deleteArgs = @{ Read = $read; Drift = $drift; Server = $server; BackupPath = $BackupPath }
                     & $script:GpoHammerDeleteCheck @deleteArgs -AllowDelete $AllowDelete.IsPresent
                     $rename = [object[]]@(& $script:GpoHammerRename -Read $read -Drift $drift)
@@ -2174,6 +2279,7 @@ function Invoke-Run {
                 $binding = [object[]]@()
                 $drift = [object[]]@()
                 $empty = [object[]]@()
+                $reference = [object[]]@()
             }
 
             if ($isApply -and $null -eq $refusal) {
@@ -2187,7 +2293,8 @@ function Invoke-Run {
                         $linkPlan = [object[]]@(& $script:GpoHammerLinkPlan @linkArgs -StandIn $false)
                     }
 
-                    & $script:GpoHammerBindingWrite -Path $full -Binding $binding -Write $write
+                    $bindingArgs = @{ Path = $full; Binding = $binding; DeclarationSet = $read.DeclarationSet }
+                    & $script:GpoHammerBindingWrite @bindingArgs -Write $write
                     & $script:GpoHammerContentWrite -Read $read -Drift $drift -Server $server -Write $write
                     & $script:GpoHammerEmptyFileWrite -Read $read -EmptyContentFile $empty -Write $write
                     & $script:GpoHammerPermissionWrite -Read $read -Drift $drift -Server $server -Write $write
@@ -2196,7 +2303,10 @@ function Invoke-Run {
                     & $script:GpoHammerLinkWrite -Plan $linkPlan -Server $server -Write $write
                     $deleteArgs = @{ Read = $read; Drift = $drift; Server = $server; BackupPath = $BackupPath }
                     $deleteArgs += @{ WorkingMode = $workingMode; PolicyPath = $full }
-                    $dropped = [object[]]@(& $script:GpoHammerDeleteWrite @deleteArgs -Write $write)
+                    $dropped = [object[]]@(
+                        & $script:GpoHammerDeleteWrite @deleteArgs -Write $write
+                        & $script:GpoHammerUnbind -Read $read -Drift $drift
+                    )
                     & $script:GpoHammerBindingDrop -Path $full -Binding $binding -Dropped $dropped -Write $write
                 } catch [GpoHammerException] {
                     $refusal = New-RefusalRecord -Exception $_.Exception
@@ -2252,6 +2362,7 @@ function Invoke-Run {
             Write            = [object[]]$write.ToArray()
             Remaining        = $remaining
             Note             = $note
+            Reference        = $reference
             Refusal          = $refusal
         }
     }

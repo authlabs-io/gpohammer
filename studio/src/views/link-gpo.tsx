@@ -4,7 +4,7 @@
 // Link an Existing GPO (D44), as GPMC's Select GPO dialog: the domain's GPOs by name, those already
 // linked here left out; the pick goes to the end of the scope's link order, in its draft.
 import { useState } from 'react'
-import { Document20Regular } from '@fluentui/react-icons'
+import { Document20Regular, DocumentLock20Regular } from '@fluentui/react-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -78,7 +78,11 @@ export function LinkGpoDialog({
                 onClick={() => setPick(g.definition)}
                 onDoubleClick={() => link(g.definition)}
               >
-                <Document20Regular className="text-muted-foreground size-5 shrink-0" />
+                {g.gpo.reference ? (
+                  <DocumentLock20Regular className="text-muted-foreground size-5 shrink-0" />
+                ) : (
+                  <Document20Regular className="text-muted-foreground size-5 shrink-0" />
+                )}
                 <span className="truncate">{g.gpo.name}</span>
               </li>
             ))}

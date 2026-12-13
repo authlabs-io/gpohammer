@@ -5,7 +5,13 @@
 // it there. A linked GPO is shown at its first link in the domain; one linked nowhere, under Group
 // Policy Objects.
 import { useMemo, useState, type ReactNode } from 'react'
-import { BookTemplate20Regular, Document20Regular, DocumentLink20Regular, Search20Regular } from '@fluentui/react-icons'
+import {
+  BookTemplate20Regular,
+  Document20Regular,
+  DocumentLink20Regular,
+  DocumentLock20Regular,
+  Search20Regular,
+} from '@fluentui/react-icons'
 import { cn } from '@/lib/utils'
 import { linksOf, type LoadedLinkOrder, type Policy } from '@/policy/load'
 import type { ScopeNode } from '@/policy/scopes'
@@ -46,7 +52,7 @@ function hitsOf(policy: Policy): Hit[] {
     const links = linksOf(policy, g.definition).filter((l) => path.has(l.scope))
     const at = links[0] && path.get(links[0].scope)!
     hits.push({
-      icon: at ? <DocumentLink20Regular /> : <Document20Regular />,
+      icon: g.gpo.reference ? <DocumentLock20Regular /> : at ? <DocumentLink20Regular /> : <Document20Regular />,
       label: g.gpo.name,
       where: at
         ? `Linked at ${at.names.join(' > ')}${links.length > 1 ? ` and ${links.length - 1} more` : ''}`

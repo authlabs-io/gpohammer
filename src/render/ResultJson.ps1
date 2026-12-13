@@ -970,6 +970,33 @@ function ConvertTo-ResultJson {
 
                 [string]$One
             }
+
+            # Decision 572 item 8: the reference GPOs, after Note; a run result made before them has none.
+            $referenceFound = $RunResult.PSObject.Properties['Reference']
+
+            if ($null -ne $referenceFound) {
+                $document['Reference'] = & $script:ResultJsonList -Item $referenceFound.Value -Each {
+                    param ($One)
+
+                    [ordered]@{
+                        Definition = [string]$One.Definition
+                        Name       = [string]$One.Name
+                        Kind       = [string]$One.Kind
+                        Note       = $One.Note
+                        Part       = @(foreach ($part in @($One.Part)) {
+                                [ordered]@{ Part = $part.Part; At = $part.At; Reason = $part.Reason }
+                            })
+                        Computer   = [int]$One.Computer
+                        User       = [int]$One.User
+                        Date       = $One.Date
+                        By         = $One.By
+                        Notice     = @(foreach ($notice in @($One.Notice)) {
+                                [ordered]@{ Code = $notice.Code; Text = $notice.Text }
+                            })
+                    }
+                }
+            }
+
             $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $RunResult.Refusal
         } elseif ($PSCmdlet.ParameterSetName -eq 'Import') {
             $document = & $script:ResultJsonHead -Result 'Import' -From $ImportResult

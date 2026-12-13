@@ -156,43 +156,47 @@
           "actions": null,
           "properties": [
             { "name": "alwaysShowIcons", "declared": "alwaysShowIconsNeverThumbnails", "kind": "flag", "optional": true },
-            { "name": "alwaysShowMenus", "declared": "alwaysShowMenus", "kind": "flag" },
-            { "name": "displayIconThumb", "declared": "displayFileIconOnThumbnails", "kind": "flag" },
-            { "name": "displayFileSize", "declared": "displayFileSizeInFolderTips", "kind": "flag" },
-            { "name": "displaySimpleFolders", "declared": "displaySimpleFolderViewInNavigationPane", "kind": "flag" },
-            { "name": "fullPath", "declared": "displayFullPathInTitleBar", "kind": "flag" },
+            { "name": "alwaysShowMenus", "declared": "alwaysShowMenus", "kind": "flag", "optional": true },
+            { "name": "displayIconThumb", "declared": "displayFileIconOnThumbnails", "kind": "flag", "optional": true },
+            { "name": "displayFileSize", "declared": "displayFileSizeInFolderTips", "kind": "flag", "optional": true },
+            { "name": "displaySimpleFolders", "declared": "displaySimpleFolderViewInNavigationPane", "kind": "flag", "optional": true },
+            { "name": "fullPath", "declared": "displayFullPathInTitleBar", "kind": "flag", "optional": true },
             {
               "name": "hidden",
               "declared": "hiddenFilesAndFolders",
+              "optional": true,
               "kind": "choice",
-              "words": { "SHOW": "showHiddenFilesAndFolders" }
+              "words": { "SHOW": "showHiddenFilesAndFolders", "HIDE": "doNotShowHiddenFilesAndFolders" }
             },
-            { "name": "hideFileExt", "declared": "hideExtensionsForKnownFileTypes", "kind": "flag" },
+            { "name": "hideFileExt", "declared": "hideExtensionsForKnownFileTypes", "kind": "flag", "optional": true },
             {
               "name": "showSuperHidden",
               "declared": "hideProtectedOperatingSystemFiles",
+              "optional": true,
               "kind": "flag",
               "invert": true
             },
-            { "name": "separateProcess", "declared": "launchFolderWindowsInSeparateProcess", "kind": "flag" },
+            { "name": "separateProcess", "declared": "launchFolderWindowsInSeparateProcess", "kind": "flag", "optional": true },
             {
               "name": "classicViewState",
               "declared": "rememberEachFolderViewSettings",
+              "optional": true,
               "kind": "flag",
               "invert": true
             },
-            { "name": "persistBrowsers", "declared": "restorePreviousFolderWindowsAtLogon", "kind": "flag" },
-            { "name": "showDriveLetter", "declared": "showDriveLetters", "kind": "flag", "invert": true },
-            { "name": "showCompColor", "declared": "showEncryptedOrCompressedFilesInColor", "kind": "flag" },
-            { "name": "showInfoTip", "declared": "showPopUpDescriptionForItems", "kind": "flag" },
-            { "name": "showPreviewHandlers", "declared": "showPreviewHandlersInPreviewPane", "kind": "flag" },
-            { "name": "useCheckBoxes", "declared": "useCheckBoxesToSelectItems", "kind": "flag" },
-            { "name": "useSharingWizard", "declared": "useSharingWizard", "kind": "flag" },
+            { "name": "persistBrowsers", "declared": "restorePreviousFolderWindowsAtLogon", "kind": "flag", "optional": true },
+            { "name": "showDriveLetter", "declared": "showDriveLetters", "kind": "flag", "invert": true, "optional": true },
+            { "name": "showCompColor", "declared": "showEncryptedOrCompressedFilesInColor", "kind": "flag", "optional": true },
+            { "name": "showInfoTip", "declared": "showPopUpDescriptionForItems", "kind": "flag", "optional": true },
+            { "name": "showPreviewHandlers", "declared": "showPreviewHandlersInPreviewPane", "kind": "flag", "optional": true },
+            { "name": "useCheckBoxes", "declared": "useCheckBoxesToSelectItems", "kind": "flag", "optional": true },
+            { "name": "useSharingWizard", "declared": "useSharingWizard", "kind": "flag", "optional": true },
             {
               "name": "listViewTyping",
               "declared": "whenTypingIntoListView",
+              "optional": true,
               "kind": "choice",
-              "words": { "SELECT": "selectTheTypedItemInTheView" }
+              "words": { "SELECT": "selectTheTypedItemInTheView", "AUTO": "automaticallyTypeIntoTheSearchBox" }
             }
           ],
           "name": [ { "text": "Folder Options (At least Windows Vista)" } ],
@@ -408,140 +412,160 @@
                 "{A1841308-3541-4FAB-BC81-F71556F20B4A}": "powerSaver"
               }
             },
-            { "name": "default", "declared": "makeActive", "kind": "flag" },
+            { "name": "default", "declared": "makeActive", "kind": "flag", "optional": true },
             {
               "name": "requireWakePwdAC",
               "declared": "requirePasswordOnWakeup.pluggedIn",
+              "optional": true,
               "kind": "choice",
-              "words": { "YES": "yes" }
+              "words": { "YES": "yes", "NO": "no" }
             },
             {
               "name": "requireWakePwdDC",
               "declared": "requirePasswordOnWakeup.onBattery",
+              "optional": true,
               "kind": "choice",
-              "words": { "YES": "yes" }
+              "words": { "YES": "yes", "NO": "no" }
             },
-            { "name": "turnOffHDAC", "declared": "turnOffHardDiskAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
-            { "name": "turnOffHDDC", "declared": "turnOffHardDiskAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
-            { "name": "sleepAfterAC", "declared": "sleepAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
-            { "name": "sleepAfterDC", "declared": "sleepAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "turnOffHDAC", "declared": "turnOffHardDiskAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
+            { "name": "turnOffHDDC", "declared": "turnOffHardDiskAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
+            { "name": "sleepAfterAC", "declared": "sleepAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
+            { "name": "sleepAfterDC", "declared": "sleepAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
             {
               "name": "allowHybridSleepAC",
               "declared": "allowHybridSleep.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
             {
               "name": "allowHybridSleepDC",
               "declared": "allowHybridSleep.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
-            { "name": "hibernateAC", "declared": "hibernateAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
-            { "name": "hibernateDC", "declared": "hibernateAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "hibernateAC", "declared": "hibernateAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
+            { "name": "hibernateDC", "declared": "hibernateAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
             {
               "name": "lidCloseAC",
               "declared": "lidCloseAction.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "lidCloseDC",
               "declared": "lidCloseAction.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "pbActionAC",
               "declared": "powerButtonAction.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "pbActionDC",
               "declared": "powerButtonAction.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "strtMenuActionAC",
               "declared": "startMenuPowerButton.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "strtMenuActionDC",
               "declared": "startMenuPowerButton.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "linkPwrMgmtAC",
               "declared": "linkStatePowerManagement.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "OFF": "off", "MODERATE": "moderatePowerSavings", "MAXIMUM": "maximumPowerSavings" }
             },
             {
               "name": "linkPwrMgmtDC",
               "declared": "linkStatePowerManagement.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "OFF": "off", "MODERATE": "moderatePowerSavings", "MAXIMUM": "maximumPowerSavings" }
             },
-            { "name": "procStateMinAC", "declared": "minimumProcessorStatePercent.pluggedIn", "kind": "number" },
-            { "name": "procStateMinDC", "declared": "minimumProcessorStatePercent.onBattery", "kind": "number" },
-            { "name": "procStateMaxAC", "declared": "maximumProcessorStatePercent.pluggedIn", "kind": "number" },
-            { "name": "procStateMaxDC", "declared": "maximumProcessorStatePercent.onBattery", "kind": "number" },
-            { "name": "displayOffAC", "declared": "turnOffDisplayAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999 },
-            { "name": "displayOffDC", "declared": "turnOffDisplayAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999 },
+            { "name": "procStateMinAC", "declared": "minimumProcessorStatePercent.pluggedIn", "kind": "number", "optional": true },
+            { "name": "procStateMinDC", "declared": "minimumProcessorStatePercent.onBattery", "kind": "number", "optional": true },
+            { "name": "procStateMaxAC", "declared": "maximumProcessorStatePercent.pluggedIn", "kind": "number", "optional": true },
+            { "name": "procStateMaxDC", "declared": "maximumProcessorStatePercent.onBattery", "kind": "number", "optional": true },
+            { "name": "displayOffAC", "declared": "turnOffDisplayAfterMinutes.pluggedIn", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
+            { "name": "displayOffDC", "declared": "turnOffDisplayAfterMinutes.onBattery", "kind": "number", "unit": "minutes", "maximum": 9999, "optional": true },
             {
               "name": "adaptiveAC",
               "declared": "adaptiveDisplay.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
             {
               "name": "adaptiveDC",
               "declared": "adaptiveDisplay.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
             {
               "name": "critBatActionAC",
               "declared": "criticalBatteryAction.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "critBatActionDC",
               "declared": "criticalBatteryAction.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
-            { "name": "lowBatteryLvlAC", "declared": "lowBatteryLevelPercent.pluggedIn", "kind": "number" },
-            { "name": "lowBatteryLvlDC", "declared": "lowBatteryLevelPercent.onBattery", "kind": "number" },
-            { "name": "critBatteryLvlAC", "declared": "criticalBatteryLevelPercent.pluggedIn", "kind": "number" },
-            { "name": "critBatteryLvlDC", "declared": "criticalBatteryLevelPercent.onBattery", "kind": "number" },
+            { "name": "lowBatteryLvlAC", "declared": "lowBatteryLevelPercent.pluggedIn", "kind": "number", "optional": true },
+            { "name": "lowBatteryLvlDC", "declared": "lowBatteryLevelPercent.onBattery", "kind": "number", "optional": true },
+            { "name": "critBatteryLvlAC", "declared": "criticalBatteryLevelPercent.pluggedIn", "kind": "number", "optional": true },
+            { "name": "critBatteryLvlDC", "declared": "criticalBatteryLevelPercent.onBattery", "kind": "number", "optional": true },
             {
               "name": "lowBatteryNotAC",
               "declared": "lowBatteryNotification.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
             {
               "name": "lowBatteryNotDC",
               "declared": "lowBatteryNotification.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "ON": "on", "OFF": "off" }
             },
             {
               "name": "lowBatteryActionAC",
               "declared": "lowBatteryAction.pluggedIn",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             },
             {
               "name": "lowBatteryActionDC",
               "declared": "lowBatteryAction.onBattery",
+              "optional": true,
               "kind": "choice",
               "words": { "DO_NOTHING": "doNothing", "SLEEP": "sleep", "HIBERNATE": "hibernate", "SHUT_DOWN": "shutdown" }
             }

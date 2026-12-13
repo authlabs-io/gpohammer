@@ -26,6 +26,7 @@ import {
   importRequestPath,
   isHint,
   KIND_LABEL,
+  noRequestWords,
   placeholdersOf,
   type LoadedBlueprint,
 } from '@/policy/blueprints'
@@ -38,11 +39,12 @@ import { StatusWords } from './status'
 import { FluentTabs } from './tabs'
 import type { Selection } from './selection'
 import { Toggle } from './toggle'
+import { useWorkingMode } from './working-mode-context'
 
 type Go = (s: Selection) => void
 
 /**
- * Saves a request into requests/ in the clone (R8, D70), checked against GPOHammer's request schema
+ * Saves a request into requests/ (made when missing, decision 576; R8, D70), checked against GPOHammer's request schema
  * first. Committed on a branch and proposed, the blueprint-requests workflow carries it out in the
  * domain and commits what it writes to the PR. Never over a request already there.
  */
@@ -59,7 +61,10 @@ function SaveRequest({
 }) {
   const [result, setResult] = useState<{ path: string; ok: boolean; message?: string }>()
   const [saving, setSaving] = useState(false)
+  const noRequest = noRequestWords(useWorkingMode())
   const saved = result?.ok && result.path === path
+  // Nothing reads requests/ in folder or mirror mode: the command below is the way (decision 576).
+  if (noRequest) return null
   return (
     <div className="space-y-2">
       <div className="text-label text-sm font-semibold">Propose it</div>
@@ -99,6 +104,23 @@ function SaveRequest({
       <pre className="border-divider bg-muted/40 overflow-x-auto rounded-lg border px-3 py-2 font-mono text-[12.5px]">
         {text}
       </pre>
+    </div>
+  )
+}
+
+/**
+ * The heading over the command: the other way after Save request in a git mode; in folder and mirror mode
+ * the only way, with what the command writes and why there is no request (decision 576).
+ */
+function RunHeading({ writes }: { writes: string }) {
+  const noRequest = noRequestWords(useWorkingMode())
+  if (!noRequest) return <div className="text-label text-sm font-semibold">Or run it yourself</div>
+  return (
+    <div className="space-y-1">
+      <div className="text-label text-sm font-semibold">Run it</div>
+      <p className="text-muted-foreground text-xs">
+        {writes} {noRequest}
+      </p>
     </div>
   )
 }
@@ -435,7 +457,7 @@ export function ImportDialog({
                 text={importRequest(b, { name: name.trim(), values, noPermission, noWmiFilter })}
                 check={checkImportRequest}
               />
-              <div className="text-label text-sm font-semibold">Or run it yourself</div>
+              <RunHeading writes={`It reads ${b.path} and writes the GPO definition for ${name.trim()} into policy.`} />
               <Script text={importCommand(b, { name: name.trim(), values, noPermission, noWmiFilter })} />
             </>
           )}
@@ -527,7 +549,7 @@ export function ConvertDialog({
               text={exportRequest(g.definition, { update, redact, noPermission, noWmiFilter })}
               check={checkExportRequest}
             />
-            <div className="text-label text-sm font-semibold">Or run it yourself</div>
+            <RunHeading writes={`It writes ${BLUEPRINTS}/${g.definition}.yaml, beside policy.`} />
             <Script text={exportCommand(g.definition, { update, redact, noPermission, noWmiFilter })} />
           </div>
         )}

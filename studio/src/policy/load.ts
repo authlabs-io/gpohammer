@@ -151,12 +151,21 @@ export async function loadPolicy(source: PolicySource): Promise<Policy> {
   }
 
   const bindingsFile = await yamlAt('policy/bindings.yaml')
-  let guids: { gpo: Record<string, string>; wmi: Record<string, string> } = { gpo: {}, wmi: {} }
+  // A reference GPO is bound in its own section (GPOHammer decision 572), read alike (decision 578).
+  let guids: { gpo: Record<string, string>; wmi: Record<string, string>; reference: Record<string, string> } = {
+    gpo: {},
+    wmi: {},
+    reference: {},
+  }
   if (bindingsFile) {
     const checked = checkBindings(bindingsFile.data)
     if (checked.ok) {
-      const b = checked.value as unknown as { gpo?: Record<string, string>; 'wmi-filter'?: Record<string, string> }
-      guids = { gpo: b.gpo ?? {}, wmi: b['wmi-filter'] ?? {} }
+      const b = checked.value as unknown as {
+        gpo?: Record<string, string>
+        'wmi-filter'?: Record<string, string>
+        reference?: Record<string, string>
+      }
+      guids = { gpo: b.gpo ?? {}, wmi: b['wmi-filter'] ?? {}, reference: b.reference ?? {} }
     } else
       problems.push({
         path: 'policy/bindings.yaml',
@@ -175,7 +184,7 @@ export async function loadPolicy(source: PolicySource): Promise<Policy> {
         gpo: f.data as GpoDefinition,
         text: decode(f.bytes),
         sha256: hash,
-        guid: guids.gpo[f.name],
+        guid: guids.gpo[f.name] ?? guids.reference[f.name],
         ...(await savedReport(`reports/gpos/${f.name}.json`, hash, 'definition')),
       }
     }),

@@ -696,7 +696,7 @@
         "Definition": { "type": "string" },
         "Part": { "type": "string" },
         "Subject": { "$ref": "#/$defs/value" },
-        "Action": { "enum": ["Add", "Change", "Remove", "Import"] },
+        "Action": { "enum": ["Add", "Change", "Remove", "Import", "Unbind"] },
         "Current": { "$ref": "#/$defs/value" },
         "Desired": { "$ref": "#/$defs/value" },
         "CurrentText": { "$ref": "#/$defs/text" },
@@ -732,7 +732,7 @@
         "Kind": { "enum": ["gpo", "wmi-filter"] },
         "Definition": { "type": "string" },
         "Id": { "$ref": "#/$defs/guid" },
-        "Source": { "enum": ["File", "Name", "New", "Orphan"] },
+        "Source": { "enum": ["File", "Name", "New", "Orphan", "ReferenceOrphan"] },
         "Name": { "$ref": "#/$defs/text" }
       }
     },
@@ -779,7 +779,53 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "Reference": {
+          "description": "The reference GPOs: definitions that bind a GPO apply never writes, each with its notices (decision 572 item 8). Added within FormatVersion 2, so written always but not required; a reader takes a missing one as [].",
+          "type": "array",
+          "items": { "$ref": "#/$defs/referenceGpo" }
+        },
         "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "referenceGpo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Definition", "Name", "Kind", "Note", "Part", "Computer", "User", "Date", "By", "Notice"],
+      "properties": {
+        "Definition": { "type": "string" },
+        "Name": { "type": "string" },
+        "Kind": { "enum": ["refused", "chosen"] },
+        "Note": { "$ref": "#/$defs/text" },
+        "Part": {
+          "description": "Each part import refused, with where and why; empty for a chosen reference.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Part", "At", "Reason"],
+            "properties": {
+              "Part": { "type": "string" },
+              "At": { "type": "string" },
+              "Reason": { "type": "string" }
+            }
+          }
+        },
+        "Computer": { "type": "integer", "minimum": 0 },
+        "User": { "type": "integer", "minimum": 0 },
+        "Date": { "$ref": "#/$defs/text" },
+        "By": { "$ref": "#/$defs/text" },
+        "Notice": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Code", "Text"],
+            "properties": {
+              "Code": { "enum": ["ChangedSinceReferenced", "NewerVersionMayRead", "WmiFilterChanged", "LinkedSinceImported"] },
+              "Text": { "type": "string" }
+            }
+          }
+        }
       }
     },
     "import": {

@@ -15,12 +15,18 @@ $ErrorActionPreference = 'Stop'
 # gMSA, KDS root key (only when the forest has none), Plan (-Check again with every answer) and Run. A folder
 # that already holds a settings file has answered
 # Role, Working mode and Interval: leaving Folder reads it, and those pages are passed over. The Plan page offers
-# to move a mirror task from another folder (-ReplaceMirrorTask). The view changes nothing itself: Run starts
+# to move a mirror task from another folder (-ReplaceMirrorTask). The Folder page holds an unticked box, "Do not
+# manage unlinked GPOs (not recommended)" (-DoNotManageUnlinked). The view changes nothing itself until its last
+# page (below): Run starts
 # setup.ps1
 # -NonInteractive with the answers, through the installer script adapter, and shows each line it prints. The
 # widgets and the page flow are the shared parts in
 # TerminalUiPart.ps1; the window, steps column, buttons and status bar are built here as ProposalView.ps1 builds
 # its own.
+#
+# When setup has run and the policy folder binds GPO definitions that are not chosen references, a Leave alone
+# page follows Run (decisions 572 item 11, 574): a filtered check list of them, refused ones first, and one note;
+# the ticked ones go through one Set-ReferenceDefinition call, the rest stay as they are.
 
 $script:SetupViewAdr = 'docs/adr/0006-output-and-errors.md'
 
@@ -350,6 +356,22 @@ $script:SetupViewEnded = {
     }
 }
 
+# The line printed once the wizard has closed about the GPOs left alone: setup has committed already in a git mode.
+$script:SetupViewLeftText = {
+    [CmdletBinding()]
+    param ([string[]]$Left, [string]$Mode)
+
+    if ($Left.Count -gt 0) {
+        $leftLine = "Left alone on purpose: $($Left -join ', ')."
+
+        if ($Mode -cne 'folder') {
+            $leftLine += ' Setup had committed already: commit the changed definitions in policy\gpos.'
+        }
+
+        $leftLine
+    }
+}
+
 # The lines of a run's log the script prints once the wizard has closed, where they can be copied (2026-11-18:
 # the GitHub steps could only be read): its Next section, from the last Next heading, then the lines the
 # script wrote as errors ("setup.ps1: ..."). A run that failed with neither prints its last ten lines.
@@ -600,6 +622,300 @@ $script:SetupViewDomainLeft = {
 }
 
 # The pages, in order. When decides whether the bare check's report needs the page; Answers names what it asks.
+# The GPO definitions the Leave alone page offers once setup has run (decision 574 item 1): every definition the
+# policy folder binds except the chosen references, as @{ Name; Kind; Part }. Kind is 'refused' or 'managed';
+# Part is a list of @{ Part; At; Reason } (empty for a managed one). Refused ones come first, then managed ones,
+# each group in ordinal name order. A spec replaces it.
+$script:SetupViewRefused = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    $policyFolder = [System.IO.Path]::Combine([string]$View.Answer.Path, 'policy')
+
+    if (Test-Path -LiteralPath $policyFolder -PathType Container) {
+        $held = Get-DeclarationSet -Path $policyFolder
+        $refusedList = [System.Collections.Generic.List[string]]::new()
+        $managedList = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($pair in $held.Gpo.GetEnumerator()) {
+            $block = $pair.Value.Content['reference']
+            $isBound = $held.Bindings.Gpo.ContainsKey([string]$pair.Key)
+
+            if (-not $isBound) {
+                continue
+            }
+
+            if ($block -is [System.Collections.IDictionary] -and $block['kind'] -ceq 'refused') {
+                $refusedList.Add([string]$pair.Key)
+            } elseif (-not ($block -is [System.Collections.IDictionary] -and $block['kind'] -ceq 'chosen')) {
+                $managedList.Add([string]$pair.Key)
+            }
+        }
+
+        $refusedList.Sort([System.StringComparer]::Ordinal)
+        $managedList.Sort([System.StringComparer]::Ordinal)
+
+        foreach ($refusedName in $refusedList) {
+            $given = $held.Gpo[$refusedName].Content['reference']['refused']
+            $partList = @()
+
+            if ($given -is [System.Collections.IDictionary] -and $given.Contains('parts')) {
+                $partList = @(foreach ($one in @($given['parts'])) {
+                        [pscustomobject]@{
+                            Part = [string]$one['part']; At = [string]$one['at']; Reason = [string]$one['reason']
+                        }
+                    })
+            }
+
+            [pscustomobject]@{ Name = $refusedName; Kind = 'refused'; Part = $partList }
+        }
+
+        foreach ($managedName in $managedList) {
+            [pscustomobject]@{ Name = $managedName; Kind = 'managed'; Part = @() }
+        }
+    }
+}
+
+# Turns the ticked GPO definitions into chosen references, with the note: one Set-ReferenceDefinition call, which
+# reads the domain. Its information line is dropped, as the screen is the terminal UI's.
+$script:SetupViewLeaveAlone = {
+    [CmdletBinding()]
+    param ([hashtable]$View, [string[]]$Name, [string]$Note)
+
+    $leaveArgs = @{
+        Path = [System.IO.Path]::Combine([string]$View.Answer.Path, 'policy'); Name = $Name
+        Domain = [string]$View.Answer.Domain
+    }
+
+    if ($View.Server.Length -gt 0) {
+        $leaveArgs['OverridePdcEmulator'] = $View.Server
+    }
+
+    if ($Note.Length -gt 0) {
+        $leaveArgs['Note'] = $Note
+    }
+
+    $null = Set-ReferenceDefinition @leaveArgs 6>$null
+}
+
+# What the page shows of one candidate: a refused one's parts, a line each (the part, where it stopped, why), or
+# for a managed one what ticking it does (decision 574 item 3).
+$script:SetupViewPartText = {
+    [CmdletBinding()]
+    param ([object]$Refused)
+
+    if ($null -ne $Refused.PSObject.Properties['Kind'] -and [string]$Refused.Kind -ceq 'managed') {
+        'Ticking drops its settings from the definition (git keeps them). Apply never writes this GPO again.'
+    } else {
+        $lineList = @(foreach ($one in @($Refused.Part)) {
+                $where = if ([string]$one.At -ne '') { " ($($one.At))" } else { '' }
+                "$($one.Part)${where}: $($one.Reason)"
+            })
+
+        if ($lineList.Count -eq 0) {
+            'No part is named.'
+        } else {
+            $lineList -join "`n"
+        }
+    }
+}
+
+# The row a candidate has in the list: a refused one shows its part names, a managed one says so.
+$script:SetupViewLeaveRow = {
+    [CmdletBinding()]
+    param ([object]$Candidate)
+
+    if ([string]$Candidate.Kind -ceq 'managed') {
+        "$($Candidate.Name)  (managed)"
+    } else {
+        $partNames = @($Candidate.Part | ForEach-Object -Process { $_.Part }) -join ', '
+        "$($Candidate.Name)  ($partNames)"
+    }
+}
+
+# Copies the marks of the rows now shown into the set of ticked names: a row unmarked is unticked, one marked is
+# ticked, and a name not shown keeps what it had.
+$script:SetupViewLeaveSync = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    $shown = @($View.LeaveShown)
+
+    for ($at = 0; $at -lt $shown.Count; $at++) {
+        $shownName = [string]$shown[$at].Name
+
+        if ($View.LeaveList.Source.IsMarked($at)) {
+            $null = $View.LeaveTicked.Add($shownName)
+        } else {
+            $null = $View.LeaveTicked.Remove($shownName)
+        }
+    }
+}
+
+# Shows the candidates whose name holds the filter text (ignoring case), the ticked ones marked again.
+$script:SetupViewLeaveFill = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    & $View.LeaveSync -View $View
+    $needle = [string]$View.Controls['LeaveFilter'].Text.ToString()
+    $shown = @(foreach ($one in @($View.Refused)) {
+            if ($one.Name.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $one
+            }
+        })
+    $rows = [System.Collections.ArrayList]::new()
+
+    foreach ($one in $shown) {
+        $null = $rows.Add((& $View.ListRow -Line (& $View.LeaveRow -Candidate $one)))
+    }
+
+    $View.LeaveShown = $shown
+    $View.LeaveList.SetSource($rows)
+
+    for ($at = 0; $at -lt $shown.Count; $at++) {
+        if ($View.LeaveTicked.Contains([string]$shown[$at].Name)) {
+            $View.LeaveList.Source.SetMark($at, $true)
+        }
+    }
+
+    if ($shown.Count -gt 0) {
+        $View.LeaveDetail.Text = & $View.PartText -Refused $shown[0]
+    } else {
+        $View.LeaveDetail.Text = ''
+    }
+}
+
+# Leaving the Leave alone page: every ticked GPO goes through one Set-ReferenceDefinition call with the note. When
+# the call is refused nothing was changed and the page stays with the reason.
+$script:SetupViewLeaveLeft = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    & $View.LeaveSync -View $View
+    $note = [string]$View.Answer.LeaveNote
+    $leaveNames = [string[]]@(foreach ($one in @($View.Refused)) {
+            if ($View.LeaveTicked.Contains([string]$one.Name)) {
+                [string]$one.Name
+            }
+        })
+    $failure = ''
+
+    if ($leaveNames.Count -gt 0) {
+        # Set-ReferenceDefinition reads every GPO of the domain once, for the versions and WMI filters it keeps:
+        # a while on a large domain, with the screen still. Say so where the admin is looking, and why.
+        $plural = if ($leaveNames.Count -eq 1) { 'definition' } else { 'definitions' }
+        $shownBefore = [string]$View.LeaveDetail.Text
+        $View.LeaveDetail.Text = @(
+            "Rewriting $($leaveNames.Count) $plural as reference GPOs..."
+            'Reading every GPO in the domain: this takes a while.'
+        ) -join "`n"
+        $View.Status.Text = 'Reading every GPO in the domain for its version and WMI filter...'
+
+        if (-not $View.Headless) {
+            [Terminal.Gui.Application]::Refresh()
+        }
+
+        try {
+            & $View.LeaveAlone -View $View -Name $leaveNames -Note $note
+
+            foreach ($leaveName in $leaveNames) {
+                $View.LeftDone.Add($leaveName)
+            }
+        } catch [GpoHammerException] {
+            $failure = "Could not leave the GPOs alone: $($_.Exception.Message) Nothing was changed."
+            $View.LeaveDetail.Text = $shownBefore
+        }
+
+        $View.Status.Text = ''
+    }
+
+    $failure
+}
+
+# The page after Run, added once setup has run and the policy folder binds GPO definitions that are not chosen.
+$script:SetupViewLeavePage = @{
+    Title    = 'Leave alone'
+    NoBack   = $true
+    NextText = 'Finish'
+    OwnFocus = $true
+    Leave    = $script:SetupViewLeaveLeft
+    Render   = {
+        param ([hashtable]$View, $Page)
+
+        $candidates = @($View.Refused)
+        $Page.Add((& $View.NewText -View $View -Tone Strong -Y 0 -Value 'Leave alone on purpose'))
+        $Page.Add((& $View.NewText -View $View -Tone Dim -Y 1 -Value (@(
+                        'Tick the GPOs to leave alone: setup keeps their links'
+                        'and never writes them. Refused first. Space ticks.'
+                    ) -join "`n")))
+        $Page.Add((& $View.NewText -View $View -Tone Dim -X 1 -Y 3 -Value 'Filter'))
+        $filter = & $View.Field -View $View -Value '' -X 8 -Y 3
+        $Page.Add($filter)
+        $View.Controls['LeaveFilter'] = $filter
+        $rowText = [string[]]@(foreach ($one in $candidates) { & $View.LeaveRow -Candidate $one })
+        $made = & $View.List -View $View -Row $rowText -Y 4 -Height 5
+        $list = $made.List
+        $list.AllowsMarking = $true
+        $first = & $View.PartText -Refused $candidates[0]
+        $detail = & $View.Box -View $View -Value $first -Y 9 -Height 2 -ReadOnly
+        $partText = $View.PartText
+        $Page.Add($list, $detail)
+        $View.LeaveList = $list
+        $View.LeaveDetail = $detail
+        $View.LeaveShown = $candidates
+
+        for ($at = 0; $at -lt $candidates.Count; $at++) {
+            if ($View.LeaveTicked.Contains([string]$candidates[$at].Name)) {
+                $list.Source.SetMark($at, $true)
+            }
+        }
+
+        $list.add_SelectedItemChanged({
+                $shown = @($View.LeaveShown)
+
+                if ($list.SelectedItem -ge 0 -and $list.SelectedItem -lt $shown.Count) {
+                    $detail.Text = & $partText -Refused $shown[$list.SelectedItem]
+                }
+            }.GetNewClosure())
+        $fill = $View.LeaveFill
+        $filter.add_TextChanged({ & $fill -View $View }.GetNewClosure())
+        $Page.Add((& $View.NewText -View $View -Tone Dim -Y 12 -Value 'Note for the ticked GPOs (optional)'))
+        $note = & $View.Field -View $View -Value ([string]$View.Answer.LeaveNote) -X 1 -Y 13
+        $Page.Add($note)
+        $View.Controls['LeaveNote'] = $note
+
+        if (-not $View.Headless) {
+            $list.SetFocus()
+        }
+    }
+}
+
+# Adds the Leave alone page after Run, when setup ran and the policy folder binds GPO definitions not chosen.
+$script:SetupViewOffer = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    $found = @()
+
+    try {
+        $found = @(& $View.RefusedList -View $View)
+    } catch [GpoHammerException] {
+        $View.Log.Add("Could not list the GPOs: $($_.Exception.Message)")
+    }
+
+    if ($found.Count -gt 0) {
+        $View.Refused = $found
+        $View.Pages = @($View.Pages) + @(, $View.LeavePage)
+        $stepName = '   ' + $View.LeavePage.Title
+        $stepLabel = & $View.NewText -View $View -X 0 -Y ($View.StepLabels.Count + 1) -Tone Grey -Value $stepName
+        $View.StepFrame.Add($stepLabel)
+        $View.StepLabels.Add($stepLabel)
+        # Run is no longer the last page: Next goes on to this one.
+        $View.NextText = 'Next >'
+    }
+}
+
 $script:SetupViewPage = @(
     @{
         Title  = 'Checks'
@@ -631,6 +947,7 @@ $script:SetupViewPage = @(
     @{
         Title    = 'Folder'
         Answers  = @('Path')
+        Switches = @('DoNotManageUnlinked')
         OwnFocus = $true
         Render   = {
             param ([hashtable]$View, $Page)
@@ -643,6 +960,23 @@ $script:SetupViewPage = @(
                             'Program Files or Windows: Edge''s folder picker refuses'
                             'them.'
                         ) -join "`n")))
+
+            # The import's own choice (decision 572 item 6): unticked, an unlinked GPO is managed like any other.
+            $unlinkedLabel = 'Do not manage unlinked GPOs (not recommended)'
+            $unlinkedBox = [Terminal.Gui.CheckBox]::new($unlinkedLabel, [bool]$View.Answer.DoNotManageUnlinked)
+            $unlinkedBox.X = 1
+            $unlinkedBox.Y = 9
+            $unlinkedBox.ColorScheme = $View.Theme.Base
+            $Page.Add($unlinkedBox)
+            $Page.Add((& $View.NewText -View $View -Tone Dim -Y 10 -Value (@(
+                            'A GPO that no OU, site or domain links is then kept'
+                            'as a chosen reference GPO: plan tracks it, apply'
+                            'never writes it.'
+                        ) -join "`n")))
+            $View.UnlinkedBox = $unlinkedBox
+            $unlinkedBox.add_Toggled({
+                    $View.Answer.DoNotManageUnlinked = [bool]$View.UnlinkedBox.Checked
+                }.GetNewClosure())
         }
         Leave    = $script:SetupViewFolderLeft
     }
@@ -1090,6 +1424,9 @@ $script:SetupViewPage = @(
 
                             if ($View.RunExit -ne 0 -and $View.RunExit -ne 2) {
                                 $doing.ColorScheme = $View.Tones.Bad
+                            } else {
+                                # The reference GPOs setup refused are the admin's to leave alone (decision 572).
+                                & $View.Offer -View $View
                             }
 
                             $View.Busy = $false
@@ -1186,12 +1523,20 @@ function Invoke-SetupView {
             refusal for that folder. Declining a KDS root key ends the wizard with setup's own refusal. A
             failure on the Plan page holds Run back; when the failure is that a scheduled task serves another
             folder, a check box moves the mirror task here and plans again. Run starts setup.ps1 -NonInteractive
-            with every answer given on a page, one argument each, and shows each line it prints.
+            with every answer given on a page, one argument each, and shows each line it prints. The Folder page
+            holds an unticked box, "Do not manage unlinked GPOs (not recommended)", passed as
+            -DoNotManageUnlinked. When setup ended with exit code 0 or 2 and the policy folder binds GPO
+            definitions that are not chosen references, a Leave alone page follows Run: a check list of them,
+            refused ones first, a filter box above it, and one note (the refused parts of the highlighted one,
+            or what ticking a managed one does, shown below). Finish sends all the ticked GPOs through one
+            Set-ReferenceDefinition call with the note, which reads the domain; the rest stay as they are. That
+            page is the only place the view changes anything itself.
 
             Emits one GPOHammer.SetupViewResult: Outcome (Ran, Refused, Failed or Cancelled), ExitCode (setup's,
             4 for a refusal before the run, empty when cancelled), Arguments (what setup ran with), Log (the
-            lines it printed, or the refusal) and After (the lines to print once the wizard has closed: the
-            Next section, and the refusal or error lines). Quit before the run runs nothing.
+            lines it printed, or the refusal), LeftAlone (the GPOs left alone on the last page) and After (the
+            lines to print once the wizard has closed: the Next section, and the refusal or error lines). Quit
+            before the run runs nothing.
 
             Needs the terminal UI library loaded, which Import-TerminalUi does.
 
@@ -1315,6 +1660,14 @@ function Invoke-SetupView {
                 Settings     = $script:SetupViewSettings
                 Held         = $null
                 MoveBox      = $null
+                UnlinkedBox  = $null
+                Refused      = @()
+                LeftDone     = [System.Collections.Generic.List[string]]::new()
+                LeaveList    = $null
+                LeaveShown   = @()
+                LeaveTicked  = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                LeaveDetail  = $null
+                LeavePage    = $script:SetupViewLeavePage
                 Answer       = @{
                     Role           = 'Manage'
                     MirrorInterval = 'Hourly'
@@ -1327,6 +1680,7 @@ function Invoke-SetupView {
                     GmsaGroup      = [string]$report.Gmsa.Group
                     KdsRootKey     = 'No'
                     Repository     = ''
+                    LeaveNote      = ''
                 }
                 GitHub       = $gitHub
                 GitHubLine   = $null
@@ -1363,6 +1717,13 @@ function Invoke-SetupView {
                 RecheckLine  = $script:SetupViewRecheck
                 PlanText     = $script:SetupViewPlanText
                 Planned      = $script:SetupViewPlanned
+                RefusedList  = $script:SetupViewRefused
+                LeaveAlone   = $script:SetupViewLeaveAlone
+                PartText     = $script:SetupViewPartText
+                LeaveRow     = $script:SetupViewLeaveRow
+                LeaveSync    = $script:SetupViewLeaveSync
+                LeaveFill    = $script:SetupViewLeaveFill
+                Offer        = $script:SetupViewOffer
                 Ended        = $script:SetupViewEnded
                 Item         = $script:TerminalUiPartItem
                 NewText      = $script:TerminalUiPartText
@@ -1390,6 +1751,7 @@ function Invoke-SetupView {
 
             # Ticked on the Plan page, when a mirror task serves another folder.
             $view.Answer.ReplaceMirrorTask = $false
+            $view.Answer.DoNotManageUnlinked = $false
 
             if ($Headless) {
                 $view.CheckMs = 5
@@ -1471,6 +1833,7 @@ function Invoke-SetupView {
                 ))
             $statusBar.ColorScheme = $view.Theme.Dialog
             $top.Add($window, $statusBar)
+            & $script:TerminalUiPartGuard -View $view
 
             & $view.Show -View $view -Index 0
 
@@ -1520,8 +1883,11 @@ function Invoke-SetupView {
             ExitCode   = $exitCode
             Arguments  = [string[]]$arguments
             Log        = [string[]]$log
-            After      = [string[]]@(& $script:SetupViewAfter -Log $log -Leaf (
-                    Split-Path -Path $Script -Leaf) -Ran ($outcome -eq 'Ran'))
+            LeftAlone  = [string[]]$view.LeftDone.ToArray()
+            After      = [string[]]@(
+                & $script:SetupViewAfter -Log $log -Leaf (Split-Path -Path $Script -Leaf) -Ran ($outcome -eq 'Ran')
+                & $script:SetupViewLeftText -Left $view.LeftDone.ToArray() -Mode ([string]$view.Answer.WorkingMode)
+            )
         }
     }
 }

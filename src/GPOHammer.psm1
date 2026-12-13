@@ -130,6 +130,7 @@ $script:SourceFile = @(
     'cli/DeclarationSet.ps1'
     'cli/GpoBlueprint.ps1'
     'cli/DefinitionForm.ps1'
+    'cli/ReferenceDefinition.ps1'
     'cli/SettingsCatalog.ps1'
     'cli/SettingsReport.ps1'
     'cli/ModelingReport.ps1'

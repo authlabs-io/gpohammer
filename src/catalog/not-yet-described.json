@@ -1,5 +1,18 @@
 {
-  "gpo": [],
+  "gpo": [
+    "$.reference.kind",
+    "$.reference.note",
+    "$.reference.wmiFilter",
+    "$.reference.version.computer",
+    "$.reference.version.user",
+    "$.reference.refused",
+    "$.reference.refused.by",
+    "$.reference.refused.on",
+    "$.reference.refused.parts",
+    "$.reference.refused.parts[*].part",
+    "$.reference.refused.parts[*].at",
+    "$.reference.refused.parts[*].reason"
+  ],
   "wmi-filter": [],
   "link-order": [],
   "bindings": [],

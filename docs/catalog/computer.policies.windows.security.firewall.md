@@ -141,6 +141,16 @@ If left out: Not configured: no value is written, and apply removes any the GPO 
 
 Search words: rule merging, local rules, merge local policy.
 
+### Stealth mode for IPsec
+
+`profiles.domain.stealthModeForIpsec`: true or false; optional.
+
+True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.
+
+If left out: Not configured: no value is written, and apply removes any the GPO holds.
+
+Search words: stealth mode, IPsec secured packet exemption, unlisted port response.
+
 ### Apply local connection security rules
 
 `profiles.domain.applyLocalConnectionSecurityRules`: true or false; optional.
@@ -188,6 +198,16 @@ True logs each packet the firewall drops.
 If left out: Not configured: Windows uses its default, which logs nothing.
 
 Search words: log blocked traffic, dropped connections, firewall troubleshooting.
+
+### Log ignored rules
+
+`profiles.domain.logging.logIgnoredRules`: true or false; optional.
+
+True logs each firewall rule the computer ignores, for example one it could not parse.
+
+If left out: Not configured: Windows uses its default, which logs nothing.
+
+Search words: log ignored rules, ignored firewall rules, firewall troubleshooting.
 
 ### Log successful connections
 
@@ -283,6 +303,16 @@ If left out: Not configured: no value is written, and apply removes any the GPO 
 
 Search words: rule merging, local rules, merge local policy.
 
+### Stealth mode for IPsec
+
+`profiles.private.stealthModeForIpsec`: true or false; optional.
+
+True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.
+
+If left out: Not configured: no value is written, and apply removes any the GPO holds.
+
+Search words: stealth mode, IPsec secured packet exemption, unlisted port response.
+
 ### Apply local connection security rules
 
 `profiles.private.applyLocalConnectionSecurityRules`: true or false; optional.
@@ -330,6 +360,16 @@ True logs each packet the firewall drops.
 If left out: Not configured: Windows uses its default, which logs nothing.
 
 Search words: log blocked traffic, dropped connections, firewall troubleshooting.
+
+### Log ignored rules
+
+`profiles.private.logging.logIgnoredRules`: true or false; optional.
+
+True logs each firewall rule the computer ignores, for example one it could not parse.
+
+If left out: Not configured: Windows uses its default, which logs nothing.
+
+Search words: log ignored rules, ignored firewall rules, firewall troubleshooting.
 
 ### Log successful connections
 
@@ -425,6 +465,16 @@ If left out: Not configured: no value is written, and apply removes any the GPO 
 
 Search words: rule merging, local rules, merge local policy.
 
+### Stealth mode for IPsec
+
+`profiles.public.stealthModeForIpsec`: true or false; optional.
+
+True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.
+
+If left out: Not configured: no value is written, and apply removes any the GPO holds.
+
+Search words: stealth mode, IPsec secured packet exemption, unlisted port response.
+
 ### Apply local connection security rules
 
 `profiles.public.applyLocalConnectionSecurityRules`: true or false; optional.
@@ -472,6 +522,16 @@ True logs each packet the firewall drops.
 If left out: Not configured: Windows uses its default, which logs nothing.
 
 Search words: log blocked traffic, dropped connections, firewall troubleshooting.
+
+### Log ignored rules
+
+`profiles.public.logging.logIgnoredRules`: true or false; optional.
+
+True logs each firewall rule the computer ignores, for example one it could not parse.
+
+If left out: Not configured: Windows uses its default, which logs nothing.
+
+Search words: log ignored rules, ignored firewall rules, firewall troubleshooting.
 
 ### Log successful connections
 

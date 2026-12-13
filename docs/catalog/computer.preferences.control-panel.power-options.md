@@ -97,7 +97,7 @@ Search words: power plan, power scheme, Balanced, High performance, Power saver.
 
 Whether the plan becomes the computer's active plan. If several items set it, the last one processed wins.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: active plan, default plan, make default.
 
@@ -107,7 +107,7 @@ Search words: active plan, default plan, make default.
 
 Whether the computer asks for a password when it wakes from sleep or hibernation, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: wake password, lock on resume.
 
@@ -121,7 +121,7 @@ Whether the computer asks for a password on wakeup when it runs on mains power.
 |---|---|---|
 | `yes` | Yes | A password is required. |
 
-If left out: Takes the chosen plan's own default: yes.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: wake password AC.
 
@@ -135,7 +135,7 @@ Whether the computer asks for a password on wakeup when it runs on battery.
 |---|---|---|
 | `yes` | Yes | A password is required. |
 
-If left out: Takes the chosen plan's own default: yes.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: wake password DC.
 
@@ -145,7 +145,7 @@ Search words: wake password DC.
 
 How long the computer is idle before the hard disk is turned off, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hard disk timeout, disk spin down.
 
@@ -155,7 +155,7 @@ Search words: hard disk timeout, disk spin down.
 
 Minutes of idle time before the hard disk is turned off on mains power. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0 for Balanced and High performance, 20 for Power saver.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: disk timeout AC.
 
@@ -165,7 +165,7 @@ Search words: disk timeout AC.
 
 Minutes of idle time before the hard disk is turned off on battery. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0 for Balanced and High performance, 5 for Power saver.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: disk timeout DC.
 
@@ -175,7 +175,7 @@ Search words: disk timeout DC.
 
 How long the computer is idle before it goes to sleep, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: sleep timeout, standby, idle sleep.
 
@@ -185,7 +185,7 @@ Search words: sleep timeout, standby, idle sleep.
 
 Minutes of idle time before sleep on mains power. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: sleep timeout AC.
 
@@ -195,7 +195,7 @@ Search words: sleep timeout AC.
 
 Minutes of idle time before sleep on battery. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: sleep timeout DC.
 
@@ -205,7 +205,7 @@ Search words: sleep timeout DC.
 
 Whether sleep first saves the user's work to disk so the computer can resume almost at once and survive a power loss, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hybrid sleep, sleep and hibernate.
 
@@ -220,7 +220,7 @@ Whether hybrid sleep is allowed on mains power.
 | `on` | On | Hybrid sleep is allowed. |
 | `off` | Off | Hybrid sleep is not allowed. |
 
-If left out: Takes the chosen plan's own default: off.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hybrid sleep AC.
 
@@ -235,7 +235,7 @@ Whether hybrid sleep is allowed on battery.
 | `on` | On | Hybrid sleep is allowed. |
 | `off` | Off | Hybrid sleep is not allowed. |
 
-If left out: Takes the chosen plan's own default: off.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hybrid sleep DC.
 
@@ -245,7 +245,7 @@ Search words: hybrid sleep DC.
 
 How long the computer is idle before it hibernates, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hibernate timeout, idle hibernate.
 
@@ -255,7 +255,7 @@ Search words: hibernate timeout, idle hibernate.
 
 Minutes of idle time before hibernation on mains power. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hibernate timeout AC.
 
@@ -265,7 +265,7 @@ Search words: hibernate timeout AC.
 
 Minutes of idle time before hibernation on battery. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 0.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: hibernate timeout DC.
 
@@ -275,7 +275,7 @@ Search words: hibernate timeout DC.
 
 What closing the lid of a portable computer does, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: close lid, laptop lid.
 
@@ -292,7 +292,7 @@ What closing the lid does on mains power.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: sleep.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: lid AC.
 
@@ -309,7 +309,7 @@ What closing the lid does on battery.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: sleep.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: lid DC.
 
@@ -319,7 +319,7 @@ Search words: lid DC.
 
 What pressing the computer's power button does, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: power button, press power.
 
@@ -336,7 +336,7 @@ What pressing the power button does on mains power.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: shutdown.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: power button AC.
 
@@ -353,7 +353,7 @@ What pressing the power button does on battery.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: shutdown.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: power button DC.
 
@@ -363,7 +363,7 @@ Search words: power button DC.
 
 What the Start menu's power button does, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: start menu shutdown, power menu.
 
@@ -380,7 +380,7 @@ What the Start menu's power button does on mains power.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: hibernate.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: start menu AC.
 
@@ -397,7 +397,7 @@ What the Start menu's power button does on battery.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: hibernate.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: start menu DC.
 
@@ -407,7 +407,7 @@ Search words: start menu DC.
 
 How far PCI Express links are allowed to drop into low-power states, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: PCI Express, ASPM, active state power management.
 
@@ -423,7 +423,7 @@ The link power savings on mains power.
 | `moderatePowerSavings` | Moderate power savings | Links save power when it costs little performance. |
 | `maximumPowerSavings` | Maximum power savings | Links save as much power as possible. |
 
-If left out: Takes the chosen plan's own default: moderatePowerSavings for Balanced, off for High performance, maximumPowerSavings for Power saver.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: ASPM AC.
 
@@ -439,7 +439,7 @@ The link power savings on battery.
 | `moderatePowerSavings` | Moderate power savings | Links save power when it costs little performance. |
 | `maximumPowerSavings` | Maximum power savings | Links save as much power as possible. |
 
-If left out: Takes the chosen plan's own default: maximumPowerSavings for Balanced and Power saver, off for High performance.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: ASPM DC.
 
@@ -449,7 +449,7 @@ Search words: ASPM DC.
 
 The lowest speed the processor drops to, as a percent of its maximum, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU minimum, processor throttling.
 
@@ -459,7 +459,7 @@ Search words: CPU minimum, processor throttling.
 
 The processor's lowest state on mains power. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 100 for High performance, 5 for the others.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU minimum AC.
 
@@ -469,7 +469,7 @@ Search words: CPU minimum AC.
 
 The processor's lowest state on battery. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 5.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU minimum DC.
 
@@ -479,7 +479,7 @@ Search words: CPU minimum DC.
 
 The highest speed the processor runs at, as a percent of its maximum, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU maximum, processor cap.
 
@@ -489,7 +489,7 @@ Search words: CPU maximum, processor cap.
 
 The processor's highest state on mains power. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 100.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU maximum AC.
 
@@ -499,7 +499,7 @@ Search words: CPU maximum AC.
 
 The processor's highest state on battery. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 100.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: CPU maximum DC.
 
@@ -509,7 +509,7 @@ Search words: CPU maximum DC.
 
 How long the computer is idle before the display is turned off, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: monitor timeout, screen off.
 
@@ -519,7 +519,7 @@ Search words: monitor timeout, screen off.
 
 Minutes of idle time before the display turns off on mains power. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 10 for Balanced, 15 for High performance, 5 for Power saver.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: monitor timeout AC.
 
@@ -529,7 +529,7 @@ Search words: monitor timeout AC.
 
 Minutes of idle time before the display turns off on battery. GPMC's dialog checks nothing here and saves even a negative number or text, which GPOHammer refuses on reading.
 
-If left out: Takes the chosen plan's own default: 5 for Balanced, 10 for High performance, 2 for Power saver.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: monitor timeout DC.
 
@@ -539,7 +539,7 @@ Search words: monitor timeout DC.
 
 Whether Windows waits longer before turning the display off if the keyboard or mouse keeps switching it back on, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: adaptive dimming, display timeout extend.
 
@@ -554,7 +554,7 @@ Whether adaptive display is on on mains power.
 | `on` | On | Adaptive display is on. |
 | `off` | Off | Adaptive display is off. |
 
-If left out: Takes the chosen plan's own default: on.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: adaptive display AC.
 
@@ -569,7 +569,7 @@ Whether adaptive display is on on battery.
 | `on` | On | Adaptive display is on. |
 | `off` | Off | Adaptive display is off. |
 
-If left out: Takes the chosen plan's own default: on.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: adaptive display DC.
 
@@ -579,7 +579,7 @@ Search words: adaptive display DC.
 
 What the computer does when the battery reaches the critical level, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: battery critical, battery empty.
 
@@ -596,7 +596,7 @@ What happens at the critical battery level while plugged in.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: doNothing.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: critical battery AC.
 
@@ -613,7 +613,7 @@ What happens at the critical battery level on battery.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: shutdown.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: critical battery DC.
 
@@ -623,7 +623,7 @@ Search words: critical battery DC.
 
 The battery charge, as a percent, at which the low-battery notification and action apply, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: low battery threshold, battery percent.
 
@@ -633,7 +633,7 @@ Search words: low battery threshold, battery percent.
 
 The low battery level while plugged in. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 10.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: low battery AC.
 
@@ -643,7 +643,7 @@ Search words: low battery AC.
 
 The low battery level on battery. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 10.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: low battery DC.
 
@@ -653,7 +653,7 @@ Search words: low battery DC.
 
 The battery charge, as a percent, at which the critical battery action applies, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: critical battery threshold, battery percent.
 
@@ -663,7 +663,7 @@ Search words: critical battery threshold, battery percent.
 
 The critical battery level while plugged in. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 5.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: critical battery AC.
 
@@ -673,7 +673,7 @@ Search words: critical battery AC.
 
 The critical battery level on battery. MS-GPPREF requires 0 to 100.
 
-If left out: Takes the chosen plan's own default: 5.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: critical battery DC.
 
@@ -683,7 +683,7 @@ Search words: critical battery DC.
 
 Whether Windows notifies the user at the low battery level, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: battery warning, low battery alert.
 
@@ -698,7 +698,7 @@ Whether the low battery notification is on while plugged in.
 | `on` | On | The user is notified. |
 | `off` | Off | The user is not notified. |
 
-If left out: Takes the chosen plan's own default: off.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: battery warning AC.
 
@@ -713,7 +713,7 @@ Whether the low battery notification is on while on battery.
 | `on` | On | The user is notified. |
 | `off` | Off | The user is not notified. |
 
-If left out: Takes the chosen plan's own default: off.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: battery warning DC.
 
@@ -723,7 +723,7 @@ Search words: battery warning DC.
 
 What the computer does when the battery reaches the low level, plugged in and on battery.
 
-If left out: Takes the chosen plan's own default for both.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: battery low, low battery behaviour.
 
@@ -740,7 +740,7 @@ What happens at the low battery level while plugged in.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: doNothing.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: low battery AC.
 
@@ -757,7 +757,7 @@ What happens at the low battery level on battery.
 | `hibernate` | Hibernate | The computer hibernates. |
 | `shutdown` | Shutdown | The computer shuts down. |
 
-If left out: Takes the chosen plan's own default: doNothing.
+If left out: Left out, the plan's setting is left as it is.
 
 Search words: low battery DC.
 

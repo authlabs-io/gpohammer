@@ -93,7 +93,9 @@ function Get-Binding {
                 matches names; plan reports the binding apply would write (rule 5);
               - New: unbound, and no object has its name; apply would create one (decision 76);
               - Orphan: the bindings file binds a definition name no definition has, its file
-                deleted (rule 8, project decision 117); Id is the bound GUID, held or not.
+                deleted (rule 8, project decision 117); Id is the bound GUID, held or not;
+              - ReferenceOrphan: an orphan the bindings file's reference section binds, which plan
+                unbinds and never deletes (project decision 572 item 3).
             and Name, the definition's name: field, which a Name binding matched (decision 91), or
             for an orphan the object's name, null when the domain holds no such object. Each kind's
             orphans follow its definitions, by definition name ordinally.
@@ -245,6 +247,14 @@ function Get-Binding {
                 }
             }
 
+            # Decision 572 item 3: an orphan from the reference section is unbound, never deleted.
+            $referenceBound = @()
+            $referenceFound = $DeclarationSet.Bindings.PSObject.Properties['Reference']
+
+            if ($kind -ceq 'gpo' -and $null -ne $referenceFound -and $null -ne $referenceFound.Value) {
+                $referenceBound = @($referenceFound.Value.Keys)
+            }
+
             foreach ($name in $orphans) {
                 $id = [guid]$fileBound[$name]
                 $object = @($objects | Where-Object -FilterScript { [guid]$_.Id -eq $id })
@@ -253,7 +263,7 @@ function Get-Binding {
                         Kind       = $kind
                         Definition = $name
                         Id         = $id
-                        Source     = 'Orphan'
+                        Source     = if ($referenceBound -ccontains $name) { 'ReferenceOrphan' } else { 'Orphan' }
                         Name       = if ($object.Count -gt 0) { [string]$object[0].($about.Field) } else { $null }
                     })
             }

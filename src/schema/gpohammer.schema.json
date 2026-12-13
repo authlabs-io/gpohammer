@@ -30,8 +30,8 @@
       "description": "One GPO's content. Total: anything the GPO holds that this leaves out is drift (ADR-0003 rule 11).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "name", "status", "permissions"],
-      "$comment": "examples[0] is the start page's smallest GPO (decision 329): a new GPO's permissions as GPMC creates them (measured on three probe GPOs, 2026-11-03), with synthetic domain SIDs.",
+      "required": ["kind", "name"],
+      "$comment": "A GPO definition holds its content (status, permissions, settings) or a reference block, never both (decision 572 item 7). examples[0] is the start page's smallest GPO (decision 329): a new GPO's permissions as GPMC creates them (measured on three probe GPOs, 2026-11-03), with synthetic domain SIDs.",
       "examples": [
         {
           "kind": "gpo",
@@ -75,6 +75,7 @@
           "$comment": "As Get-GPO spells it (PRD-0006 decision 9). Only the container's flags change; the settings stay in the GPO (live-probes, name and status probe).",
           "description": "Which halves of the GPO clients process. A disabled half is skipped, though its settings stay in the GPO.",
           "x-node": "gpo.details",
+          "x-means": "A GPO definition holding a reference block has no status; any other without it is refused.",
           "x-keywords": ["disable GPO", "enable GPO", "disable user settings", "disable computer settings", "gpo flags"],
           "x-values": [
             { "value": "AllSettingsEnabled", "label": "Enabled", "meaning": "Clients process both Computer Configuration and User Configuration." },
@@ -83,6 +84,14 @@
             { "value": "AllSettingsDisabled", "label": "All settings disabled", "meaning": "Clients skip the whole GPO." }
           ],
           "enum": ["AllSettingsEnabled", "UserSettingsDisabled", "ComputerSettingsDisabled", "AllSettingsDisabled"]
+        },
+        "reference": {
+          "$ref": "#/$defs/referenceBlock",
+          "x-label": "Reference",
+          "description": "Marks the GPO as a reference GPO: GPOHammer tracks its identity and links and manages nothing else on it. Replaces status, permissions and settings.",
+          "x-node": "gpo.details",
+          "x-means": "The GPO is managed: it holds its status, permissions and settings.",
+          "x-keywords": ["reference GPO", "leave alone", "refused GPO", "unmanaged GPO"]
         },
         "wmiFilter": {
           "x-label": "WMI Filtering",
@@ -109,6 +118,7 @@
           "$comment": "ADR-0010, project decision 55.",
           "description": "Who the GPO applies to and who may manage it: GPMC's Security Filtering list on the Scope tab and its Delegation tab.",
           "x-node": "gpo.delegation",
+          "x-means": "A GPO definition holding a reference block has no permissions; any other without them is refused.",
           "type": "object",
           "additionalProperties": false,
           "required": ["securityFiltering", "delegation", "denyApply"],
@@ -169,7 +179,85 @@
           "x-means": "The GPO holds no user settings; apply removes any it has.",
           "x-keywords": ["user settings", "per-user settings"]
         }
-      }
+      },
+      "if": { "required": ["reference"] },
+      "then": {
+        "properties": {
+          "status": false,
+          "permissions": false,
+          "wmiFilter": false,
+          "comment": false,
+          "computer": false,
+          "user": false
+        }
+      },
+      "else": { "required": ["status", "permissions"] }
+    },
+    "referenceBlock": {
+      "description": "Why a GPO is a reference GPO and what it was when last read (decision 572 items 1, 5 and 7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "version"],
+      "properties": {
+        "kind": {
+          "x-label": "Reference Kind",
+          "description": "Why the GPO is a reference.",
+          "x-values": [
+            { "value": "refused", "label": "Refused", "meaning": "Import could not read part of the GPO, so it is tracked by identity only." },
+            { "value": "chosen", "label": "Chosen", "meaning": "An admin left the GPO alone on purpose." }
+          ],
+          "enum": ["refused", "chosen"]
+        },
+        "note": {
+          "x-label": "Note",
+          "description": "Why the GPO is left alone.",
+          "type": "string",
+          "minLength": 1
+        },
+        "wmiFilter": {
+          "x-label": "WMI Filter",
+          "description": "The definition name of the WMI filter the GPO pointed at when last read.",
+          "$ref": "#/$defs/definitionName"
+        },
+        "version": {
+          "x-label": "Version",
+          "description": "The GPO version numbers when last read.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["computer", "user"],
+          "properties": {
+            "computer": { "type": "integer", "minimum": 0 },
+            "user": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "refused": {
+          "x-label": "Refused",
+          "description": "Who refused the GPO, when, and every part that was refused. A chosen reference keeps it as history.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["by", "on", "parts"],
+          "properties": {
+            "by": { "type": "string", "minLength": 1 },
+            "on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["part", "at", "reason"],
+                "properties": {
+                  "part": { "type": "string", "minLength": 1 },
+                  "at": { "type": "string" },
+                  "reason": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      },
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "refused" } } },
+      "then": { "required": ["refused"] }
     },
     "linkOrder": {
       "description": "One scope's complete link order, first entry = link order 1 (ADR-0003 rules 4 and 12).",
@@ -6421,6 +6509,13 @@
           "x-keywords": ["rule merging", "local rules", "merge local policy"],
           "type": "boolean"
         },
+        "stealthModeForIpsec": {
+          "x-label": "Stealth mode for IPsec",
+          "description": "True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.",
+          "x-means": "Not configured: no value is written, and apply removes any the GPO holds.",
+          "x-keywords": ["stealth mode", "IPsec secured packet exemption", "unlisted port response"],
+          "type": "boolean"
+        },
         "applyLocalConnectionSecurityRules": {
           "x-label": "Apply local connection security rules",
           "description": "True merges connection security rules made on the computer itself with the ones from Group Policy; false applies only the ones from Group Policy.",
@@ -6460,6 +6555,13 @@
               "description": "True logs each packet the firewall drops.",
               "x-means": "Not configured: Windows uses its default, which logs nothing.",
               "x-keywords": ["log blocked traffic", "dropped connections", "firewall troubleshooting"],
+              "type": "boolean"
+            },
+            "logIgnoredRules": {
+              "x-label": "Log ignored rules",
+              "description": "True logs each firewall rule the computer ignores, for example one it could not parse.",
+              "x-means": "Not configured: Windows uses its default, which logs nothing.",
+              "x-keywords": ["log ignored rules", "ignored firewall rules", "firewall troubleshooting"],
               "type": "boolean"
             },
             "logSuccessfulConnections": {

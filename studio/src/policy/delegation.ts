@@ -10,7 +10,7 @@ import schema from '../../../src/schema/gpohammer.schema.json'
 import type { GpoDefinition } from '@/generated/declaration'
 import { WRITE } from './edit'
 
-type Permissions = GpoDefinition['permissions']
+type Permissions = NonNullable<GpoDefinition['permissions']>
 export type DelegationLevel = Permissions['delegation'][number]['level']
 export type Principal = { sid: string; name: string }
 
@@ -156,3 +156,7 @@ export function controlWarning(permissions: Permissions): string | undefined {
   const who = holders.length ? 'Only SYSTEM holds' : 'No group or user holds'
   return `${who} ${levelLabel('EditDeleteModifySecurity')}, so no admin could change this GPO's permissions, and apply may be refused. Give it to Domain Admins or another admin group.`
 }
+
+/** The permissions a managed GPO declares; a reference GPO has none, so it reads as an empty set. */
+export const permissionsOf = (gpo: GpoDefinition): Permissions =>
+  gpo.permissions ?? { securityFiltering: [], delegation: [], denyApply: [] }

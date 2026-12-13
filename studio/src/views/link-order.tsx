@@ -23,7 +23,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ReOrderDotsVertical20Regular } from '@fluentui/react-icons'
+import { DocumentLock16Regular, ReOrderDotsVertical20Regular } from '@fluentui/react-icons'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { LinkOrder } from '@/generated/declaration'
 import { foreignLinkLabel, linkKey, type LinkFlag } from '@/policy/link-edit'
@@ -164,9 +164,21 @@ function Row({
       </TableCell>
       <TableCell>
         {g ? (
-          <button className="text-brand-fg text-left hover:underline" onClick={() => open(item.id)}>
-            {g.gpo.name}
-          </button>
+          <>
+            <button className="text-brand-fg text-left hover:underline" onClick={() => open(item.id)}>
+              {g.gpo.name}
+            </button>
+            {g.gpo.reference && (
+              // Not managed (decision 572), shown as in the tree (decision 577).
+              <span
+                className="text-muted-foreground ml-2 inline-flex items-center gap-1 text-xs"
+                title={`A reference GPO (${g.gpo.reference.kind}): GPOHammer links it but never writes it`}
+              >
+                <DocumentLock16Regular className="size-3.5" />
+                Reference
+              </span>
+            )}
+          </>
         ) : item.link.gpo === undefined ? (
           <span title="A GPO of another domain, named by its GUID; GPOHammer links it but does not read it">
             {foreignLinkLabel(item.link)}

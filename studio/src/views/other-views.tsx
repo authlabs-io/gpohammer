@@ -239,7 +239,7 @@ export function GposView({ policy, go }: { policy: Policy; go: Go }) {
                   <TableRow key={g.definition}>
                     <TableCell>
                       <Link onClick={() => go({ kind: 'gpo', definition: g.definition })}>{g.gpo.name}</Link>
-                      <StatusFlag status={g.gpo.status} />
+                      {g.gpo.status && <StatusFlag status={g.gpo.status} />}
                     </TableCell>
                     <TableCell>{g.definition}</TableCell>
                     <TableCell className="text-muted-foreground text-xs">{g.guid ?? 'Not yet created'}</TableCell>

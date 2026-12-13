@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Add20Regular,
+  Dismiss20Regular,
   ArrowCollapseAll20Regular,
   ArrowExpandAll20Regular,
   ChevronRight16Regular,
@@ -28,6 +29,7 @@ import {
   addFilter,
   controlWarning,
   levelLabel,
+  permissionsOf,
   readWarning,
   removeDelegate,
   removeFilter,
@@ -48,7 +50,8 @@ import { scopeName } from '@/policy/scopes'
 import { ownerOfDefinition, ownerOfScope } from '@/policy/teams'
 import { OwnerTag } from './owner-tag'
 import type { PolicySource } from '@/policy/source'
-import { describeStatus, sideEnabled, withSide, type GpoStatus } from '@/policy/status'
+import { describeStatus, statusOf, sideEnabled, withSide, type GpoStatus } from '@/policy/status'
+import { StopManagingPanel } from './reference-view'
 import { Blade, Command, Fields, FreshnessNote, Muted, Note, Section, Box, Tip } from './common'
 import { ConvertCommand, ConvertDialog } from './blueprint-view'
 import { DefinitionTab } from './definition-tab'
@@ -133,6 +136,7 @@ export function GpoView({
     setTab(tabFor(focus.node))
   }
   const [converting, setConverting] = useState(false)
+  const [stopping, setStopping] = useState(false)
   /** A half of the GPO switched on or off, into the draft; `node` keeps the tab it was switched on. */
   const setStatus = (status: GpoStatus, node: string) =>
     change(
@@ -165,9 +169,17 @@ export function GpoView({
             Copy definition name
           </Command>
           <ConvertCommand onClick={() => setConverting(true)} />
+          <Command icon={<Dismiss20Regular />} onClick={() => setStopping(!stopping)}>
+            Stop managing
+          </Command>
         </>
       }
     >
+      {stopping && (
+        <div className="px-6 pt-4">
+          <StopManagingPanel definition={g.definition} />
+        </div>
+      )}
       <FluentTabs
         initial="settings"
         value={tab}
@@ -222,7 +234,7 @@ export function GpoView({
                       ['Unique ID', g.guid ?? 'Not yet created'],
                       [
                         'GPO Status',
-                        <StatusSummary key="s" status={now.status} set={(s) => setStatus(s, 'gpo.details')} />,
+                        <StatusSummary key="s" status={statusOf(now)} set={(s) => setStatus(s, 'gpo.details')} />,
                       ],
                       [
                         'Comment',
@@ -260,7 +272,7 @@ export function GpoView({
                 change={change}
                 text={text}
                 draft={draft}
-                status={now.status}
+                status={statusOf(now)}
                 setStatus={(s) => setStatus(s, 'gpo.settings')}
               />
             ),
@@ -274,7 +286,7 @@ export function GpoView({
                 text={text}
                 accounts={accounts}
                 toScope={() => setTab('scope')}
-                saved={g.gpo.permissions}
+                saved={permissionsOf(g.gpo)}
                 change={(t, note) => change(t, note, '$.permissions.delegation', 'gpo.delegation')}
               />
             ),
@@ -362,9 +374,9 @@ function ScopeTab({
     const was = savedLinks.find((s) => s.scope.toLowerCase() === l.scope.toLowerCase())
     return !was || !!was.link.enabled !== !!l.link.enabled || !!was.link.noOverride !== !!l.link.noOverride
   }
-  const filtering = gpo.permissions.securityFiltering
-  const warning = readWarning(gpo.permissions)
-  const unsaved = unsavedLine(g.gpo.permissions, gpo.permissions)
+  const filtering = permissionsOf(gpo).securityFiltering
+  const warning = readWarning(permissionsOf(gpo))
+  const unsaved = unsavedLine(permissionsOf(g.gpo), permissionsOf(gpo))
   const [adding, setAdding] = useState(false)
   const [newFilter, setNewFilter] = useState(false)
   return (
@@ -462,7 +474,7 @@ function ScopeTab({
       {adding && (
         <FilterDialog
           gpoName={gpo.name}
-          permissions={gpo.permissions}
+          permissions={permissionsOf(gpo)}
           accounts={accounts}
           close={() => setAdding(false)}
           done={(principal) => {
@@ -874,7 +886,7 @@ function SettingGroup({
   )
 }
 
-type Permissions = GpoDefinition['permissions']
+type Permissions = NonNullable<GpoDefinition['permissions']>
 
 /** Each principal's line, as where it is and its level, keyed by SID. */
 const linesOf = (p: Permissions) =>
@@ -970,7 +982,7 @@ function DelegationTab({
   toScope: () => void
   change: (text: string, note: string) => void
 }) {
-  const p = gpo.permissions
+  const p = permissionsOf(gpo)
   const unsaved = unsavedLine(saved, p)
   const [dialog, setDialog] = useState<false | { editing?: { principal: Principal; level: DelegationLevel } }>(false)
   const rows = [

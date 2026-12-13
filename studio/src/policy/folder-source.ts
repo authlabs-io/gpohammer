@@ -48,8 +48,10 @@ export function folderSource(root: FileSystemDirectoryHandle): PolicySource {
       if (!(await allowWrite(root))) throw new Error('Edge was not given permission to save to this folder.')
       const parts = path.split('/')
       const name = parts.pop()!
-      // .gpohammer/ is GPOHammer's own local folder (proposals, D75): made when it is missing.
-      const dir = await folder(parts.join('/'), path.startsWith('.gpohammer/'))
+      // .gpohammer/ is GPOHammer's own local folder (proposals, D75), and requests/ holds blueprint
+      // requests (GPOHammer decision 576): each is made when it is missing.
+      const made = path.startsWith('.gpohammer/') || path.startsWith('requests/')
+      const dir = await folder(parts.join('/'), made)
       if (!dir) throw new Error(`There is no ${parts.join('/')} folder to save ${name} into.`)
       const file = await (await dir.getFileHandle(name, { create: true })).createWritable()
       await file.write(new TextEncoder().encode(text))

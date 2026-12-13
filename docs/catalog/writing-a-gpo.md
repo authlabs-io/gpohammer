@@ -43,8 +43,6 @@ file leaves out is drift, and `apply` removes it (ADR-0003 rule 11).
 |---|---|
 | `kind` | `gpo` |
 | `name` | text |
-| `status` | one of `AllSettingsEnabled`, `UserSettingsDisabled`, `ComputerSettingsDisabled`, `AllSettingsDisabled` |
-| `permissions` | a block of keys |
 
 ## Steps
 

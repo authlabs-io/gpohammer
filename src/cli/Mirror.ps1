@@ -96,7 +96,7 @@ $script:MirrorCarryFile = {
 # domain's set now gives a GPO it read is refused, as the links would name the wrong GPO.
 $script:MirrorCarry = {
     [CmdletBinding()]
-    param ([object]$DeclarationSet, [hashtable]$Kept, [object]$Content, [string]$Scratch)
+    param ([object]$DeclarationSet, [hashtable]$Kept, [object]$Content, [string]$Scratch, [hashtable]$As = @{})
 
     $gpoFolder = $script:DeclarationSetKind['gpo'].Folder
     $boundGpo = [System.Collections.Generic.Dictionary[string, guid]]::new([System.StringComparer]::Ordinal)
@@ -106,8 +106,11 @@ $script:MirrorCarry = {
     }
 
     foreach ($pair in $Kept.GetEnumerator()) {
-        $keptName = [string]$pair.Value
-        $declaration = $DeclarationSet.Gpo[$keptName]
+        $heldName = [string]$pair.Value
+        $declaration = $DeclarationSet.Gpo[$heldName]
+        # Decision 572 item 9: a definition kept for a GPO now refused goes under the name the domain's
+        # reference for it takes, so the link orders that name it still do.
+        $keptName = if ($As.ContainsKey($pair.Key)) { [string]$As[$pair.Key] } else { $heldName }
         $relative = Join-Path -Path $gpoFolder -ChildPath "$keptName.yaml"
 
         if ($boundGpo.ContainsKey($keptName)) {
@@ -117,7 +120,7 @@ $script:MirrorCarry = {
             throw [GpoHammerException]::new($text, 'Precondition', $script:MirrorIdentityAdr)
         }
 
-        $fileArgs = @{ Scratch = $Scratch; Id = $pair.Key; Definition = $keptName }
+        $fileArgs = @{ Scratch = $Scratch; Id = $pair.Key; Definition = $heldName }
         & $script:MirrorCarryFile @fileArgs -From $declaration.Path -Relative $relative
         $policyRoot = $DeclarationSet.Path
         $named = @(
@@ -144,6 +147,154 @@ $script:MirrorCarry = {
         WmiFilter = $Content.WmiFilterBinding
     }
     $null = Set-BindingsFile @bindingsArgs -Confirm:$false
+}
+
+# Decision 572 item 9: what policy/ holds of each GPO it binds to a definition it still holds, by the GPO's
+# ID: the definition name, its kind (full, refused or chosen) and a chosen one's note. An orphan's binding
+# holds nothing. Null for a policy/ the run did not read.
+$script:MirrorExisting = {
+    [CmdletBinding()]
+    param ([object]$DeclarationSet)
+
+    $byId = @{}
+
+    if ($null -ne $DeclarationSet) {
+        foreach ($pair in $DeclarationSet.Bindings.Gpo.GetEnumerator()) {
+            if (-not $DeclarationSet.Gpo.ContainsKey($pair.Key)) {
+                continue
+            }
+
+            $found = $DeclarationSet.Gpo[$pair.Key].PSObject.Properties['Reference']
+            $block = if ($null -ne $found) { $found.Value }
+            $kind = 'full'
+            $note = ''
+
+            if ($block -is [System.Collections.IDictionary]) {
+                $kind = [string]$block['kind']
+
+                if ($block.Contains('note')) {
+                    $note = [string]$block['note']
+                }
+            }
+
+            $byId[[guid]$pair.Value] = [pscustomobject]@{ Name = [string]$pair.Key; Kind = $kind; Note = $note }
+        }
+    }
+
+    $byId
+}
+
+# Decision 572 item 9: each GPO the domain still holds that policy/ holds as a chosen reference, by ID, to its
+# note. The mirror never converts one.
+$script:MirrorChosen = {
+    [CmdletBinding()]
+    param ([hashtable]$Existing, [object]$DomainSnapshot)
+
+    $chosenNote = @{}
+    $found = $DomainSnapshot.PSObject.Properties['GroupPolicyContainer']
+
+    if ($null -ne $found) {
+        foreach ($container in @($found.Value)) {
+            $before = $Existing[[guid]$container.Id]
+
+            if ($null -ne $before -and $before.Kind -ceq 'chosen') {
+                $chosenNote[[guid]$container.Id] = $before.Note
+            }
+        }
+    }
+
+    $chosenNote
+}
+
+# Decision 572 item 9, applied to the converted content. A GPO policy/ holds in full that the domain's content
+# now writes as a refused reference keeps its last full definition: it is taken out of the content, and Kept
+# names the definition to carry (by ID), As the name the reference had (the link orders name it), Held says
+# since when and why. A refused reference policy/ held that the content now reads in full is Converted. NoContent
+# lists each GPO the content leaves as a reference. The content is changed in place.
+$script:MirrorReference = {
+    [CmdletBinding()]
+    param ([hashtable]$Existing, [object]$Content, [hashtable]$Since, [string]$Today)
+
+    $kept = @{}
+    $renamed = @{}
+    $held = [System.Collections.Generic.List[object]]::new()
+    $stays = [System.Collections.Generic.List[object]]::new()
+    $listed = @{}
+    $foundList = $Content.PSObject.Properties['Reference']
+    $list = if ($null -ne $foundList) { @($foundList.Value) } else { @() }
+
+    foreach ($one in $list) {
+        $listed[[guid]$one.Id] = $true
+        $before = $Existing[[guid]$one.Id]
+
+        if ($one.Kind -cne 'refused' -or $null -eq $before -or $before.Kind -cne 'full') {
+            $stays.Add($one)
+            continue
+        }
+
+        $kept[[guid]$one.Id] = $before.Name
+        $renamed[[guid]$one.Id] = [string]$one.Name
+        $null = $Content.Gpo.Remove($one.Name)
+        $null = $Content.GpoBinding.Remove($one.Name)
+        $heldSince = if ($Since.ContainsKey([guid]$one.Id)) { $Since[[guid]$one.Id] } else { $Today }
+        $why = (@($one.Part) | ForEach-Object -Process { "$($_.Part) at $($_.At): $($_.Reason)" }) -join '; '
+        $held.Add([pscustomobject]@{
+                PSTypeName = 'GpoHammer.MirrorHeld'
+                Id         = [guid]$one.Id
+                Definition = $before.Name
+                Since      = $heldSince
+                Why        = $why
+            })
+    }
+
+    if ($null -ne $foundList) {
+        $Content.Reference = [object[]]$stays.ToArray()
+    }
+
+    $converted = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($pair in $Existing.GetEnumerator()) {
+        if ($pair.Value.Kind -cne 'refused' -or $listed.ContainsKey($pair.Key)) {
+            continue
+        }
+
+        foreach ($bound in $Content.GpoBinding.GetEnumerator()) {
+            if ([guid]$bound.Value -eq $pair.Key) {
+                $converted.Add([pscustomobject]@{
+                        PSTypeName = 'GpoHammer.MirrorConverted'; Id = $pair.Key; Definition = [string]$bound.Key
+                    })
+            }
+        }
+    }
+
+    $noContent = @(
+        foreach ($one in $stays) {
+            $noContentArgs = @{ Id = [guid]$one.Id; Name = [string]$one.Name; Kind = [string]$one.Kind }
+            [pscustomobject]($noContentArgs + @{ PSTypeName = 'GpoHammer.MirrorNoContent' })
+        }
+    )
+
+    [pscustomobject]@{
+        Kept      = $kept
+        As        = $renamed
+        Held      = [object[]]$held.ToArray()
+        Converted = [object[]]$converted.ToArray()
+        NoContent = [object[]]$noContent
+    }
+}
+
+# One line per GPO kept in full though the domain now refuses it, and per reference converted.
+$script:MirrorReferenceNote = {
+    [CmdletBinding()]
+    param ([object]$Held, [object]$Converted)
+
+    if ($null -ne $Held) {
+        $braced = & $script:MirrorBraced -Id $Held.Id
+        "GPO '$braced' has been refused since $($Held.Since) ($($Held.Why)), so its last full definition, " +
+        "'$($Held.Definition)', was kept"
+    } else {
+        "Reference GPO '$($Converted.Definition)' reads now and was converted to a full definition"
+    }
 }
 
 # Each file under a folder, by its path relative to it (as Windows compares names, ignoring case), to
@@ -653,6 +804,35 @@ $script:MirrorGit = {
 $script:MirrorLastFormatVersion = 1
 $script:MirrorLastLeaf = 'last-mirror.json'
 
+# Since when each GPO the last run kept in full though refused (decision 572 item 9): its ID to the date
+# last-mirror.json recorded. Empty when there is no file or it does not read: only the date is lost.
+$script:MirrorLastSince = {
+    [CmdletBinding()]
+    param ([string]$Policy)
+
+    $since = @{}
+    $lockFolder = Split-Path -Path (& $script:ApplyLockFile -PolicyPath $Policy) -Parent
+    $file = Join-Path -Path $lockFolder -ChildPath $script:MirrorLastLeaf
+
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        $json = [System.IO.File]::ReadAllText($file)
+        $last = ConvertFrom-Json -InputObject $json -AsHashtable -ErrorAction Ignore
+        $entries = if ($last -is [hashtable] -and $last.ContainsKey('Held')) { @($last['Held']) } else { @() }
+
+        foreach ($entry in $entries) {
+            $id = [guid]::Empty
+
+            if ($entry -is [hashtable] -and [guid]::TryParse([string]$entry['Id'], [ref]$id)) {
+                # ConvertFrom-Json reads a date-shaped string as a DateTime.
+                $date = $entry['Since']
+                $since[$id] = if ($date -is [datetime]) { $date.ToString('yyyy-MM-dd') } else { [string]$date }
+            }
+        }
+    }
+
+    $since
+}
+
 # Writes <repo>/.gpohammer/last-mirror.json (PRD-0038 key decision 6), beside the apply lock and not in
 # policy/, which a run replaces whole and git-push would commit every time. UTF-8 with no BOM and LF, to a
 # file beside the target and then over it, so a reader never sees half a file. A failure becomes a
@@ -677,6 +857,16 @@ $script:MirrorLast = {
             [ordered]@{ Id = & $script:MirrorBraced -Id $one.Id; Definition = [string]$one.Definition }
         }
     )
+    $heldList = [object[]]@(
+        foreach ($one in $Result.Held) {
+            [ordered]@{
+                Id         = & $script:MirrorBraced -Id $one.Id
+                Definition = [string]$one.Definition
+                Since      = [string]$one.Since
+                Why        = [string]$one.Why
+            }
+        }
+    )
     $document = [ordered]@{
         FormatVersion = $script:MirrorLastFormatVersion
         Time          = $offset.ToString('yyyy-MM-ddTHH:mm:sszzz', [cultureinfo]::InvariantCulture)
@@ -686,6 +876,7 @@ $script:MirrorLast = {
         RemovedCount  = @($Result.Removed).Count
         PushOutcome   = $Result.PushOutcome
         Unreadable    = $unreadable
+        Held          = $heldList
         Note          = [string[]]@($Result.Note)
         Refusal       = $refusal
     }
@@ -807,6 +998,9 @@ function Invoke-Mirror {
         $written = [System.Collections.Generic.List[string]]::new()
         $removed = [System.Collections.Generic.List[string]]::new()
         $unreadable = [object[]]@()
+        $held = [object[]]@()
+        $converted = [object[]]@()
+        $noContent = [object[]]@()
         $note = [string[]]@()
         $refusal = $null
         $pushOutcome = 'NotGitPush'
@@ -856,18 +1050,59 @@ function Invoke-Mirror {
                 $existing = $null
                 $kept = @{}
 
-                # policy/ is read only for what a skipped GPO keeps; otherwise the domain replaces it whole.
-                if ($skipped.Count -gt 0) {
+                # policy/ is read for what a skipped GPO keeps and for what a reference GPO or a GPO now
+                # refused already holds (decision 572 item 9); the domain replaces the rest whole, so a policy/
+                # that does not read is no reason to stop unless a skipped GPO needs it.
+                try {
                     $existing = Get-DeclarationSet -Path $full
+                } catch [GpoHammerException] {
+                    if ($skipped.Count -gt 0) {
+                        throw
+                    }
+                }
+
+                $before = & $script:MirrorExisting -DeclarationSet $existing
+
+                if ($skipped.Count -gt 0) {
                     $kept = & $script:MirrorHeld -DeclarationSet $existing -Unreadable $skipped
                 }
 
                 $convertArgs = @{
                     DomainSnapshot     = $snapshot
                     ApplyGroup         = $settings.ApplyGroup
-                    HeldDefinitionName = $kept
+                    HeldDefinitionName = $kept.Clone()
                 }
+                $chosenNote = & $script:MirrorChosen -Existing $before -DomainSnapshot $snapshot
+
+                if ($chosenNote.Count -gt 0) {
+                    $convertArgs['ChosenNote'] = $chosenNote
+                }
+
+                # A refused reference records the version that refused it (decision 572 item 5), as the
+                # domain import does; known only inside the loaded module.
+                $runningModule = $ExecutionContext.SessionState.Module
+
+                if ($null -ne $runningModule) {
+                    $convertArgs['ModuleVersion'] = $runningModule.Version
+                }
+
                 $content = ConvertTo-DeclarationSet @convertArgs
+                $invariant = [cultureinfo]::InvariantCulture
+                $today = ([datetime](& $script:MirrorClock)).ToString('yyyy-MM-dd', $invariant)
+                $referenceArgs = @{
+                    Existing = $before
+                    Content  = $content
+                    Since    = & $script:MirrorLastSince -Policy $full
+                    Today    = $today
+                }
+                $reference = & $script:MirrorReference @referenceArgs
+
+                foreach ($pair in $reference.Kept.GetEnumerator()) {
+                    $kept[$pair.Key] = $pair.Value
+                }
+
+                $held = $reference.Held
+                $converted = $reference.Converted
                 $scratchName = "gpohammer-mirror-$([guid]::NewGuid())"
                 $scratch = Join-Path -Path (& $script:MirrorScratchRoot) -ChildPath $scratchName
                 # Confirmed here: a run never prompts (ADR-0006 rule 9).
@@ -877,7 +1112,8 @@ function Invoke-Mirror {
                 $null = Set-ScopesFile -Path $scopesPath -Scope $every -Confirm:$false
 
                 if ($kept.Count -gt 0) {
-                    & $script:MirrorCarry -DeclarationSet $existing -Kept $kept -Content $content -Scratch $scratch
+                    $carryArgs = @{ DeclarationSet = $existing; Kept = $kept; Content = $content }
+                    & $script:MirrorCarry @carryArgs -Scratch $scratch -As $reference.As
 
                     # The kept files are read back with the rest before policy/ changes; a refusal names
                     # policy/, whose files they become.
@@ -901,10 +1137,29 @@ function Invoke-Mirror {
                         }
                     }
                 )
+                # Decision 572 item 9: every GPO policy/ holds no content for, a reference or one it cannot read.
+                $noContent = [object[]]@(
+                    @($reference.NoContent)
+                    foreach ($one in $unreadable) {
+                        if ($one.Definition.Length -eq 0) {
+                            $noneArgs = @{ PSTypeName = 'GpoHammer.MirrorNoContent'; Id = $one.Id; Name = '' }
+                            [pscustomobject]($noneArgs + @{ Kind = 'unreadable' })
+                        }
+                    }
+                )
                 $note = [string[]]@(
                     foreach ($one in $unreadable) {
                         & $script:MirrorUnreadableNote -Unreadable $one
                     }
+
+                    foreach ($one in $held) {
+                        & $script:MirrorReferenceNote -Held $one
+                    }
+
+                    foreach ($one in $converted) {
+                        & $script:MirrorReferenceNote -Converted $one
+                    }
+
                     & $script:ScopesFileImportNoSite -Scope $every
                     # Not the content's notes: they list each choice between equivalent policies, the
                     # same on every run, and would hide the ones above (decision 541 item 9).
@@ -953,6 +1208,9 @@ function Invoke-Mirror {
             Removed     = [string[]]$removed.ToArray()
             PushOutcome = $pushOutcome
             Unreadable  = $unreadable
+            Held        = $held
+            Converted   = $converted
+            NoContent   = $noContent
             Note        = $note
             Refusal     = $refusal
         }

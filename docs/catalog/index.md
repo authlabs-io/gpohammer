@@ -33,7 +33,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
             - [Script Rules](computer.policies.windows.security.application-control.applocker.script.md) (35 settings)
             - [Packaged app Rules](computer.policies.windows.security.application-control.applocker.packaged-app.md) (35 settings)
             - [DLL Rules](computer.policies.windows.security.application-control.applocker.dll.md) (35 settings)
-        - [Windows Defender Firewall with Advanced Security](computer.policies.windows.security.firewall.md) (69 settings)
+        - [Windows Defender Firewall with Advanced Security](computer.policies.windows.security.firewall.md) (75 settings)
           - [Inbound Rules](computer.policies.windows.security.firewall.inbound-rules.md) (46 settings)
           - [Outbound Rules](computer.policies.windows.security.firewall.outbound-rules.md) (46 settings)
           - [Connection Security Rules](computer.policies.windows.security.firewall.connection-security-rules.md) (18 settings)
@@ -125,20 +125,20 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
       - [Printers](user.preferences.control-panel.printers.md) (135 settings)
       - [Regional Options](user.preferences.control-panel.regional-options.md) (115 settings)
 - Group Policy Objects
-  - [Details](gpo.details.md) (4 settings)
+  - [Details](gpo.details.md) (6 settings)
   - [Scope](gpo.scope.md) (4 settings)
   - [Delegation](gpo.delegation.md) (15 settings)
 - [Linked Group Policy Objects](links.md) (9 settings)
 - [WMI Filters](wmi-filters.md) (6 settings)
-- [Bindings](bindings.md) (4 settings)
+- [Bindings](bindings.md) (6 settings)
 - [GPO blueprint](gpo-blueprints.md) (8 settings)
 
 ## Entries by kind
 
 | Kind | Entries | Described |
 |---|---|---|
-| `gpo` | 5513 | 5513 |
+| `gpo` | 5533 | 5521 |
 | `wmi-filter` | 6 | 6 |
 | `link-order` | 9 | 9 |
-| `bindings` | 4 | 4 |
+| `bindings` | 6 | 6 |
 | `gpo-blueprint` | 8 | 8 |

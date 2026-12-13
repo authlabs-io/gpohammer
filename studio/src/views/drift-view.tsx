@@ -20,7 +20,7 @@ import {
   type DefinitionGroup,
 } from '@/policy/drift'
 import type { Policy } from '@/policy/load'
-import type { DriftItem, Run } from '@/generated/result'
+import type { DriftItem, ReferenceGpo, Run } from '@/generated/result'
 import { cn } from '@/lib/utils'
 import { Blade, Box, Command, Fields, Muted, Note, Section } from './common'
 import type { Selection } from './selection'
@@ -36,6 +36,7 @@ const ACTION_TONE: Record<DriftItem['Action'], string> = {
   Change: 'bg-warn-tint text-warn',
   Remove: 'bg-bad-tint text-bad',
   Import: 'bg-muted text-muted-foreground',
+  Unbind: 'bg-brand-tint text-brand-fg',
 }
 
 const ActionBadge = ({ action }: { action: DriftItem['Action'] }) => (
@@ -232,6 +233,8 @@ function PlanBody({ run, policy, go }: { run: Run; policy: Policy; go: (s: Selec
         </details>
       )}
 
+      {(run.Reference?.length ?? 0) > 0 && <ReferenceSection rows={run.Reference!} known={known} go={go} />}
+
       <Section title="Run">
         <Box>
           <Fields
@@ -248,6 +251,84 @@ function PlanBody({ run, policy, go }: { run: Run; policy: Policy; go: (s: Selec
         </Box>
       </Section>
     </>
+  )
+}
+
+/** Plan's references section: GPOs GPOHammer tracks but does not manage; never drift (decision 572). */
+function ReferenceSection({
+  rows,
+  known,
+  go,
+}: {
+  rows: ReferenceGpo[]
+  known: Set<string>
+  go: (s: Selection) => void
+}) {
+  const refused = rows.filter((r) => r.Kind === 'refused').length
+  return (
+    <Section title="Reference GPOs" count={rows.length}>
+      <div className="space-y-3">
+        <Muted className="text-sm">
+          {refused} refused, {rows.length - refused} chosen. Plan compares none of their settings and counts none as
+          drift.
+        </Muted>
+        <Box>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-24">Kind</TableHead>
+                <TableHead>GPO</TableHead>
+                <TableHead>Version (computer, user)</TableHead>
+                <TableHead>Notes</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.Definition}>
+                  <TableCell className="align-top">{r.Kind}</TableCell>
+                  <TableCell className="align-top whitespace-normal">
+                    {known.has(r.Definition) ? (
+                      <button
+                        className="text-brand-fg hover:underline"
+                        onClick={() => go({ kind: 'gpo', definition: r.Definition })}
+                      >
+                        {r.Name}
+                      </button>
+                    ) : (
+                      r.Name
+                    )}
+                    <Muted className="mt-0.5">{r.Definition}</Muted>
+                    {r.Kind === 'refused'
+                      ? r.Part.map((p, i) => (
+                          <Muted key={i} className="mt-0.5">
+                            {p.Part}: {p.Reason}
+                          </Muted>
+                        ))
+                      : r.Note && <Muted className="mt-0.5">{r.Note}</Muted>}
+                  </TableCell>
+                  <TableCell className="align-top">
+                    {r.Computer}, {r.User}
+                  </TableCell>
+                  <TableCell className="align-top whitespace-normal">
+                    {r.Notice.length === 0 ? (
+                      <Muted>—</Muted>
+                    ) : (
+                      <ul className="space-y-1">
+                        {r.Notice.map((n) => (
+                          <li key={n.Code} title={n.Code}>
+                            {n.Text}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
+      </div>
+    </Section>
   )
 }
 

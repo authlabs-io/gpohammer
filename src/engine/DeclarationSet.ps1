@@ -14,6 +14,150 @@ $ErrorActionPreference = 'Stop'
 
 $script:ImportContentAdr = 'docs/adr/0004-gpo-identity.md'
 
+# Decision 572 item 5: a domain import refuses a GPO part by part. A part is a GPT file or folder, by its
+# path from the GPT root with '/' (the directory objects below the container likewise), or what the GPO
+# itself holds: its permissions, its WMI filter, or GPO for the rest (its name and status, and a refusal no
+# one part explains). A refusal's part rides on its Data under ImportContentPartKey.
+$script:ImportContentPartKey = 'GpoHammer.ImportPart'
+$script:ImportContentPartGpo = 'GPO'
+$script:ImportContentPartPermission = 'permissions'
+$script:ImportContentPartFilter = 'wmiFilter'
+$script:ImportContentPartFdeploy = 'User/Documents & Settings/fdeploy1.ini'
+
+# The template properties a GPT part fills, for ImportContentPartMasked; none for a part no file holds.
+$script:ImportContentPartProperty = {
+    [CmdletBinding()]
+    param ([string]$Part)
+
+    $preference = [regex]::Match($Part, '^(?<side>Machine|User)/Preferences/(?<type>[A-Za-z]+)/\k<type>\.xml$')
+    $sideFolder = [regex]::Match($Part, '^(?<side>Machine|User)/(?<file>Scripts|Registry\.pol)$')
+
+    if ($Part -ceq 'Machine/Microsoft/Windows NT/SecEdit/GptTmpl.inf') {
+        'SecurityTemplate'
+    } elseif ($Part -ceq 'Machine/Microsoft/Windows NT/Audit/audit.csv') {
+        'AdvancedAuditPolicy'
+    } elseif ($Part -ceq 'User/Preferences/Drives/Drives.xml') {
+        'UserDrives'
+    } elseif ($preference.Success) {
+        $preference.Groups['side'].Value + $preference.Groups['type'].Value + 'Xml'
+    } elseif ($sideFolder.Success -and $sideFolder.Groups['file'].Value -ceq 'Scripts') {
+        foreach ($kind in 'ScriptsIni', 'PsScriptsIni', 'StoredScript') {
+            $sideFolder.Groups['side'].Value + $kind
+        }
+    } elseif ($sideFolder.Success) {
+        $sideFolder.Groups['side'].Value + 'RegistryPol'
+    } elseif ($Part -like 'User/Documents & Settings/fdeploy*.ini') {
+        'FdeployIni'
+        'FdeployStub'
+    } elseif ($Part -ceq 'GPO.cmt') {
+        'GpoComment'
+    }
+}
+
+# A copy of Template without the parts in Skip, as if the GPT held none of them (decision 572 item 5): a
+# refused part is not read again, and none of it is taken.
+$script:ImportContentPartMasked = {
+    [CmdletBinding()]
+    param ([object]$Template, [string[]]$Skip)
+
+    $masked = $Template.PSObject.Copy()
+
+    foreach ($skipped in $Skip) {
+        foreach ($property in @(& $script:ImportContentPartProperty -Part $skipped)) {
+            $found = $masked.PSObject.Properties[$property]
+
+            if ($null -ne $found -and $property -like '*StoredScript') {
+                $found.Value = @()
+            } elseif ($null -ne $found) {
+                $found.Value = $null
+            }
+        }
+    }
+
+    $masked
+}
+
+# The part a refusal names: its Data's, else the GPT file its message names (a template read's "GPO
+# '<name>' {<GUID>}, <file>: ", "Cannot read <file> of GPO", "holds '<side>\Scripts\...", a preference
+# target's "Preference file '...\<file>' item"), else GPO.
+$script:ImportContentPartFound = {
+    [CmdletBinding()]
+    param ([System.Exception]$Exception)
+
+    $text = $Exception.Message
+    $braced = '\{[0-9A-Fa-f-]{36}\}'
+    $file = [regex]::Match($text, "^GPO '.*?' $braced, (?<file>[^:]+): ")
+    $unread = [regex]::Match($text, '^Cannot read (?<file>.+?) of GPO ')
+    $scripts = [regex]::Match($text, "^GPO '.*?' $braced holds (the folder )?'(?<side>Machine|User)\\Scripts")
+    $target = [regex]::Match($text,
+        "Preference file '[^']*?\\(?<file>(Machine|User)\\Preferences\\[^\\']+\\[^\\']+\.xml)' item ")
+
+    if ($Exception.Data.Contains($script:ImportContentPartKey)) {
+        [string]$Exception.Data[$script:ImportContentPartKey]
+    } elseif ($file.Success) {
+        $file.Groups['file'].Value.Replace('\', '/')
+    } elseif ($unread.Success) {
+        $unread.Groups['file'].Value.Replace('\', '/')
+    } elseif ($scripts.Success) {
+        "$($scripts.Groups['side'].Value)/Scripts"
+    } elseif ($target.Success) {
+        $target.Groups['file'].Value.Replace('\', '/')
+    } else {
+        $script:ImportContentPartGpo
+    }
+}
+
+# The part of one kept refusal ({ Id, Part, Exception }): its Part, or for one kept without (the snapshot's
+# as a spec fakes it), the part its exception names. Null for a refusal of no GPO.
+$script:ImportContentPartOf = {
+    [CmdletBinding()]
+    param ([object]$Kept)
+
+    $held = $Kept.PSObject.Properties['Part']
+
+    if ($null -ne $held) {
+        $held.Value
+    } elseif ($null -ne $Kept.Id) {
+        & $script:ImportContentPartFound -Exception $Kept.Exception
+    }
+}
+
+# Every refused part of the GPO with this ID that Refusal holds, in reading order, as { Part, At, Reason }
+# (decision 572 item 5): At the item where it stopped, the refusal's Path when one is known, else the
+# "item N" its message names, else empty; Reason its message without the GPO and file that the GPO and
+# the part already name.
+$script:ImportContentPart = {
+    [CmdletBinding()]
+    param ([object]$Refusal, [guid]$Id)
+
+    foreach ($kept in @($Refusal)) {
+        if ($null -ne $kept -and $null -ne $kept.Id -and [guid]$kept.Id -eq $Id) {
+            $at = ''
+            $cause = $kept.Exception
+
+            while ($null -ne $cause) {
+                if ($cause -is [GpoHammerException] -and $null -ne $cause.Path -and $at.Length -eq 0) {
+                    $at = [string]$cause.Path
+                }
+
+                $cause = $cause.InnerException
+            }
+
+            $item = [regex]::Match($kept.Exception.Message, '\bitem \d+\b')
+
+            if ($at.Length -eq 0 -and $item.Success) {
+                $at = $item.Value
+            }
+
+            [pscustomobject]@{
+                Part   = [string](& $script:ImportContentPartOf -Kept $kept)
+                At     = $at
+                Reason = $kept.Exception.Message -replace "^GPO '.*?' \{[0-9A-Fa-f-]{36}\}(, [^:]+)?: ", ''
+            }
+        }
+    }
+}
+
 # A GUID as SYSVOL and the bindings file spell it.
 $script:ImportContentBraced = {
     [CmdletBinding()]
@@ -23,21 +167,25 @@ $script:ImportContentBraced = {
 }
 
 # Project decision 341: a GPO whose extension names list Software Installation, on either side, is
-# refused for good; import and plan call this first (Drift.ps1 too). The CSE opens its bracket.
+# refused for good; import and plan call this first (Drift.ps1 too). The CSE opens its bracket. Side
+# limits it to those sides (a domain import skips a side already refused); the part is the side's
+# Applications folder, where the packages are (decision 572 item 5).
 $script:ImportContentSoftwareInstallation = {
     [CmdletBinding()]
-    param ([object]$Container)
+    param ([object]$Container, [string[]]$Side = @('Machine', 'User'))
 
     $cse = (Get-ExtensionManifest).SoftwareInstallationCse
 
-    foreach ($side in @('Machine', 'User')) {
-        $held = [string]$Container."$($side)ExtensionNames"
+    foreach ($heldSide in $Side) {
+        $held = [string]$Container."$($heldSide)ExtensionNames"
 
         if ($held.IndexOf("[$cse", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            $sideName = @{ Machine = 'computer'; User = 'user' }[$side]
+            $sideName = @{ Machine = 'computer'; User = 'user' }[$heldSide]
             $text = "The GPO's $sideName side holds Software Installation, which GPOHammer refuses for good; " +
             'remove its packages in GPMC'
-            throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            $refused = [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            $refused.Data[$script:ImportContentPartKey] = "$heldSide/Applications"
+            throw $refused
         }
     }
 }
@@ -69,25 +217,39 @@ $script:ImportContentNamed = {
         }
 
         $named += ": $text"
-        throw [GpoHammerException]::new($named, $refused.Category, $refused.Adr, $refused)
+        $wrapped = [GpoHammerException]::new($named, $refused.Category, $refused.Adr, $refused)
+
+        # Decision 572 item 5: the part the refusal names stays on it.
+        if ($refused.Data.Contains($script:ImportContentPartKey)) {
+            $wrapped.Data[$script:ImportContentPartKey] = $refused.Data[$script:ImportContentPartKey]
+        }
+
+        throw $wrapped
     }
 }
 
-# Whether Refusal, a list of { Id, Exception } or null, holds one for the GPO with this ID.
+# Whether Refusal, a list of { Id, Part, Exception } or null, holds one for the GPO with this ID: for
+# this part of it, given Part, else for any.
 $script:ImportContentRefused = {
     [CmdletBinding()]
-    param ([object]$Refusal, [guid]$Id)
+    param ([object]$Refusal, [guid]$Id, [object]$Part = $null)
 
-    $null -ne $Refusal -and @($Refusal | Where-Object -FilterScript { $_.Id -eq $Id }).Count -gt 0
+    $found = @($Refusal | Where-Object -FilterScript {
+            $null -ne $_ -and $_.Id -eq $Id -and
+            ($null -eq $Part -or (& $script:ImportContentPartOf -Kept $_) -ceq $Part)
+        })
+    $null -ne $Refusal -and $found.Count -gt 0
 }
 
-# Runs one step of a domain import. Project decision 540: its refusal goes into Refusal, with the ID
-# of the GPO it is about (null for none), and the import goes on to the next GPO; a GPO already
-# there is not added again. With no list, the refusal passes through. A step emits nothing when it
-# is refused part way only if it emits at its end, so a caller asks ImportContentRefused.
+# Runs one step of a domain import. Project decisions 540 and 572 item 5: its refusal goes into
+# Refusal, with the ID of the GPO it is about (null for none) and the part of the GPO it is about
+# (Part, else the refusal's own, see ImportContentPartFound), and the import goes on; a part of a GPO
+# already there is not added again, so a part keeps its first refusal. With no list, the refusal passes
+# through. A step emits nothing when it is refused part way only if it emits at its end, so a caller
+# asks ImportContentRefused.
 $script:ImportContentKept = {
     [CmdletBinding()]
-    param ([object]$Refusal, [object]$Id, [scriptblock]$Step, [hashtable]$Argument)
+    param ([object]$Refusal, [object]$Id, [scriptblock]$Step, [hashtable]$Argument, [object]$Part = $null)
 
     try {
         & $Step @Argument
@@ -96,8 +258,16 @@ $script:ImportContentKept = {
             throw
         }
 
-        if ($null -eq $Id -or -not (& $script:ImportContentRefused -Refusal $Refusal -Id $Id)) {
-            $Refusal.Add([pscustomobject]@{ Id = $Id; Exception = $_.Exception })
+        $refusedPart = $null
+
+        if ($null -ne $Id -and $null -ne $Part) {
+            $refusedPart = [string]$Part
+        } elseif ($null -ne $Id) {
+            $refusedPart = & $script:ImportContentPartFound -Exception $_.Exception
+        }
+
+        if ($null -eq $Id -or -not (& $script:ImportContentRefused -Refusal $Refusal -Id $Id -Part $refusedPart)) {
+            $Refusal.Add([pscustomobject]@{ Id = $Id; Part = $refusedPart; Exception = $_.Exception })
         }
     }
 }
@@ -105,8 +275,10 @@ $script:ImportContentKept = {
 # Refuses a domain import for what Refusal holds, if anything (project decision 540): one refusal
 # unchanged; several as one refusal listing each, its category theirs when they share one. Either
 # way the thrown exception's Data holds the list under ImportContentListKey, one entry per refusal:
-# { Id, Kind (GPO, WMI filter, or '' for a name or link order), Name, Exception }, for a caller
-# that lists them one per row (setup's refusal file). GpoName and FilterName map an ID to its name.
+# { Id, Kind (GPO, WMI filter, or '' for a name or link order), Name, Exception, Part, At, Reason }, for
+# a caller that lists them one per row (setup's refusal file); Part, At and Reason are
+# ImportContentPart's for a GPO's refusal (a part of a GPO is one entry), else empty, empty and the
+# message. GpoName and FilterName map an ID to its name.
 $script:ImportContentListKey = 'GpoHammer.ImportRefusal'
 
 $script:ImportContentRefuse = {
@@ -128,9 +300,20 @@ $script:ImportContentRefuse = {
             $entryName = $FilterName[[string]$kept.Id]
         }
 
-        $entries.Add([pscustomobject]@{
-                Id = $kept.Id; Kind = $entryKind; Name = $entryName; Exception = $kept.Exception
-            })
+        $entry = [pscustomobject]@{
+            Id = $kept.Id; Kind = $entryKind; Name = $entryName; Exception = $kept.Exception
+            Part = ''; At = ''; Reason = $kept.Exception.Message
+        }
+
+        # Decision 572 item 5: a GPO's refusal names its part.
+        if ($null -ne $kept.Id -and $entryKind -ceq 'GPO') {
+            $one = & $script:ImportContentPart -Refusal @($kept) -Id $kept.Id
+            $entry.Part = $one.Part
+            $entry.At = $one.At
+            $entry.Reason = $one.Reason
+        }
+
+        $entries.Add($entry)
     }
 
     if ($all.Count -eq 1) {
@@ -139,8 +322,8 @@ $script:ImportContentRefuse = {
     }
 
     if ($all.Count -gt 1) {
-        $text = "Import cannot take the domain as it is ($($all.Count) errors; a GPO is listed once, with " +
-        'its first error):'
+        $text = "Import cannot take the domain as it is ($($all.Count) errors; each part of a GPO is listed " +
+        'once, with its first error):'
 
         foreach ($one in $all) {
             $text += "`n  " + $one.Message.Replace("`n", "`n    ")
@@ -629,19 +812,30 @@ $script:ImportContentGpo = {
     param ([object]$Snapshot, [object]$Container, [object]$Template, [string]$Name, [string]$FilterName,
         [System.Collections.IDictionary]$CertificateName, [System.Collections.IDictionary]$CertificateFile,
         [object]$ScriptTaken, [object]$ScriptAdded, [bool]$Expanded, [object]$ApplyGroup = $null,
-        [System.Collections.IDictionary]$Existing = @{})
+        [System.Collections.IDictionary]$Existing = @{}, [string[]]$Skip = @(), [hashtable]$Track = @{})
 
-    & $script:ImportContentSoftwareInstallation -Container $Container
+    # Decision 572 item 5: the parts in Skip, refused already, are not read (ImportContentGpoRead masks
+    # the template's files; the permissions and Applications folders are skipped here); Track.Part names
+    # the part being read (null for a step whose refusal names its own part), for ImportContentGpoPart.
+    $Track.Part = $null
+    $sideLeft = @('Machine', 'User' | Where-Object -FilterScript { "$_/Applications" -cnotin $Skip })
+    & $script:ImportContentSoftwareInstallation -Container $Container -Side $sideLeft
     $store = $Snapshot.CentralStore
     # Project decision 295: every OU and site a held preference target names, held by the domain.
     & $script:PreferenceTargetHeld -Template $Template -Presence $Snapshot.ScopePresence
-    $permissionArgs = @{
-        DirectoryAccessList = $Container.AccessList
-        SysvolAccessList    = $Template.AccessList
-        DomainSid           = $Snapshot.DomainSid
-        NtAccountName       = $Snapshot.NtAccountName
+    $Track.Part = $script:ImportContentPartPermission
+    $heldPermission = @()
+
+    if ($script:ImportContentPartPermission -cnotin $Skip) {
+        $permissionArgs = @{
+            DirectoryAccessList = $Container.AccessList
+            SysvolAccessList    = $Template.AccessList
+            DomainSid           = $Snapshot.DomainSid
+            NtAccountName       = $Snapshot.NtAccountName
+        }
+        $heldPermission = @(Get-GpoPermission @permissionArgs)
     }
-    $heldPermission = @(Get-GpoPermission @permissionArgs)
+
     $groupCleanup = @()
 
     # ADR-0010 rule 9: the apply group is implicit on every GPO, so no definition declares it.
@@ -654,6 +848,7 @@ $script:ImportContentGpo = {
     }
 
     $settings = @()
+    $Track.Part = 'Machine/Microsoft/Windows NT/SecEdit/GptTmpl.inf'
 
     if ($null -ne $Template.SecurityTemplate) {
         $settingArgs = @{
@@ -664,6 +859,7 @@ $script:ImportContentGpo = {
     }
 
     $driveMaps = @()
+    $Track.Part = 'User/Preferences/Drives/Drives.xml'
 
     if ($null -ne $Template.UserDrives) {
         # Project decision 145: each target group named as the directory names it; a dead one refused.
@@ -673,6 +869,7 @@ $script:ImportContentGpo = {
 
     $subcategories = @()
     $auditEntries = @()
+    $Track.Part = 'Machine/Microsoft/Windows NT/Audit/audit.csv'
 
     # PRD-0020; ADR-0009 rule 7: a global audit entry whose SID is dead is listed as a cleanup.
     if ($null -ne $Template.AdvancedAuditPolicy) {
@@ -702,6 +899,7 @@ $script:ImportContentGpo = {
     $registryCleanup = @{}
 
     foreach ($side in 'Machine', 'User') {
+        $Track.Part = "$side/Scripts"
         # PRD-0014: the side's scripts inis and stored scripts, each one an entry names given its file.
         $parts["${side}ScriptsIni"] = $Template."${side}ScriptsIni"
         $parts["${side}PsScriptsIni"] = $Template."${side}PsScriptsIni"
@@ -712,6 +910,7 @@ $script:ImportContentGpo = {
             $scriptNames[$stored.File] = & $script:ImportContentScriptFile @fileArgs
         }
 
+        $Track.Part = "$side/Registry.pol"
         $records = @()
         $pol = $Template."${side}RegistryPol"
 
@@ -804,6 +1003,7 @@ $script:ImportContentGpo = {
         $parts["${side}Certificate"] = $certificates
         $registryItems = @()
         $registryCollections = @()
+        $Track.Part = "$side/Preferences/Registry/Registry.xml"
         $xml = $Template."${side}RegistryXml"
 
         if ($null -ne $xml) {
@@ -815,6 +1015,7 @@ $script:ImportContentGpo = {
         $parts["${side}PreferenceRegistryItem"] = $registryItems
         $parts["${side}PreferenceRegistryCollection"] = $registryCollections
         $managedFiles = @()
+        $Track.Part = "$side/Preferences/Files/Files.xml"
         $xml = $Template."${side}FilesXml"
 
         if ($null -ne $xml) {
@@ -824,6 +1025,7 @@ $script:ImportContentGpo = {
 
         $parts["${side}PreferenceManagedFile"] = $managedFiles
         $managedFolders = @()
+        $Track.Part = "$side/Preferences/Folders/Folders.xml"
         $xml = $Template."${side}FoldersXml"
 
         if ($null -ne $xml) {
@@ -833,6 +1035,7 @@ $script:ImportContentGpo = {
 
         $parts["${side}PreferenceManagedFolder"] = $managedFolders
         $shortcuts = @()
+        $Track.Part = "$side/Preferences/Shortcuts/Shortcuts.xml"
         $xml = $Template."${side}ShortcutsXml"
 
         if ($null -ne $xml) {
@@ -842,6 +1045,7 @@ $script:ImportContentGpo = {
 
         $parts["${side}PreferenceShortcut"] = $shortcuts
         $scheduledTasks = @()
+        $Track.Part = "$side/Preferences/ScheduledTasks/ScheduledTasks.xml"
         $xml = $Template."${side}ScheduledTasksXml"
 
         if ($null -ne $xml) {
@@ -852,6 +1056,7 @@ $script:ImportContentGpo = {
         $parts["${side}PreferenceScheduledTask"] = $scheduledTasks
         $localGroups = @()
         $localUsers = @()
+        $Track.Part = "$side/Preferences/Groups/Groups.xml"
         $xml = $Template."${side}GroupsXml"
 
         # ADR-0009 rule 7: a member whose SID is dead is stripped, and listed as a cleanup below.
@@ -863,12 +1068,34 @@ $script:ImportContentGpo = {
 
         $parts["${side}PreferenceLocalGroup"] = $localGroups
         $parts["${side}PreferenceLocalUser"] = $localUsers
-        $settingArgs = @{ Template = $Template; Side = $side; NtAccountName = $Snapshot.NtAccountName }
-        $parts["${side}PreferenceSetting"] = @(& $script:PreferenceSettingHeld @settingArgs)
+        $sideSettings = [System.Collections.Generic.List[object]]::new()
+
+        # One preference setting type's file at a time, so a refusal names its file.
+        foreach ($row in $script:PreferenceSettingData.types) {
+            $typeFile = $Template.PSObject.Properties["$side$($row.type)Xml"]
+
+            if ($null -ne $typeFile) {
+                $Track.Part = "$side/Preferences/$($row.type)/$($row.type).xml"
+                $settingArgs = @{
+                    Template      = [pscustomobject]@{ $typeFile.Name = $typeFile.Value }
+                    Side          = $side
+                    NtAccountName = $Snapshot.NtAccountName
+                }
+                $sideSettings.AddRange([object[]]@(& $script:PreferenceSettingHeld @settingArgs))
+            }
+        }
+
+        $parts["${side}PreferenceSetting"] = @($sideSettings.ToArray())
     }
 
     $parts['ScriptFileName'] = $scriptNames
     $redirected = @()
+    $Track.Part = $script:ImportContentPartFdeploy
+
+    if ($null -ne $Template.FdeployIni -and
+        $true -eq $Template.FdeployIni.PSObject.Properties['VersionZero']?.Value) {
+        $Track.Part = 'User/Documents & Settings/fdeploy.ini'
+    }
 
     # PRD-0016: the redirected folders; a dead group SID is read with no name, a cleanup (decision 241).
     if ($null -ne $Template.FdeployIni) {
@@ -877,6 +1104,7 @@ $script:ImportContentGpo = {
     }
 
     $parts['UserRedirectedFolder'] = $redirected
+    $Track.Part = 'Machine/Registry.pol'
 
     # PRD-0017: the firewall's profiles and rules; an app package is named when this machine knows it.
     $machineRecords = @(if ($null -ne $Template.MachineRegistryPol) { $Template.MachineRegistryPol.Record })
@@ -909,6 +1137,8 @@ $script:ImportContentGpo = {
         }
     }
 
+    # The rest is about the GPO as a whole.
+    $Track.Part = $script:ImportContentPartGpo
     $definition = ConvertTo-GpoDefinition @parts
     $listed = [System.Collections.Generic.List[object]]::new()
 
@@ -1050,6 +1280,84 @@ $script:ImportContentGpo = {
     }
 
     [pscustomobject]@{ Content = $content; Cleanup = $listed.ToArray(); Note = $notes.ToArray() }
+}
+
+# ImportContentGpo for a domain import (decision 572 item 5): its refusal carries the part it was
+# reading, unless it names its own.
+$script:ImportContentGpoPart = {
+    [CmdletBinding()]
+    param ([hashtable]$Argument)
+
+    $track = @{ Part = $null }
+
+    try {
+        & $script:ImportContentGpo @Argument -Track $track
+    } catch [GpoHammerException] {
+        $refused = $_.Exception
+
+        if ($null -ne $track.Part -and -not $refused.Data.Contains($script:ImportContentPartKey)) {
+            $refused.Data[$script:ImportContentPartKey] = $track.Part
+        }
+
+        throw
+    }
+}
+
+# One GPO's content for a domain import, read part by part (decision 572 item 5): a refused part goes
+# into Refusal and the GPO is read again without it, until no part is left to refuse; a part keeps its
+# first refusal. A refusal of the GPO as a whole ends the reading, and once a part is refused, one is
+# not kept (the masked GPO no longer holds what it was refused against). Skip names the parts refused
+# already. Emits the content only when nothing of the GPO is refused.
+$script:ImportContentGpoRead = {
+    [CmdletBinding()]
+    param ([object]$Refusal, [object]$Container, [string]$Name, [hashtable]$Argument, [string[]]$Skip = @())
+
+    $refusedPart = [System.Collections.Generic.List[string]]::new()
+    $refusedPart.AddRange([string[]]@($Skip))
+    $mapped = $null
+    $reading = $true
+
+    while ($reading) {
+        $reading = $false
+        $gpoArgs = $Argument.Clone()
+        $gpoArgs['Skip'] = $refusedPart.ToArray()
+
+        if ($refusedPart.Count -gt 0 -and $null -ne $Argument.Template) {
+            $maskArgs = @{ Template = $Argument.Template; Skip = $refusedPart.ToArray() }
+            $gpoArgs['Template'] = & $script:ImportContentPartMasked @maskArgs
+        }
+        $namedArgs = @{
+            Container = $Container
+            Name      = $Name
+            Step      = $script:ImportContentGpoPart
+            Argument  = @{ Argument = $gpoArgs }
+        }
+        $oneRead = [System.Collections.Generic.List[object]]::new()
+        $keptArgs = @{
+            Refusal  = $oneRead
+            Id       = [guid]$Container.Id
+            Step     = $script:ImportContentNamed
+            Argument = $namedArgs
+        }
+        $mapped = & $script:ImportContentKept @keptArgs
+
+        foreach ($kept in $oneRead) {
+            $whole = $kept.Part -ceq $script:ImportContentPartGpo
+
+            if ((-not $whole -or $refusedPart.Count -eq 0) -and -not $refusedPart.Contains($kept.Part)) {
+                $Refusal.Add($kept)
+            }
+
+            if (-not $whole -and -not $refusedPart.Contains($kept.Part)) {
+                $refusedPart.Add($kept.Part)
+                $reading = $true
+            }
+        }
+    }
+
+    if ($null -ne $mapped -and $refusedPart.Count -eq 0) {
+        $mapped
+    }
 }
 
 # Refuses an adopted object whose definition name a file already has (project decision 99).
@@ -1341,9 +1649,139 @@ $script:ImportContentOne = {
         ScriptFile       = $scriptAdded
         Cleanup          = [System.Collections.Generic.List[object]]::new([object[]]@($mapped.Cleanup))
         Note             = $notes.ToArray()
+        Reference        = [object[]]@()
     }
 }
 
+# The version numbers a GPO container's versionNumber holds (decision 572 item 7): the user's in the high
+# 16 bits, the computer's in the low 16. Zero for a container that holds none.
+$script:ImportContentVersion = {
+    [CmdletBinding()]
+    param ([object]$Container)
+
+    $held = $Container.PSObject.Properties['VersionNumber']
+    $number = [uint32]0
+
+    if ($null -ne $held -and $null -ne $held.Value) {
+        $number = [uint32]([int64]$held.Value -band 0xFFFFFFFF)
+    }
+
+    [ordered]@{ computer = [int]($number -band 0xFFFF); user = [int]($number -shr 16) }
+}
+
+# One reference GPO's definition content (decision 572 items 1, 5 and 7): the identity, the WMI filter's
+# definition name, the version numbers, and for a refused one who refused it, when, and each refused part.
+$script:ImportContentReferenceContent = {
+    [CmdletBinding()]
+    param ([object]$Container, [string]$Kind, [string]$Note = '', [string]$FilterName = '',
+        [object[]]$Part = @(), [string]$By = '', [string]$On = '')
+
+    $block = [ordered]@{ kind = $Kind }
+
+    if (-not [string]::IsNullOrEmpty($Note)) {
+        $block['note'] = $Note
+    }
+
+    if (-not [string]::IsNullOrEmpty($FilterName)) {
+        $block['wmiFilter'] = $FilterName
+    }
+
+    $block['version'] = & $script:ImportContentVersion -Container $Container
+
+    if ($Kind -ceq 'refused') {
+        $block['refused'] = [ordered]@{
+            by    = $By
+            on    = $On
+            parts = [object[]]@(foreach ($one in $Part) {
+                    [ordered]@{ part = [string]$one.Part; at = [string]$one.At; reason = [string]$one.Reason }
+                })
+        }
+    }
+
+    [ordered]@{ kind = 'gpo'; name = [string]$Container.DisplayName; reference = $block }
+}
+
+# The certificate and script files a GPO definition's content names, for ImportContentUsedFile.
+$script:ImportContentFileName = {
+    [CmdletBinding()]
+    param ([object]$Content, [string]$Use)
+
+    foreach ($block in 'computer', 'user') {
+        $side = if ($Content -is [System.Collections.IDictionary]) { $Content[$block] }
+
+        if ($side -isnot [System.Collections.IDictionary]) {
+            continue
+        }
+
+        if ($Use -ceq 'certificate' -and $side.Contains('certificates')) {
+            foreach ($entry in @($side['certificates'])) {
+                if ($entry -is [System.Collections.IDictionary]) {
+                    [string]$entry['file']
+                }
+            }
+        }
+
+        if ($Use -ceq 'script' -and $side['scripts'] -is [System.Collections.IDictionary]) {
+            foreach ($scriptEvent in $side['scripts'].Values) {
+                foreach ($tab in 'scripts', 'powerShellScripts') {
+                    foreach ($entry in @($(if ($scriptEvent -is [System.Collections.IDictionary]) {
+                                    $scriptEvent[$tab]
+                                }))) {
+                        if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('file')) {
+                            [string]$entry['file']
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The files of Held, a dictionary of file name to bytes, that the definitions in Content name as Use
+# (certificate or script), by the same name, in the order of Held's keys. A refused GPO's files are read
+# before it is refused, and no definition names them, which the reader would report as unused.
+$script:ImportContentUsedFile = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Held, [System.Collections.IDictionary]$Content, [string]$Use)
+
+    $named = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($definition in $Content.Values) {
+        foreach ($file in @(& $script:ImportContentFileName -Content $definition -Use $Use)) {
+            $null = $named.Add($file)
+        }
+    }
+
+    $kept = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new([System.StringComparer]::Ordinal)
+
+    foreach ($key in @($Held.Keys)) {
+        if ($named.Contains([string]$key)) {
+            $kept[[string]$key] = $Held[$key]
+        }
+    }
+
+    , $kept
+}
+
+# Every GPO any scope of the snapshot links, enabled or disabled (decision 572 item 6), as a set of IDs.
+$script:ImportContentLinked = {
+    [CmdletBinding()]
+    param ([object]$Snapshot)
+
+    $linked = [System.Collections.Generic.HashSet[guid]]::new()
+
+    foreach ($scope in @($Snapshot.Scope.Values)) {
+        $order = $scope.PSObject.Properties['LinkOrder']
+
+        if ($null -ne $order -and $null -ne $order.Value) {
+            foreach ($link in @($order.Value.Link)) {
+                $null = $linked.Add([guid]$link.GpoId)
+            }
+        }
+    }
+
+    , $linked
+}
 
 function ConvertTo-DeclarationSet {
     <#
@@ -1380,17 +1818,25 @@ function ConvertTo-DeclarationSet {
             gives that filter. A tie, a part match or a cleared key is not refused: those records
             are kept as raw registry settings.
 
+            A GPO a domain import refuses, in any part, is written as a refused reference GPO, and
+            an unlinked one with -DoNotManageUnlinked as a chosen reference GPO (decision 572 items
+            5 and 6): a definition holding only a reference block (kind, the WMI filter's definition
+            name, the version numbers, and for a refused one the GPOHammer version and date and each
+            refused part, as ImportContentPart lists them), bound as any GPO and nameable in link
+            orders. A chosen GPO is not read. Reference holds one GpoHammer.ImportReference (Name, Id,
+            DisplayName, Kind, Note, Part) for each, by definition name; Note carries one line saying
+            how many. A reference's certificate and script files are not written.
+
             A domain import is refused with a GpoHammerException once everything is mapped, for all
-            it finds (project decision 540) and all the snapshot's Refused holds, so a snapshot
-            holding a refusal never makes content. One refusal is thrown unchanged; several as one,
-            listing each, Category theirs when they share one, else Precondition. A GPO is listed
-            once, with its first refusal, and its later steps are skipped. Refused:
+            it finds (project decision 540), so a snapshot holding such a refusal never makes content.
+            One refusal is thrown unchanged; several as one, listing each, Category theirs when they
+            share one, else Precondition. Refused:
               - every clash, listed together (ADR-0004 rule 10, decision 69): two GPOs, or two WMI
                 filters, making one definition name, and two scopes making one link order file
                 name, naming both sides;
-              - what New-DefinitionName and New-LinkOrderFileName refuse of one name;
-              - a GPO whose WMI filter reference points at a filter the domain does not hold;
-              - what the mappings and reads refuse, naming the GPO or the WMI filter.
+              - what New-DefinitionName and New-LinkOrderFileName refuse of one name, a GPO with no
+                name being no reference;
+              - what the mappings and reads refuse of a WMI filter or a link order.
             Any other exception passes through at once.
 
             Note, for a domain import: one line per choice between equivalent ADMX policies, by
@@ -1455,6 +1901,21 @@ function ConvertTo-DeclarationSet {
             Its held permission is never emitted, as apply holds it at EditDeleteModifySecurity on
             every GPO (ADR-0010 rule 9); held any other way, it is listed as a cleanup, Part
             permissions.delegation, Subject its name.
+
+        .PARAMETER DoNotManageUnlinked
+            For a domain import: each GPO no scope of the snapshot links, enabled or disabled, is
+            written as a chosen reference GPO with the note "Unlinked when imported", and not read.
+
+        .PARAMETER ChosenNote
+            For a domain import: each GPO to write as a chosen reference GPO and not read, by its ID
+            ([guid]), to the note its reference keeps (an empty one for none). A GPO the snapshot
+            does not hold, or one with no name, is left out. Left out, none.
+
+        .PARAMETER ModuleVersion
+            The GPOHammer version a refused reference records as having refused it. Left out, 0.0.0.
+
+        .PARAMETER RefusedOn
+            The date a refused reference records, yyyy-MM-dd. Left out, today's.
 
         .PARAMETER HeldDefinitionName
             For a domain import over a snapshot that skipped unreadable GPOs: each skipped GPO's ID
@@ -1523,7 +1984,24 @@ function ConvertTo-DeclarationSet {
 
         # Each skipped GPO's definition name policy/ already holds, by its ID (PRD-0038 key decision 4).
         [Parameter(ParameterSetName = 'Domain')]
-        [System.Collections.IDictionary]$HeldDefinitionName = @{}
+        [System.Collections.IDictionary]$HeldDefinitionName = @{},
+
+        # Write each unlinked GPO as a chosen reference GPO (decision 572 item 6).
+        [Parameter(ParameterSetName = 'Domain')]
+        [switch]$DoNotManageUnlinked,
+
+        # Each GPO to write as a chosen reference GPO, by its ID, to its note (decision 572 item 9).
+        [Parameter(ParameterSetName = 'Domain')]
+        [System.Collections.IDictionary]$ChosenNote = @{},
+
+        # The version a refused reference records.
+        [Parameter(ParameterSetName = 'Domain')]
+        [version]$ModuleVersion = [version]'0.0.0',
+
+        # The date a refused reference records.
+        [Parameter(ParameterSetName = 'Domain')]
+        [ValidatePattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+        [string]$RefusedOn = (Get-Date -Format 'yyyy-MM-dd')
     )
 
     process {
@@ -1642,9 +2120,47 @@ function ConvertTo-DeclarationSet {
                 }
             }
 
+            # Decision 572 item 5: a GPO the snapshot refused, or one with no name, is not read further;
+            # every other GPO is read part by part, each part refused at most once.
+            $unread = @{}
+
+            foreach ($container in $containers) {
+                if (& $script:ImportContentRefused -Refusal $refusals -Id $container.Id) {
+                    $unread[[guid]$container.Id] = $true
+                }
+            }
+
+            # Decision 572 item 6: a named GPO no scope links is a chosen reference, and is not read; what the
+            # snapshot refused of it is dropped with it.
+            $chosen = @{}
+            $chosenText = @{}
+
+            foreach ($container in $containers) {
+                $chosenKey = $ChosenNote.Keys | Where-Object -FilterScript { [guid]$_ -eq [guid]$container.Id }
+
+                if ($null -ne $chosenKey -and $null -ne $gpoNames.Name[$container]) {
+                    $chosen[[guid]$container.Id] = $true
+                    $chosenText[[guid]$container.Id] = [string]$ChosenNote[$chosenKey]
+                }
+            }
+
+            if ($DoNotManageUnlinked) {
+                $linked = & $script:ImportContentLinked -Snapshot $DomainSnapshot
+
+                foreach ($container in $containers) {
+                    $isHeldChosen = $chosen.ContainsKey([guid]$container.Id)
+
+                    if ($null -ne $gpoNames.Name[$container] -and -not $isHeldChosen -and
+                        -not $linked.Contains([guid]$container.Id)) {
+                        $chosen[[guid]$container.Id] = $true
+                        $chosenText[[guid]$container.Id] = 'Unlinked when imported'
+                    }
+                }
+            }
+
             foreach ($container in $containers) {
                 foreach ($side in 'Machine', 'User') {
-                    if (& $script:ImportContentRefused -Refusal $refusals -Id $container.Id) {
+                    if ($unread.ContainsKey([guid]$container.Id) -or $chosen.ContainsKey([guid]$container.Id)) {
                         continue
                     }
 
@@ -1660,6 +2176,7 @@ function ConvertTo-DeclarationSet {
                         Id       = [guid]$container.Id
                         Step     = $script:ImportContentNamed
                         Argument = $namedArgs
+                        Part     = "$side/Registry.pol"
                     }
 
                     foreach ($one in @(& $script:ImportContentKept @keptArgs)) {
@@ -1691,28 +2208,33 @@ function ConvertTo-DeclarationSet {
             $scriptAdded = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new($ordinal)
 
             foreach ($container in $containers) {
-                if (& $script:ImportContentRefused -Refusal $refusals -Id $container.Id) {
+                $name = $gpoNames.Name[$container]
+
+                # A reference is bound and named in link orders, but its content is not read.
+                if ($chosen.ContainsKey([guid]$container.Id) -or $unread.ContainsKey([guid]$container.Id)) {
+                    if ($null -ne $name) {
+                        $gpoNameById[[guid]$container.Id] = $name
+                        $gpoBinding[$name] = [guid]$container.Id
+                    }
+
                     continue
                 }
 
-                $name = $gpoNames.Name[$container]
                 $gpoNameById[[guid]$container.Id] = $name
                 $gpoBinding[$name] = [guid]$container.Id
                 $filterName = $null
                 $filterId = & $script:ImportContentFilterId -Container $container
 
-                if ($null -ne $filterId) {
-                    if (-not $filterNameById.Contains($filterId)) {
-                        $keptArgs = @{
-                            Refusal  = $refusals
-                            Id       = [guid]$container.Id
-                            Step     = $script:ImportContentNoFilter
-                            Argument = @{ Container = $container; FilterId = $filterId }
-                        }
-                        & $script:ImportContentKept @keptArgs
-                        continue
+                if ($null -ne $filterId -and -not $filterNameById.Contains($filterId)) {
+                    $keptArgs = @{
+                        Refusal  = $refusals
+                        Id       = [guid]$container.Id
+                        Step     = $script:ImportContentNoFilter
+                        Argument = @{ Container = $container; FilterId = $filterId }
+                        Part     = $script:ImportContentPartFilter
                     }
-
+                    & $script:ImportContentKept @keptArgs
+                } elseif ($null -ne $filterId) {
                     $filterName = $filterNameById[$filterId]
                 }
 
@@ -1729,19 +2251,15 @@ function ConvertTo-DeclarationSet {
                     Expanded        = $Expanded.IsPresent
                     ApplyGroup      = $ApplyGroup
                 }
-                $namedArgs = @{
+                $readArgs = @{
+                    Refusal   = $refusals
                     Container = $container
                     Name      = $name
-                    Step      = $script:ImportContentGpo
                     Argument  = $gpoArgs
+                    Skip      = [string[]]@(& $script:ImportContentPart -Refusal $refusals -Id $container.Id |
+                            ForEach-Object -MemberName Part)
                 }
-                $keptArgs = @{
-                    Refusal  = $refusals
-                    Id       = [guid]$container.Id
-                    Step     = $script:ImportContentNamed
-                    Argument = $namedArgs
-                }
-                $mapped = & $script:ImportContentKept @keptArgs
+                $mapped = & $script:ImportContentGpoRead @readArgs
 
                 if ($null -ne $mapped) {
                     $gpoContent[$name] = $mapped.Content
@@ -1781,6 +2299,69 @@ function ConvertTo-DeclarationSet {
                 }
             }
 
+            # Decision 572 items 5 and 6: a named GPO with a refusal is a refused reference, a chosen one a
+            # chosen reference; a GPO with no name, and what no GPO owns, is refused as before (decision 540).
+            $referenceList = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
+            $referenceId = @{}
+
+            foreach ($container in $containers) {
+                $referenceName = $gpoNames.Name[$container]
+                $containerId = [guid]$container.Id
+                $isChosen = $chosen.ContainsKey($containerId)
+
+                if ($null -eq $referenceName -or
+                    -not ($isChosen -or (& $script:ImportContentRefused -Refusal $refusals -Id $containerId))) {
+                    continue
+                }
+
+                $referenceId[$containerId] = $true
+                $heldFilterId = & $script:ImportContentFilterId -Container $container
+                $heldFilterName = ''
+
+                if ($null -ne $heldFilterId -and $filterNameById.Contains($heldFilterId)) {
+                    $heldFilterName = $filterNameById[$heldFilterId]
+                }
+
+                $contentArgs = @{
+                    Container  = $container
+                    Kind       = if ($isChosen) { 'chosen' } else { 'refused' }
+                    FilterName = $heldFilterName
+                }
+                $partList = @()
+
+                if ($isChosen) {
+                    $contentArgs['Note'] = $chosenText[$containerId]
+                } else {
+                    $partList = @(& $script:ImportContentPart -Refusal $refusals -Id $containerId)
+                    $contentArgs['Part'] = $partList
+                    $contentArgs['By'] = $ModuleVersion.ToString()
+                    $contentArgs['On'] = $RefusedOn
+                }
+
+                $gpoContent[$referenceName] = & $script:ImportContentReferenceContent @contentArgs
+                $referenceList[$referenceName] = ([pscustomobject]@{
+                        PSTypeName  = 'GpoHammer.ImportReference'
+                        Name        = $referenceName
+                        Id          = $containerId
+                        DisplayName = [string]$container.DisplayName
+                        Kind        = $contentArgs.Kind
+                        Note        = if ($isChosen) { $chosenText[$containerId] } else { '' }
+                        Part        = [object[]]$partList
+                    })
+            }
+
+            if ($referenceId.Count -gt 0) {
+                $keptRefusal = [System.Collections.Generic.List[object]]::new()
+
+                foreach ($kept in $refusals) {
+                    if ($null -eq $kept.Id -or -not $referenceId.ContainsKey([guid]$kept.Id)) {
+                        $keptRefusal.Add($kept)
+                    }
+                }
+
+                $refusals = $keptRefusal
+            }
+
             # Decision 540: nothing is emitted, so nothing can be written, when anything was refused.
             $gpoNames = @{}
             $filterNames = @{}
@@ -1795,6 +2376,23 @@ function ConvertTo-DeclarationSet {
 
             & $script:ImportContentRefuse -Refusal $refusals -GpoName $gpoNames -FilterName $filterNames
 
+            $certificateFile = $named.File
+            $scriptFile = $scriptAdded
+            $referenceNote = [string[]]@()
+
+            if ($referenceList.Count -gt 0) {
+                # A refused GPO's files were read before it was refused; no definition names them.
+                $usedArgs = @{ Content = $gpoContent }
+                $certificateFile = & $script:ImportContentUsedFile @usedArgs -Held $named.File -Use 'certificate'
+                $scriptFile = & $script:ImportContentUsedFile @usedArgs -Held $scriptAdded -Use 'script'
+                $refusedList = @($referenceList.Values | Where-Object -FilterScript { $_.Kind -ceq 'refused' })
+                $refusedCount = $refusedList.Count
+                $chosenCount = $referenceList.Count - $refusedCount
+                $noteText = '{0} GPOs are written as reference GPOs, tracked by identity and not managed ' +
+                '({1} refused, {2} chosen); see the import result''s Reference list'
+                $referenceNote = [string[]]@($noteText -f $referenceList.Count, $refusedCount, $chosenCount)
+            }
+
             $result = [ordered]@{
                 PSTypeName       = 'GpoHammer.DeclarationSetContent'
                 Gpo              = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
@@ -1802,12 +2400,18 @@ function ConvertTo-DeclarationSet {
                 LinkOrder        = [System.Collections.Generic.Dictionary[string, object]]::new($ordinal)
                 GpoBinding       = $gpoBinding
                 WmiFilterBinding = $filterBinding
-                CertificateFile  = $named.File
-                ScriptFile       = $scriptAdded
+                CertificateFile  = $certificateFile
+                ScriptFile       = $scriptFile
                 Cleanup          = [System.Collections.Generic.List[object]]::new()
                 Note             = [string[]]@(
                     foreach ($key in (& $script:ImportContentSorted -Map $gpoNote)) {
                         $gpoNote[$key]
+                    }
+                    $referenceNote
+                )
+                Reference        = [object[]]@(
+                    foreach ($key in (& $script:ImportContentSorted -Map $referenceList)) {
+                        $referenceList[$key]
                     }
                 )
             }

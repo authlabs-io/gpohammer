@@ -11187,6 +11187,17 @@
           ],
           "type": "boolean"
         },
+        "stealthModeForIpsec": {
+          "x-label": "Stealth mode for IPsec",
+          "description": "True lets the computer answer IPsec-secured packets that arrive for a port nothing listens on, as it does with stealth mode off; false keeps stealth mode, which drops them.",
+          "x-means": "Not configured: no value is written, and apply removes any the GPO holds.",
+          "x-keywords": [
+            "stealth mode",
+            "IPsec secured packet exemption",
+            "unlisted port response"
+          ],
+          "type": "boolean"
+        },
         "applyLocalConnectionSecurityRules": {
           "x-label": "Apply local connection security rules",
           "description": "True merges connection security rules made on the computer itself with the ones from Group Policy; false applies only the ones from Group Policy.",
@@ -11240,6 +11251,17 @@
               "x-keywords": [
                 "log blocked traffic",
                 "dropped connections",
+                "firewall troubleshooting"
+              ],
+              "type": "boolean"
+            },
+            "logIgnoredRules": {
+              "x-label": "Log ignored rules",
+              "description": "True logs each firewall rule the computer ignores, for example one it could not parse.",
+              "x-means": "Not configured: Windows uses its default, which logs nothing.",
+              "x-keywords": [
+                "log ignored rules",
+                "ignored firewall rules",
                 "firewall troubleshooting"
               ],
               "type": "boolean"

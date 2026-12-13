@@ -230,7 +230,7 @@ Search words: thumbnails, icons only.
 
 Whether Windows Explorer always shows its menu bar. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -244,7 +244,7 @@ Search words: menu bar, explorer menus.
 
 Whether a thumbnail also shows the icon of its file type. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -258,7 +258,7 @@ Search words: thumbnail overlay, file type icon.
 
 Whether the pop-up tip for a folder shows the size of its contents. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -272,7 +272,7 @@ Search words: folder tip, folder size.
 
 Whether the navigation pane uses the simple folder view. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -286,7 +286,7 @@ Search words: navigation pane, folder tree.
 
 Whether a folder window's title bar shows the folder's full path. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -304,7 +304,7 @@ Whether Windows Explorer shows files and folders that have the hidden attribute.
 |---|---|---|
 | `showHiddenFilesAndFolders` | Show hidden files and folders | Hidden files and folders are shown. |
 
-If left out: Takes GPMC's default: showHiddenFilesAndFolders.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -318,7 +318,7 @@ Search words: show hidden files, hidden attribute.
 
 Whether file names of registered types are shown without their extension. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -332,7 +332,7 @@ Search words: hide extensions, file extensions.
 
 Whether protected operating system files stay hidden. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -346,7 +346,7 @@ Search words: system files, super hidden.
 
 Whether each folder window runs as its own process. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -360,7 +360,7 @@ Search words: separate process, explorer process.
 
 Whether each folder keeps its own view settings. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -374,7 +374,7 @@ Search words: folder view, view state.
 
 Whether the folder windows open at logoff reopen at the next logon. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -388,7 +388,7 @@ Search words: reopen folders, persist windows.
 
 Whether drive letters are shown with drive names. True ticks the box; GPMC writes the opposite to the registry. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -402,7 +402,7 @@ Search words: drive letter, drive names.
 
 Whether encrypted and compressed NTFS files are shown in a different color. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -416,7 +416,7 @@ Search words: NTFS color, compressed files, EFS.
 
 Whether pointing at a folder or desktop item shows a pop-up description. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -430,7 +430,7 @@ Search words: tooltip, info tip.
 
 Whether the preview pane shows file contents through preview handlers. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -444,7 +444,7 @@ Search words: preview pane, preview handler.
 
 Whether items show a check box for selecting them. Global Folder Options items only.
 
-If left out: Takes GPMC's default, false.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -458,7 +458,7 @@ Search words: checkboxes, select items.
 
 Whether sharing a folder uses the Sharing Wizard. Global Folder Options items only.
 
-If left out: Takes GPMC's default, true.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 
@@ -476,7 +476,7 @@ What typing does in a folder's list view. Global Folder Options items only.
 |---|---|---|
 | `selectTheTypedItemInTheView` | Select the typed item in the view | Typing selects the item whose name matches. |
 
-If left out: Takes GPMC's default: selectTheTypedItemInTheView.
+If left out: Left out, the user's setting is left as it is.
 
 Rules:
 

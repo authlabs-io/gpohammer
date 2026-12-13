@@ -38,7 +38,7 @@ Search words: display name, GPO name, rename a GPO.
 
 ### GPO Status
 
-`status`: one of the values below; required.
+`status`: one of the values below; optional.
 
 Which halves of the GPO clients process. A disabled half is skipped, though its settings stay in the GPO.
 
@@ -49,7 +49,25 @@ Which halves of the GPO clients process. A disabled half is skipped, though its 
 | `ComputerSettingsDisabled` | Computer configuration settings disabled | Clients skip Computer Configuration. |
 | `AllSettingsDisabled` | All settings disabled | Clients skip the whole GPO. |
 
+If left out: A GPO definition holding a reference block has no status; any other without it is refused.
+
 Search words: disable GPO, enable GPO, disable user settings, disable computer settings, gpo flags.
+
+### Reference
+
+`reference`: a block of keys; optional.
+
+Marks the GPO as a reference GPO: GPOHammer tracks its identity and links and manages nothing else on it. Replaces status, permissions and settings.
+
+If left out: The GPO is managed: it holds its status, permissions and settings.
+
+Search words: reference GPO, leave alone, refused GPO, unmanaged GPO.
+
+### Version
+
+`reference.version`: a block of keys; required.
+
+The GPO version numbers when last read.
 
 ### Comment
 

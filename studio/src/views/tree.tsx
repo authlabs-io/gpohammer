@@ -11,6 +11,7 @@ import {
   ChevronRight16Regular,
   Document20Regular,
   DocumentLink20Regular,
+  DocumentLock20Regular,
   Edit16Regular,
   Filter20Regular,
   Folder20Regular,
@@ -185,6 +186,10 @@ function ScopeBranch({
   const unsaved = useContext(UnsavedIn)
   const links = node.item?.order.links ?? []
   const names = new Map(policy.gpos.map((g) => [g.definition, g.gpo.name]))
+  // A reference GPO's link shows the same lock as its row in Group Policy Objects (decision 577).
+  const references = new Map(
+    policy.gpos.flatMap((g) => (g.gpo.reference ? [[g.definition, g.gpo.reference.kind] as const] : [])),
+  )
   return (
     <Node
       id={node.dn}
@@ -207,9 +212,15 @@ function ScopeBranch({
           <Node
             key={`${key}-${i}`}
             node={`${node.dn}|${key}`}
-            icon={<DocumentLink20Regular />}
+            icon={gpo !== undefined && references.has(gpo) ? <DocumentLock20Regular /> : <DocumentLink20Regular />}
             label={gpo === undefined ? foreignLinkLabel(l) : (names.get(gpo) ?? gpo)}
-            title={gpo === undefined ? `Another domain's GPO: ${flags}` : `${gpo}: ${flags}`}
+            title={
+              gpo === undefined
+                ? `Another domain's GPO: ${flags}`
+                : references.has(gpo)
+                  ? `Reference GPO (${references.get(gpo)}), not managed; definition ${gpo}: ${flags}`
+                  : `${gpo}: ${flags}`
+            }
             depth={depth + 1}
             target={gpo === undefined ? undefined : { kind: 'gpo', definition: gpo }}
             menu={menus && gpo !== undefined && names.has(gpo) ? () => menus.gpo(gpo, node.dn) : undefined}
@@ -319,9 +330,13 @@ export function PolicyTree({
                 <Node
                   key={g.definition}
                   node={`gpo|${g.definition}`}
-                  icon={<Document20Regular />}
+                  icon={g.gpo.reference ? <DocumentLock20Regular /> : <Document20Regular />}
                   label={g.gpo.name}
-                  title={`Definition: ${g.definition}`}
+                  title={
+                    g.gpo.reference
+                      ? `Reference GPO (${g.gpo.reference.kind}); definition: ${g.definition}`
+                      : `Definition: ${g.definition}`
+                  }
                   depth={1}
                   target={{ kind: 'gpo', definition: g.definition }}
                   menu={menus && (() => menus.gpo(g.definition))}

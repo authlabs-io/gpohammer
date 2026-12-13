@@ -24,31 +24,38 @@ const ENTRY = /^ {2}([^:\s]+): (.+)$/
  * in ordinal order: the file stays in the one canonical form apply writes (ADR-0004 rule 5), and every
  * other line, an orphan's binding included, stays as it was. Undefined when the section has no such key.
  */
-export function moveBindingKey(text: string, from: string, to: string): string | undefined {
+export function moveBindingKey(
+  text: string,
+  from: string,
+  to: string,
+  section: 'gpo' | 'reference' = 'gpo',
+): string | undefined {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
-  const start = lines.indexOf('gpo:')
+  const start = lines.indexOf(`${section}:`)
   if (start < 0) return undefined
   let end = start + 1
   while (end < lines.length && ENTRY.test(lines[end])) end++
-  const section = lines.slice(start + 1, end)
-  const at = section.findIndex((l) => ENTRY.exec(l)?.[1] === from)
+  const entries = lines.slice(start + 1, end)
+  const at = entries.findIndex((l) => ENTRY.exec(l)?.[1] === from)
   if (at < 0) return undefined
-  const value = ENTRY.exec(section[at])![2]
-  section.splice(at, 1)
-  const before = section.findIndex((l) => ordinal(ENTRY.exec(l)![1], to) > 0)
-  section.splice(before < 0 ? section.length : before, 0, `  ${to}: ${value}`)
-  return [...lines.slice(0, start + 1), ...section, ...lines.slice(end)].join('\n')
+  const value = ENTRY.exec(entries[at])![2]
+  entries.splice(at, 1)
+  const before = entries.findIndex((l) => ordinal(ENTRY.exec(l)![1], to) > 0)
+  entries.splice(before < 0 ? entries.length : before, 0, `  ${to}: ${value}`)
+  return [...lines.slice(0, start + 1), ...entries, ...lines.slice(end)].join('\n')
 }
 
-/** The names bindings.yaml's text binds under `gpo:`, orphans included. */
+/** The names bindings.yaml's text binds under `gpo:` and `reference:`, orphans included. */
 function boundGpoNames(text: string): string[] {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
-  const start = lines.indexOf('gpo:')
   const names: string[] = []
-  for (let i = start + 1; start >= 0 && i < lines.length; i++) {
-    const m = ENTRY.exec(lines[i])
-    if (!m) break
-    names.push(m[1])
+  for (const section of ['gpo:', 'reference:']) {
+    const start = lines.indexOf(section)
+    for (let i = start + 1; start >= 0 && i < lines.length; i++) {
+      const m = ENTRY.exec(lines[i])
+      if (!m) break
+      names.push(m[1])
+    }
   }
   return names
 }
@@ -73,7 +80,11 @@ export function renameDefinition(policy: Policy, from: string, to: string, bindi
     if (l.order.links.some((x) => x.gpo === from))
       writes.push({ path: l.path, text: renameLinkGpo(l.read ?? l.text, from, to) })
   if (gpo.guid) {
-    const moved = bindings === null ? undefined : moveBindingKey(bindings, from, to)
+    // A reference GPO is bound under `reference:`; the other section is tried too, as an import may have
+    // written it under `gpo:` (decision 572).
+    const sections = gpo.gpo.reference ? (['reference', 'gpo'] as const) : (['gpo', 'reference'] as const)
+    const moved =
+      bindings === null ? undefined : sections.map((s) => moveBindingKey(bindings, from, to, s)).find((m) => m)
     if (moved === undefined)
       return { ok: false, problems: [`policy/bindings.yaml does not list ${from}; reopen the folder.`] }
     writes.push({ path: BINDINGS_PATH, text: moved })

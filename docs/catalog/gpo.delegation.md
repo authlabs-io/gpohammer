@@ -31,9 +31,11 @@ permissions:
 
 ### Permissions
 
-`permissions`: a block of keys; required.
+`permissions`: a block of keys; optional.
 
 Who the GPO applies to and who may manage it: GPMC's Security Filtering list on the Scope tab and its Delegation tab.
+
+If left out: A GPO definition holding a reference block has no permissions; any other without them is refused.
 
 ### Delegation
 

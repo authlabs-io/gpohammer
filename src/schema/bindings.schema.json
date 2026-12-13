@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:gpohammer:schema:bindings:1",
   "title": "GPOHammer bindings file",
-  "description": "policy/bindings.yaml: each declaration kind's definition names bound to the GUIDs of their GPOs and WMI filters. Tool state, not a declaration, so it has no kind field. ADR-0004 rule 12; project decisions 64 to 67. Read by Get-BindingsFile, which checks the definition names (the keys) and repeated GUIDs itself.",
+  "description": "policy/bindings.yaml: each declaration kind's definition names bound to the GUIDs of their GPOs and WMI filters, a reference GPO's in its own section. Tool state, not a declaration, so it has no kind field. ADR-0004 rule 12; project decisions 64 to 67 and 572. Read by Get-BindingsFile, which checks the definition names (the keys) and repeated GUIDs itself.",
   "type": "object",
   "required": ["gpo", "wmi-filter"],
   "additionalProperties": false,
@@ -19,6 +19,14 @@
       "description": "WMI filter definitions, by definition name, bound to their filters' GUIDs.",
       "x-node": "bindings",
       "x-keywords": ["WMI filter binding", "WMI filter GUID", "definition name to GUID"],
+      "$ref": "#/$defs/section"
+    },
+    "reference": {
+      "x-label": "reference",
+      "description": "Reference GPO definitions, by definition name, bound to their GPOs' GUIDs. Optional, and written only when it holds a binding. A binding here whose definition was deleted is unbound, never deleted.",
+      "x-node": "bindings",
+      "x-keywords": ["reference GPO binding", "reference GPO GUID", "definition name to GUID"],
+      "x-means": "No reference GPO definition is bound yet.",
       "$ref": "#/$defs/section"
     }
   },

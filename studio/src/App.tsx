@@ -34,8 +34,8 @@ import { roleOf } from '@/policy/mirror'
 import { useLastApply, useLastMirror, useNow, useSavedAt, useWatcherTick } from '@/views/use-last-apply'
 import { guardWrites } from '@/policy/write-guard'
 import { noteWrites, watcherHealth, watcherNeedsAttention } from '@/policy/watcher'
-import { saveTargetWords } from '@/policy/working-mode'
-import { WorkingModeContext } from '@/views/working-mode-context'
+import { folderOfPolicy, saveTargetWords } from '@/policy/working-mode'
+import { FolderPathContext, useFolderPathState, WorkingModeContext } from '@/views/working-mode-context'
 import { linksOf, loadPolicy, type LoadedGpo, type LoadedLinkOrder } from '@/policy/load'
 import { LinkDraftBar } from '@/views/draft-footer'
 import type { ReportBase } from '@/policy/draft-rows'
@@ -46,6 +46,7 @@ import type { PolicySource } from '@/policy/source'
 import { Muted, Note } from '@/views/common'
 import type { Selection } from '@/views/selection'
 import { GpoView } from '@/views/gpo-view'
+import { ReferenceView } from '@/views/reference-view'
 import { useSettingsRows } from '@/views/settings-rows'
 import { SettingsSearch, type ItemPick } from '@/views/settings-search'
 import { BlueprintsView, BlueprintView, ConvertDialog, ImportDialog } from '@/views/blueprint-view'
@@ -72,7 +73,7 @@ import { NewGpoDialog, RenameDialog } from '@/views/new-gpo'
 import { RenameDefinitionDialog } from '@/views/rename-definition'
 import { RetireGpoDialog } from '@/views/retire-gpo'
 import { setValues, valueAt } from '@/policy/edit'
-import { describeStatus, type GpoStatus } from '@/policy/status'
+import { describeStatus, statusOf, type GpoStatus } from '@/policy/status'
 import { keepBase, keptBase } from '@/views/report-bases'
 import { ModelingView, type OpenModeling } from '@/views/modeling-view'
 import { DriftView, type ExamplePlan, type OpenPlan } from '@/views/drift-view'
@@ -473,6 +474,10 @@ function Studio({
   })
   const lastMirror = useLastMirror(repo.source, repo.key, mirror)
   const lastApply = useLastApply(repo.source, repo.key, folderMode) ?? query.data?.lastApply ?? { state: 'missing' }
+  // The folder's full path for pasted commands: typed in this browser, else where the last apply ran (decision 576).
+  const lastRun =
+    lastApply.state === 'ok' && lastApply.value.Result?.Result === 'Run' ? lastApply.value.Result : undefined
+  const folderPath = useFolderPathState(repo.key, lastRun ? folderOfPolicy(lastRun.Path) : '')
   // Every tick of the watcher, quiet ones included, so a stopped one shows within minutes (R20, D66).
   const tick = useWatcherTick(repo.source, repo.key, folderMode)
   const domain = policy?.scopes.find((s) => s.isDomain)
@@ -657,7 +662,7 @@ function Studio({
     return (
       <GpoMenuItems
         g={g}
-        status={(valueAt(text, '$.status') as GpoStatus | undefined) ?? g.gpo.status}
+        status={(valueAt(text, '$.status') as GpoStatus | undefined) ?? statusOf(g.gpo)}
         canWrite={!!repo.source.write}
         edit={() => setSel({ kind: 'gpo', definition })}
         setStatus={(status) => {
@@ -763,7 +768,9 @@ function Studio({
     switch (current.kind) {
       case 'gpo': {
         const g = policy.gpos.find((x) => x.definition === current.definition)
-        return g ? (
+        return g?.gpo.reference ? (
+          <ReferenceView key={g.definition} policy={policy} g={g} go={setSel} plan={plan} />
+        ) : g ? (
           <GpoView
             key={g.definition}
             policy={policy}
@@ -890,292 +897,294 @@ function Studio({
 
   return (
     <WorkingModeContext.Provider value={mirror ? 'mirror' : workingMode}>
-      <div className="bg-canvas flex h-screen flex-col">
-        <SuiteBar theme={theme}>
-          {/* The folder, and whether Save writes to it, in one chip; the tooltip says what Save does. */}
-          <span
-            className="flex cursor-default items-center gap-1.5 rounded-md bg-white/15 px-2 py-1 text-sm"
-            title={
-              repo.source.write
-                ? saveTargetWords(repo.source.name, mirror ? 'mirror' : workingMode)
-                : `${repo.source.name}: read only. The Studio reads this folder and writes nothing.`
-            }
-          >
-            <FolderOpen20Regular className="size-4" />
-            {repo.source.name}
-            {!repo.source.write && <LockClosed16Regular className="size-3.5" aria-label="Read only" />}
-          </span>
-          {head && repo.source.write && !folderMode && (
+      <FolderPathContext.Provider value={folderPath}>
+        <div className="bg-canvas flex h-screen flex-col">
+          <SuiteBar theme={theme}>
+            {/* The folder, and whether Save writes to it, in one chip; the tooltip says what Save does. */}
             <span
-              className="rounded-md bg-white/15 px-2 py-1 text-sm"
-              title="The clone's branch, read when the folder was loaded."
-            >
-              {branchLabel(head)}
-            </span>
-          )}
-          {folderMode && (
-            <ApplyChip
-              watching={watching}
-              onClick={() =>
-                watcherNeedsAttention(watching.health)
-                  ? setShowSetup(true)
-                  : domain
-                    ? setSel({ kind: 'scope', dn: domain.dn, focus: { note: '', tab: 'details', n: Date.now() } })
-                    : setShowApply(true)
+              className="flex cursor-default items-center gap-1.5 rounded-md bg-white/15 px-2 py-1 text-sm"
+              title={
+                repo.source.write
+                  ? saveTargetWords(repo.source.name, mirror ? 'mirror' : workingMode)
+                  : `${repo.source.name}: read only. The Studio reads this folder and writes nothing.`
               }
-            />
-          )}
-          {showApply && query.data && (
-            <WorkingModeDialog settings={query.data.settings} watching={watching} close={() => setShowApply(false)} />
-          )}
-          {showSetup && (
-            <WatcherSetupDialog
-              watching={watching}
-              settings={query.data?.settings ?? { state: 'missing' }}
-              sourceName={repo.source.name}
-              close={() => setShowSetup(false)}
-            />
-          )}
-          <div className="flex flex-1 justify-center">
-            {policy && (
-              <TreeSearch
-                policy={policy}
-                pick={(to, show) => {
-                  setSel(to)
-                  setReveal({ ...show, n: Date.now() })
-                }}
+            >
+              <FolderOpen20Regular className="size-4" />
+              {repo.source.name}
+              {!repo.source.write && <LockClosed16Regular className="size-3.5" aria-label="Read only" />}
+            </span>
+            {head && repo.source.write && !folderMode && (
+              <span
+                className="rounded-md bg-white/15 px-2 py-1 text-sm"
+                title="The clone's branch, read when the folder was loaded."
+              >
+                {branchLabel(head)}
+              </span>
+            )}
+            {folderMode && (
+              <ApplyChip
+                watching={watching}
+                onClick={() =>
+                  watcherNeedsAttention(watching.health)
+                    ? setShowSetup(true)
+                    : domain
+                      ? setSel({ kind: 'scope', dn: domain.dn, focus: { note: '', tab: 'details', n: Date.now() } })
+                      : setShowApply(true)
+                }
               />
             )}
-          </div>
-          {repo.source.write && policy && !policy.empty && (
-            <SuiteButton label="New GPO" onClick={() => setCreating({})}>
-              <Add20Regular /> New GPO
-            </SuiteButton>
-          )}
-          <SuiteButton label="Read the folder again" onClick={onReload}>
-            <ArrowClockwise20Regular />
-          </SuiteButton>
-          <SuiteButton label="Change folder" onClick={onClose}>
-            <FolderOpen24Regular /> Change folder
-          </SuiteButton>
-        </SuiteBar>
-        {mirror && <MirrorPanel last={lastMirror} />}
-        {cloneChange && (
-          <div role="alert" className="bg-warn-tint text-warn flex items-center gap-3 px-4 py-2 text-sm">
-            <span className="flex-1">
-              The clone changed outside the Studio ({cloneChange}). Reload to see it; unsaved drafts are lost.
-            </span>
-            <button type="button" className="rounded border border-current px-3 py-1 font-medium" onClick={onReload}>
-              Reload
-            </button>
-          </div>
-        )}
-        <div className="bg-pane flex min-h-0 flex-1">
-          <nav className="mr-2 flex w-[280px] shrink-0 flex-col">
-            <div className="scroll-quiet flex-1 py-3 pl-2">
-              {policy && current && (
-                <PolicyTree
+            {showApply && query.data && (
+              <WorkingModeDialog settings={query.data.settings} watching={watching} close={() => setShowApply(false)} />
+            )}
+            {showSetup && (
+              <WatcherSetupDialog
+                watching={watching}
+                settings={query.data?.settings ?? { state: 'missing' }}
+                sourceName={repo.source.name}
+                close={() => setShowSetup(false)}
+              />
+            )}
+            <div className="flex flex-1 justify-center">
+              {policy && (
+                <TreeSearch
                   policy={policy}
-                  sel={current}
-                  setSel={setSel}
-                  reveal={reveal}
-                  menus={{
-                    gpo: gpoMenu,
-                    scope: scopeMenu,
-                    folder: folderMenu,
-                    blueprint: blueprintMenu,
-                    wmiFilter: wmiFilterMenu,
+                  pick={(to, show) => {
+                    setSel(to)
+                    setReveal({ ...show, n: Date.now() })
                   }}
-                  unsaved={unsaved}
-                  modeling={
-                    modeling && {
-                      count: modeling.report.Gpo.filter((g) => g.Applies).length,
-                      bad: modeling.report.Refusal !== null,
-                    }
-                  }
-                  changes={changes.data?.ok ? changes.data.changes.length : undefined}
-                  drift={
-                    plan && {
-                      count: plan.run.Drift.filter((d) => d.Action !== 'Import').length,
-                      bad: plan.run.Outcome === 'Refused' || plan.run.Outcome === 'PartialApply',
-                    }
-                  }
                 />
               )}
             </div>
-            <div className="text-muted-foreground px-4 py-2 text-[11px]">
-              GPOHammer {gpohammerVersion} · catalog {catalogVersion}
+            {repo.source.write && policy && !policy.empty && (
+              <SuiteButton label="New GPO" onClick={() => setCreating({})}>
+                <Add20Regular /> New GPO
+              </SuiteButton>
+            )}
+            <SuiteButton label="Read the folder again" onClick={onReload}>
+              <ArrowClockwise20Regular />
+            </SuiteButton>
+            <SuiteButton label="Change folder" onClick={onClose}>
+              <FolderOpen24Regular /> Change folder
+            </SuiteButton>
+          </SuiteBar>
+          {mirror && <MirrorPanel last={lastMirror} />}
+          {cloneChange && (
+            <div role="alert" className="bg-warn-tint text-warn flex items-center gap-3 px-4 py-2 text-sm">
+              <span className="flex-1">
+                The clone changed outside the Studio ({cloneChange}). Reload to see it; unsaved drafts are lost.
+              </span>
+              <button type="button" className="rounded border border-current px-3 py-1 font-medium" onClick={onReload}>
+                Reload
+              </button>
             </div>
-          </nav>
-          <main className="flex min-w-0 flex-1 flex-col">
-            {policy && !policy.empty ? (
-              detail()
-            ) : (
-              <div className="bg-background mt-2 mr-2 mb-2 flex-1 space-y-3 rounded-xl p-6">
-                {query.isPending && <Muted>Reading {repo.source.name}…</Muted>}
-                {query.isError && <Note tone="bad">Could not read the folder: {String(query.error)}</Note>}
-                {policy?.empty && (
-                  <Note tone="warn">
-                    There is no <span className="font-semibold">policy/</span> folder in {repo.source.name}. Pick the
-                    root of a clone of the policy repo.
-                  </Note>
+          )}
+          <div className="bg-pane flex min-h-0 flex-1">
+            <nav className="mr-2 flex w-[280px] shrink-0 flex-col">
+              <div className="scroll-quiet flex-1 py-3 pl-2">
+                {policy && current && (
+                  <PolicyTree
+                    policy={policy}
+                    sel={current}
+                    setSel={setSel}
+                    reveal={reveal}
+                    menus={{
+                      gpo: gpoMenu,
+                      scope: scopeMenu,
+                      folder: folderMenu,
+                      blueprint: blueprintMenu,
+                      wmiFilter: wmiFilterMenu,
+                    }}
+                    unsaved={unsaved}
+                    modeling={
+                      modeling && {
+                        count: modeling.report.Gpo.filter((g) => g.Applies).length,
+                        bad: modeling.report.Refusal !== null,
+                      }
+                    }
+                    changes={changes.data?.ok ? changes.data.changes.length : undefined}
+                    drift={
+                      plan && {
+                        count: plan.run.Drift.filter((d) => d.Action !== 'Import').length,
+                        bad: plan.run.Outcome === 'Refused' || plan.run.Outcome === 'PartialApply',
+                      }
+                    }
+                  />
                 )}
               </div>
-            )}
-          </main>
-        </div>
-        {renaming && policy && (
-          <RenameDialog
-            policy={policy}
-            g={renaming}
-            text={drafts[renaming.definition] ?? renaming.text}
-            close={() => setRenaming(undefined)}
-            renamed={(text) => {
-              changeGpo(renaming, text, 'Renamed the GPO in the draft.')
-              setRenaming(undefined)
-              setSel({
-                kind: 'gpo',
-                definition: renaming.definition,
-                focus: { entry: '$.name', node: 'gpo.details', n: Date.now(), note: 'Renamed the GPO in the draft.' },
-              })
-            }}
-          />
-        )}
-        {renamingDefinition && policy && (
-          <RenameDefinitionDialog
-            policy={policy}
-            source={repo.source}
-            g={renamingDefinition}
-            draft={drafts[renamingDefinition.definition]}
-            close={() => setRenamingDefinition(undefined)}
-            renamed={(definition) => {
-              const old = renamingDefinition.definition
-              void query.refetch().then(() => {
-                setRenamingDefinition(undefined)
-                setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== old)))
-                setSel({ kind: 'gpo', definition })
-                setReveal({ node: `gpo|${definition}`, open: ['gpos'], n: Date.now() })
-              })
-            }}
-          />
-        )}
-        {retiring && policy && (
-          <RetireGpoDialog
-            policy={policy}
-            source={repo.source}
-            g={retiring}
-            draft={drafts[retiring.definition]}
-            close={() => setRetiring(undefined)}
-            retired={(definition) => {
-              void query.refetch().then(() => {
-                setRetiring(undefined)
-                setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== definition)))
-                if (domain) setSel({ kind: 'scope', dn: domain.dn })
-                else setSel({ kind: 'gpos' })
-              })
-            }}
-          />
-        )}
-        {converting && policy && (
-          <ConvertDialog g={converting} policy={policy} source={repo.source} close={() => setConverting(undefined)} />
-        )}
-        {wmiDialog && policy && repo.source && (
-          <WmiFilterDialog
-            key={wmiDialog.kind}
-            policy={policy}
-            source={repo.source}
-            mode={wmiDialog}
-            close={() => setWmiDialog(undefined)}
-            saved={(definition) =>
-              void query.refetch().then(() => {
-                setWmiDialog(undefined)
-                setSel({ kind: 'wmi', definition })
-                setReveal({ node: `wmi|${definition}`, open: ['wmi'], n: Date.now() })
-              })
-            }
-          />
-        )}
-        {importing && policy && (
-          <ImportDialog b={importing} policy={policy} source={repo.source} close={() => setImporting(undefined)} />
-        )}
-        {creating && policy && (
-          <NewGpoDialog
-            policy={policy}
-            source={repo.source}
-            from={creating.from}
-            at={creating.at && scopeName(creating.at)}
-            close={() => setCreating(false)}
-            created={(definition) => {
-              const at = creating.at
-              void query.refetch().then(() => {
-                setCreating(false)
-                if (at) {
-                  changeLinks(
-                    at,
-                    (t) => addLink(t, definition),
-                    `Created the GPO and linked it here, last, in the draft.`,
-                  )
-                  setReveal({ node: `${at}|${definition}`, open: [at], n: Date.now() })
-                  return
-                }
-                setSel({ kind: 'gpo', definition })
-                setReveal({ node: `gpo|${definition}`, open: ['gpos'], n: Date.now() })
-              })
-            }}
-          />
-        )}
-        {linking && policy && (
-          <LinkGpoDialog
-            policy={policy}
-            at={scopeName(linking)}
-            linked={new Set(findScope(policy.scopes, linking)?.item?.order.links.map((l) => linkKey(l)))}
-            close={() => setLinking(undefined)}
-            link={(definition) => {
-              changeLinks(
-                linking,
-                (t) => addLink(t, definition),
-                `Linked ${gpoName(definition)} here, last, in the draft.`,
-              )
-              setLinking(undefined)
-              setReveal({ node: `${linking}|${definition}`, open: [linking], n: Date.now() })
-            }}
-          />
-        )}
-        {finding && policy && (
-          <SettingsSearch
-            close={() => setFinding(undefined)}
-            start={finding.start}
-            source={repo}
-            accounts={accounts}
-            gpo={
-              openGpo && {
-                g: openGpo,
-                rows: shownRows,
-                text: openText!,
+              <div className="text-muted-foreground px-4 py-2 text-[11px]">
+                GPOHammer {gpohammerVersion} · catalog {catalogVersion}
+              </div>
+            </nav>
+            <main className="flex min-w-0 flex-1 flex-col">
+              {policy && !policy.empty ? (
+                detail()
+              ) : (
+                <div className="bg-background mt-2 mr-2 mb-2 flex-1 space-y-3 rounded-xl p-6">
+                  {query.isPending && <Muted>Reading {repo.source.name}…</Muted>}
+                  {query.isError && <Note tone="bad">Could not read the folder: {String(query.error)}</Note>}
+                  {policy?.empty && (
+                    <Note tone="warn">
+                      There is no <span className="font-semibold">policy/</span> folder in {repo.source.name}. Pick the
+                      root of a clone of the policy repo.
+                    </Note>
+                  )}
+                </div>
+              )}
+            </main>
+          </div>
+          {renaming && policy && (
+            <RenameDialog
+              policy={policy}
+              g={renaming}
+              text={drafts[renaming.definition] ?? renaming.text}
+              close={() => setRenaming(undefined)}
+              renamed={(text) => {
+                changeGpo(renaming, text, 'Renamed the GPO in the draft.')
+                setRenaming(undefined)
+                setSel({
+                  kind: 'gpo',
+                  definition: renaming.definition,
+                  focus: { entry: '$.name', node: 'gpo.details', n: Date.now(), note: 'Renamed the GPO in the draft.' },
+                })
+              }}
+            />
+          )}
+          {renamingDefinition && policy && (
+            <RenameDefinitionDialog
+              policy={policy}
+              source={repo.source}
+              g={renamingDefinition}
+              draft={drafts[renamingDefinition.definition]}
+              close={() => setRenamingDefinition(undefined)}
+              renamed={(definition) => {
+                const old = renamingDefinition.definition
+                void query.refetch().then(() => {
+                  setRenamingDefinition(undefined)
+                  setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== old)))
+                  setSel({ kind: 'gpo', definition })
+                  setReveal({ node: `gpo|${definition}`, open: ['gpos'], n: Date.now() })
+                })
+              }}
+            />
+          )}
+          {retiring && policy && (
+            <RetireGpoDialog
+              policy={policy}
+              source={repo.source}
+              g={retiring}
+              draft={drafts[retiring.definition]}
+              close={() => setRetiring(undefined)}
+              retired={(definition) => {
+                void query.refetch().then(() => {
+                  setRetiring(undefined)
+                  setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== definition)))
+                  if (domain) setSel({ kind: 'scope', dn: domain.dn })
+                  else setSel({ kind: 'gpos' })
+                })
+              }}
+            />
+          )}
+          {converting && policy && (
+            <ConvertDialog g={converting} policy={policy} source={repo.source} close={() => setConverting(undefined)} />
+          )}
+          {wmiDialog && policy && repo.source && (
+            <WmiFilterDialog
+              key={wmiDialog.kind}
+              policy={policy}
+              source={repo.source}
+              mode={wmiDialog}
+              close={() => setWmiDialog(undefined)}
+              saved={(definition) =>
+                void query.refetch().then(() => {
+                  setWmiDialog(undefined)
+                  setSel({ kind: 'wmi', definition })
+                  setReveal({ node: `wmi|${definition}`, open: ['wmi'], n: Date.now() })
+                })
               }
-            }
-            go={({ entry: e }) => {
-              if (!openGpo) return
-              setSel({
-                kind: 'gpo',
-                definition: openGpo.definition,
-                focus: { entry: e.id, node: e.node, n: Date.now() },
-              })
-              setFinding(undefined)
-            }}
-            edit={({ entry: e }, text, note, item) => {
-              if (!openGpo) return
-              changeGpo(openGpo, text, note ?? 'Changed a setting in the draft.')
-              setSel({
-                kind: 'gpo',
-                definition: openGpo.definition,
-                focus: { entry: e.id, node: e.node, n: Date.now(), note, item },
-              })
-              setFinding(undefined)
-            }}
-          />
-        )}
-      </div>
+            />
+          )}
+          {importing && policy && (
+            <ImportDialog b={importing} policy={policy} source={repo.source} close={() => setImporting(undefined)} />
+          )}
+          {creating && policy && (
+            <NewGpoDialog
+              policy={policy}
+              source={repo.source}
+              from={creating.from}
+              at={creating.at && scopeName(creating.at)}
+              close={() => setCreating(false)}
+              created={(definition) => {
+                const at = creating.at
+                void query.refetch().then(() => {
+                  setCreating(false)
+                  if (at) {
+                    changeLinks(
+                      at,
+                      (t) => addLink(t, definition),
+                      `Created the GPO and linked it here, last, in the draft.`,
+                    )
+                    setReveal({ node: `${at}|${definition}`, open: [at], n: Date.now() })
+                    return
+                  }
+                  setSel({ kind: 'gpo', definition })
+                  setReveal({ node: `gpo|${definition}`, open: ['gpos'], n: Date.now() })
+                })
+              }}
+            />
+          )}
+          {linking && policy && (
+            <LinkGpoDialog
+              policy={policy}
+              at={scopeName(linking)}
+              linked={new Set(findScope(policy.scopes, linking)?.item?.order.links.map((l) => linkKey(l)))}
+              close={() => setLinking(undefined)}
+              link={(definition) => {
+                changeLinks(
+                  linking,
+                  (t) => addLink(t, definition),
+                  `Linked ${gpoName(definition)} here, last, in the draft.`,
+                )
+                setLinking(undefined)
+                setReveal({ node: `${linking}|${definition}`, open: [linking], n: Date.now() })
+              }}
+            />
+          )}
+          {finding && policy && (
+            <SettingsSearch
+              close={() => setFinding(undefined)}
+              start={finding.start}
+              source={repo}
+              accounts={accounts}
+              gpo={
+                openGpo && {
+                  g: openGpo,
+                  rows: shownRows,
+                  text: openText!,
+                }
+              }
+              go={({ entry: e }) => {
+                if (!openGpo) return
+                setSel({
+                  kind: 'gpo',
+                  definition: openGpo.definition,
+                  focus: { entry: e.id, node: e.node, n: Date.now() },
+                })
+                setFinding(undefined)
+              }}
+              edit={({ entry: e }, text, note, item) => {
+                if (!openGpo) return
+                changeGpo(openGpo, text, note ?? 'Changed a setting in the draft.')
+                setSel({
+                  kind: 'gpo',
+                  definition: openGpo.definition,
+                  focus: { entry: e.id, node: e.node, n: Date.now(), note, item },
+                })
+                setFinding(undefined)
+              }}
+            />
+          )}
+        </div>
+      </FolderPathContext.Provider>
     </WorkingModeContext.Provider>
   )
 }

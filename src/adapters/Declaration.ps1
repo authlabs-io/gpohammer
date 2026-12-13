@@ -1017,12 +1017,20 @@ $script:DeclarationObject = {
     [CmdletBinding()]
     param ([object]$Entry)
 
+    $held = $null
+
+    if ($Entry.Content -is [System.Collections.IDictionary] -and $Entry.Content.Contains('reference')) {
+        $held = $Entry.Content['reference']
+    }
+
     [pscustomobject]@{
         PSTypeName = 'GpoHammer.Declaration'
         Path       = $Entry.Path
         Kind       = $Entry.Content['kind']
         Name       = [System.IO.Path]::GetFileNameWithoutExtension($Entry.Path)
         Content    = $Entry.Content
+        # The reference block of a reference GPO; null for a managed GPO and the other kinds.
+        Reference  = $held
     }
 }
 

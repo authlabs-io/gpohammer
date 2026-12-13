@@ -417,8 +417,8 @@ $script:PreferenceFileEngineHeldCommon = {
 
     $disabled = & $value -Name 'disabled'
 
-    if ($null -ne $disabled -and $disabled -cne '1') {
-        & $Refuse -Text "has disabled '$disabled'; only 1 is captured, and absent for enabled"
+    if ($null -ne $disabled -and $disabled -cnotin '0', '1') {
+        & $Refuse -Text "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled"
     }
 
     if ($flags['removePolicy'] -and $Action -cne 'replace') {

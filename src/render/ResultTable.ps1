@@ -51,6 +51,55 @@ $script:ResultTableCount = {
     if ($Count -eq 1) { "1 $Noun" } else { "$Count ${Noun}s" }
 }
 
+# A run result's reference GPOs (decision 572 item 8): none for a result made without the list.
+$script:ResultTableReferenceRow = {
+    [CmdletBinding()]
+    param ([object]$Result)
+
+    $found = $Result.PSObject.Properties['Reference']
+
+    if ($null -ne $found) {
+        @($found.Value | Where-Object -FilterScript { $null -ne $_ })
+    }
+}
+
+# The summary line every run carries: how many references, and how many of each kind.
+$script:ResultTableReferenceSummary = {
+    [CmdletBinding()]
+    param ([object[]]$Row)
+
+    $refused = @($Row | Where-Object -Property Kind -CEQ -Value 'refused').Count
+    $chosen = @($Row | Where-Object -Property Kind -CEQ -Value 'chosen').Count
+    "References: $($Row.Count) ($refused refused, $chosen chosen)"
+}
+
+# One reference's lines: its kind and name, then its parts or note, version and date, then each notice.
+$script:ResultTableReferenceLine = {
+    [CmdletBinding()]
+    param ([object]$Row)
+
+    "[$($Row.Kind.ToUpperInvariant())] $($Row.Name)  $($Row.Definition)"
+
+    foreach ($part in @($Row.Part)) {
+        "$($part.Part) at $($part.At): $($part.Reason)"
+    }
+
+    if (-not [string]::IsNullOrEmpty($Row.Note)) {
+        "note: $($Row.Note)"
+    }
+
+    $date = ''
+
+    if (-not [string]::IsNullOrEmpty($Row.Date)) {
+        $date = "; refused $($Row.Date) by GPOHammer $($Row.By)"
+    }
+
+    "version user $($Row.User), computer $($Row.Computer)$date"
+
+    foreach ($notice in @($Row.Notice)) {
+        "$($notice.Code): $($notice.Text)"
+    }
+}
 # A GUID as SYSVOL and the bindings file spell it.
 $script:ResultTableBraced = {
     [CmdletBinding()]
@@ -790,7 +839,7 @@ $script:ResultTableDrift = {
                 $value = $policy.Value
             } elseif ($one.Part -like '*.certificates' -and $one.Subject -ceq 'key-only records') {
                 $value = @(& $script:ResultTableKeyOnly -HeldKey $one.Current -WantedKey $one.Desired)
-            } elseif (-not (($one.Part -eq '(gpo)' -and $one.Action -eq 'Add') -or
+            } elseif (-not (($one.Part -eq '(gpo)' -and $one.Action -in 'Add', 'Unbind') -or
                     ($one.Part -in '(gpo)', '(wmi-filter)' -and $one.Action -eq 'Remove'))) {
                 $current = & $script:ResultTableValue -Part $one.Part -Value $one.Current
                 $desired = & $script:ResultTableValue -Part $one.Part -Value $one.Desired
@@ -1143,6 +1192,22 @@ function ConvertTo-ResultTable {
                     $braced = & $script:ResultTableBraced -Id $one.Id
                     $heading = & $script:ResultTableHeading -Item $one
                     "$script:ResultTableIndent$heading$script:ResultTableArrow'$($one.Name)'  $braced"
+                }
+            }
+
+            # Decision 572 item 8: the summary on every run, then each reference; references are not drift.
+            $referenceRow = @(& $script:ResultTableReferenceRow -Result $RunResult)
+            ''
+            & $script:ResultTableReferenceSummary -Row $referenceRow
+
+            if ($referenceRow.Count -gt 0) {
+                foreach ($one in $referenceRow) {
+                    $lines = @(& $script:ResultTableReferenceLine -Row $one)
+                    "$script:ResultTableIndent$($lines[0])"
+
+                    foreach ($line in $lines[1..($lines.Count - 1)]) {
+                        "$script:ResultTableDetail$line"
+                    }
                 }
             }
         }

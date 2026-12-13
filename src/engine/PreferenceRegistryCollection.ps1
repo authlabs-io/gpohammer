@@ -255,8 +255,8 @@ function Get-PreferenceRegistryCollection {
 
             $disabled = & $script:PreferenceRegistryCollectionValue -Node $node -Name 'disabled'
 
-            if ($null -ne $disabled -and $disabled -cne '1') {
-                & $refuse -Text "has disabled '$disabled'; only 1 is captured, and absent for enabled"
+            if ($null -ne $disabled -and $disabled -cnotin '0', '1') {
+                & $refuse -Text "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled"
             }
 
             $userContext = & $script:PreferenceRegistryCollectionValue -Node $node -Name 'userContext'

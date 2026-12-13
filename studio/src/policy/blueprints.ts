@@ -10,6 +10,7 @@ import { isMap, isScalar, parseDocument, stringify } from 'yaml'
 import type { GpoBlueprint } from '@/generated/blueprint'
 import type { BlueprintError } from './blueprint-check'
 import type { SavedReport } from './report'
+import type { WorkingMode } from './working-mode'
 
 export const BLUEPRINTS = 'blueprints'
 
@@ -161,6 +162,22 @@ export const requestSlug = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'gpo'
+
+/**
+ * Why this folder offers the command alone, with no Save request, or undefined when a workflow
+ * carries out a request (GPOHammer decision 576). Only the git workflows read `requests/`: in folder
+ * mode the watcher applies `policy/` alone, and a mirror never writes the domain.
+ */
+export function noRequestWords(mode: WorkingMode | 'mirror' | undefined): string | undefined {
+  if (mode === 'folder')
+    return (
+      'Run it in PowerShell 7 on a machine in the domain: in folder mode nothing reads a saved request, as the ' +
+      'blueprint-requests workflow runs only in a git working mode.'
+    )
+  if (mode === 'mirror')
+    return 'Run it in PowerShell 7 on a machine in the domain: a mirror folder has no workflow to read a saved request.'
+  return undefined
+}
 
 /** The request file an import is saved as. */
 export const importRequestPath = (name: string) => `${REQUESTS}/import-${requestSlug(name)}.yaml`

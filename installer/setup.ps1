@@ -126,6 +126,11 @@
     keeps one mirror of a domain, so without this switch setup refuses (exit 4), or asks when it can. Refused
     without a Mirror.
 
+.PARAMETER DoNotManageUnlinked
+    Not recommended. The domain import then keeps every GPO that no OU, site or domain links, enabled or
+    disabled, as a chosen reference GPO: plan tracks it, and apply never writes it. Without the switch an
+    unlinked GPO is managed like any other. It does nothing when the domain is already imported.
+
 .PARAMETER NonInteractive
     Never ask: a missing -WorkingMode or -Path is refused.
 
@@ -234,6 +239,10 @@ param (
     # Move the mirror's task from another folder to this one.
     [Parameter()]
     [switch]$ReplaceMirrorTask,
+
+    # Make every GPO that no OU, site or domain links a chosen reference GPO.
+    [Parameter()]
+    [switch]$DoNotManageUnlinked,
 
     # Never ask.
     [Parameter()]
@@ -417,13 +426,18 @@ begin {
             $refusalPath
         }
         ImportDomain   = {
-            param ([string]$Path, [string]$Server, [string]$Domain)
+            param ([string]$Path, [string]$Server, [string]$Domain, [switch]$DoNotManageUnlinked)
 
             # Quiet: the module's "-OverridePdcEmulator: reading and writing ..." line repeats what setup
             # already said under "Working in" (decision 468).
             $importArgs = @{
                 Path = $Path; Domain = $Domain; OverridePdcEmulator = $Server; InformationAction = 'Ignore'
             }
+
+            if ($DoNotManageUnlinked) {
+                $importArgs['DoNotManageUnlinked'] = $true
+            }
+
             Import-DeclarationSet @importArgs
         }
         # Imports one GPO again into the existing policy folder, replacing its definition (decision 522).
@@ -1798,9 +1812,17 @@ begin {
 
     # One refusal file row: the GPO or WMI filter, and what the refusal knows of the setting. Path,
     # value and what is allowed are filled only where the refusal carries them; Reason is its message,
-    # without the leading "GPO '<name>' {<GUID>}: " that the Name and GUID columns already give.
+    # without the leading "GPO '<name>' {<GUID>}: " that the Name and GUID columns already give. A refused
+    # part of a GPO (decision 572 item 5) leads its Reason, which is then the import's own for that part.
     $refusalRow = {
-        param ([string]$RowKind, [string]$RowName, [object]$RowId, [object]$RowError)
+        param ([string]$RowKind, [string]$RowName, [object]$RowId, [object]$RowError, [string]$RowPart = '',
+            [object]$RowReason = $null)
+
+        $reasonText = $RowError.Message -replace "^(GPO|WMI filter) '.*?' \{[0-9A-Fa-f-]+\}: ", ''
+
+        if ($RowPart.Length -gt 0) {
+            $reasonText = "${RowPart}: $(if ($null -ne $RowReason) { $RowReason } else { $reasonText })"
+        }
 
         $known = @($RowError.PSObject.Properties.Name)
         $fieldOf = {
@@ -1832,7 +1854,7 @@ begin {
             'Category'          = & $fieldOf -Field 'Category'
             'Policy Path'       = & $fieldOf -Field 'Path'
             'Policy Value'      = & $fieldOf -Field 'Given'
-            'Reason'            = $RowError.Message -replace "^(GPO|WMI filter) '.*?' \{[0-9A-Fa-f-]+\}: ", ''
+            'Reason'            = $reasonText
             'Proposed Solution' = $solutionText
         }
     }
@@ -1842,6 +1864,32 @@ begin {
     $refusalList = {
         param ([object]$Result)
 
+        $rows = @()
+        $referenceRow = @()
+
+        # A refused GPO of an import that succeeded is a refused reference GPO (decision 572 item 5): its
+        # parts are rows, as a refused import's are. A chosen reference was not refused.
+        if ($null -ne $Result -and $Result.PSObject.Properties.Name -contains 'Reference') {
+            $referenceRow = @(foreach ($reference in @($Result.Reference | Where-Object -FilterScript {
+                            $_.Kind -ceq 'refused' })) {
+                    $partList = @($reference.Part)
+
+                    if ($partList.Count -eq 0) {
+                        $partList = @([pscustomobject]@{ Part = ''; At = ''; Reason = '' })
+                    }
+
+                    foreach ($refusedPart in $partList) {
+                        $partError = [pscustomobject]@{ Message = [string]$refusedPart.Reason }
+                        $partArgs = @{
+                            RowKind = 'GPO'; RowName = $reference.DisplayName; RowId = $reference.Id
+                            RowError = $partError; RowPart = [string]$refusedPart.Part
+                            RowReason = [string]$refusedPart.Reason
+                        }
+                        & $refusalRow @partArgs
+                    }
+                })
+        }
+
         if ($null -ne $Result -and $Result.PSObject.Properties.Name -contains 'Outcome' -and
             $Result.Outcome -eq 'Refused') {
             $refusalError = $null
@@ -1850,12 +1898,21 @@ begin {
                 $refusalError = $Result.Refusal.Exception
             }
 
-            $rows = @()
-
             if ($null -ne $refusalError -and $refusalError.Data.Contains('GpoHammer.ImportRefusal')) {
                 $rows = @(foreach ($entry in @($refusalError.Data['GpoHammer.ImportRefusal'])) {
-                        & $refusalRow -RowKind $entry.Kind -RowName $entry.Name -RowId $entry.Id -RowError (
-                            $entry.Exception)
+                        $rowArgs = @{
+                            RowKind  = $entry.Kind
+                            RowName  = $entry.Name
+                            RowId    = $entry.Id
+                            RowError = $entry.Exception
+                            RowPart  = [string]$entry.PSObject.Properties['Part']?.Value
+                        }
+
+                        if ($null -ne $entry.PSObject.Properties['Reason']) {
+                            $rowArgs['RowReason'] = $entry.Reason
+                        }
+
+                        & $refusalRow @rowArgs
                     })
             } else {
                 $alone = $Result.Refusal
@@ -1866,7 +1923,11 @@ begin {
 
                 $rows = @(& $refusalRow -RowKind '' -RowName '' -RowId $null -RowError $alone)
             }
+        }
 
+        $rows = @($rows) + @($referenceRow)
+
+        if ($rows.Count -gt 0) {
             $listPath = & $ops['RefusalFile'] -Row $rows
             & $say -Tone 'Attention' -SayText "Every refusal is listed, one per row, in $listPath"
         }
@@ -2698,7 +2759,10 @@ process {
             if ($importRuns) {
                 $importTotal = & $ops['GpoCount'] -Server $readServer
                 $stepLine.Add("Import the domain $domainName into ${checkPolicy}: every GPO ($importTotal), WMI " +
-                    'filter, link order and the scopes file. This can take several minutes.')
+                    'filter, link order and the scopes file. This can take several minutes.' + $(
+                        if ($DoNotManageUnlinked.IsPresent) {
+                            ' Every unlinked GPO is kept as a chosen reference GPO, not managed.'
+                        } else { '' }))
             }
 
             $settingsStale = -not ((& $declaredModeIn -SettingsPath $settingsPath) -ceq $checkMode) -or
@@ -3240,6 +3304,11 @@ process {
     if (& $importDone -ImportPolicy $policy) {
         & $say -Tone 'Skip' -SayText (
             'The domain is already imported (policy\gpos and policy\bindings.yaml exist); skipped.')
+
+        if ($DoNotManageUnlinked.IsPresent) {
+            & $say -Tone 'Attention' -SayText ('-DoNotManageUnlinked did nothing: the domain was already ' +
+                'imported. Set-ReferenceDefinition leaves a single GPO alone.')
+        }
     } else {
         # An apply group that already exists is written first: the import leaves the settings file's apply group
         # out of every definition, and a definition naming it is refused (2026-11-18: 209 of 212 were).
@@ -3262,7 +3331,13 @@ process {
         $gpoTotal = & $ops['GpoCount'] -Server $readServer
         & $say -Tone 'Attention' -SayText ("Importing every GPO in $domainName ($gpoTotal), with its WMI " +
             'filters and links. This can take several minutes, with nothing shown until it is done.')
-        $imported = & $ops['ImportDomain'] -Path $policy -Server $readServer -Domain $domainName
+        $importDomainArgs = @{ Path = $policy; Server = $readServer; Domain = $domainName }
+
+        if ($DoNotManageUnlinked.IsPresent) {
+            $importDomainArgs['DoNotManageUnlinked'] = $true
+        }
+
+        $imported = & $ops['ImportDomain'] @importDomainArgs
         & $refusalList -Result $imported
         & $checkResult -Result $imported -StepName 'The domain import'
         $kinds = @($imported.File | ForEach-Object -Process { $_.Kind })
@@ -3276,6 +3351,28 @@ process {
             (& $count -Number $gpoCount -Singular 'GPO definition' -Plural 'GPO definitions') + ', ' +
             (& $count -Number $filterCount -Singular 'WMI filter' -Plural 'WMI filters') + ', ' +
             $orderText + '.')
+
+        # The GPOs kept as reference GPOs: plan lists them apart and apply never writes them (decision 572).
+        $keptReference = @()
+
+        if ($imported.PSObject.Properties.Name -contains 'Reference') {
+            $keptReference = @($imported.Reference)
+        }
+
+        $refusedCount = @($keptReference | Where-Object -FilterScript { $_.Kind -ceq 'refused' }).Count
+        $chosenCount = $keptReference.Count - $refusedCount
+
+        if ($refusedCount -gt 0) {
+            $refusedText = & $count -Number $refusedCount -Singular 'GPO was' -Plural 'GPOs were'
+            & $say -Tone 'Attention' -SayText ("$refusedText kept as reference GPOs: setup could not " +
+                'read every part of them. Plan lists them apart; Set-ReferenceDefinition leaves one alone on ' +
+                'purpose.')
+        }
+
+        if ($chosenCount -gt 0) {
+            $chosenText = & $count -Number $chosenCount -Singular 'unlinked GPO was' -Plural 'unlinked GPOs were'
+            & $say "$chosenText left alone as chosen reference GPOs (-DoNotManageUnlinked)."
+        }
     }
 
     # Step 5.2: the settings file with the mode.

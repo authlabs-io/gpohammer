@@ -113,15 +113,24 @@ function Import-DeclarationSet {
             definitions and link orders, each by name, then the certificate files written (Kind
             certificate), then the bindings file (Kind bindings);
             Cleanup, the GpoHammer.ImportCleanup list, everything apply will change on the first
-            run; Refusal, null or the refusal record.
+            run; Reference, one GpoHammer.ImportReference (Name, Id, DisplayName, Kind, Note, Part)
+            for each reference GPO written, by definition name; Refusal, null or the refusal record.
+
+            A GPO the import cannot read is not a refusal of the import: it is written as a refused
+            reference GPO, a definition that names the GPO, the WMI filter it points at, its version
+            numbers, and each part of it that was refused (Part, At, Reason), reading on past one part to
+            the next. Plan then tracks the GPO by identity and its link order, and manages nothing else
+            of it. With -DoNotManageUnlinked, each GPO that no OU, site or domain links, enabled or
+            disabled, is written as a chosen reference GPO with the note "Unlinked when imported", and
+            is not read.
 
             Writes only into a folder that does not exist or holds no file.
             A GpoHammerException from any step is a refusal: the import returns a Refused result
-            with no files and no cleanups, and writes no error record. A GPO that cannot be imported
-            does not stop the import from checking the others: one refusal lists them all, each GPO
-            once with its first error, so a GPO with several needs another run. A failure to read
-            the domain itself stops the import there. A refusal before the write leaves the folder
-            as it was. Any other exception is a bug and passes through.
+            with no files and no cleanups, and writes no error record. What the import cannot make a
+            definition of (two GPOs or two WMI filters that make one definition name, a GPO with no
+            usable name, a link order) does not stop it from checking the rest: one refusal lists
+            them all. A failure to read the domain itself stops the import there. A refusal before the
+            write leaves the folder as it was. Any other exception is a bug and passes through.
 
             With -Gpo or -Name, imports one GPO into the existing policy/:
             Mode Gpo. It reads policy/ (Get-DeclarationSet), the domain with the link orders'
@@ -132,7 +141,10 @@ function Import-DeclarationSet {
             File lists each, Written when new, Edited when it replaced a file; Cleanup is the
             GPO's; Note names each choice between equivalent ADMX policies, where a policy the existing
             definition names is kept, and each link order whose own order differs from the domain's.
-            Refused, Precondition: a display name no GPO has, or several have.
+            Refused, Precondition: a display name no GPO has, or several have. A GPO whose definition is
+            a refused reference GPO is imported as a managed definition, its binding moving out of the
+            reference section; one whose definition is a chosen reference GPO is refused unless -Manage
+            is given.
 
             A domain import writes into a new or empty policy/, or one holding only
             policy/gpohammer.yaml: then the apply group that file names is never written into a
@@ -173,6 +185,15 @@ function Import-DeclarationSet {
             Writes each preference item in full, every field at its default included (an expanded
             definition). Left out, those fields are left out (a compact definition). Either reads
             the same to plan.
+
+        .PARAMETER DoNotManageUnlinked
+            For a domain import: writes each GPO that no OU, site or domain of the forest that can be
+            read links, enabled or disabled, as a chosen reference GPO, and does not read it. Not
+            recommended: a GPO left out is not managed. Left out, every GPO that can be read is managed.
+
+        .PARAMETER Manage
+            For one GPO: manages a GPO again that is a chosen reference GPO (left alone on purpose).
+            Without it, such a GPO is refused.
 
         .EXAMPLE
             $result = Import-DeclarationSet -Path 'C:\repos\gpo\policy'
@@ -216,7 +237,16 @@ function Import-DeclarationSet {
 
         # Every preference field written in full.
         [Parameter()]
-        [switch]$Expanded
+        [switch]$Expanded,
+
+        # Leave each GPO no OU, site or domain links alone, as a chosen reference GPO.
+        [Parameter(ParameterSetName = 'Domain')]
+        [switch]$DoNotManageUnlinked,
+
+        # Manage a GPO that is a chosen reference GPO again.
+        [Parameter(ParameterSetName = 'Gpo')]
+        [Parameter(ParameterSetName = 'Name')]
+        [switch]$Manage
     )
 
     process {
@@ -226,6 +256,7 @@ function Import-DeclarationSet {
         $file = [object[]]@()
         $cleanup = [object[]]@()
         $note = [string[]]@()
+        $reference = [object[]]@()
         $refusal = $null
 
         # The one catch that does not rethrow (ADR-0006 rules 3b and 5): a refusal becomes the
@@ -262,6 +293,20 @@ function Import-DeclarationSet {
                     & $script:DeclarationSetNamed -Snapshot $snapshot -Name $Name
                 } else {
                     $Gpo
+                }
+
+                # Decision 572 item 10: a refused reference is managed again by importing it; a chosen one,
+                # left alone on purpose, only with -Manage.
+                foreach ($pair in $existing.Bindings.Gpo.GetEnumerator()) {
+                    $heldBlock = $existing.Gpo[[string]$pair.Key].Content['reference']
+                    $isChosen = $heldBlock -is [System.Collections.IDictionary] -and
+                    $heldBlock['kind'] -ceq 'chosen'
+
+                    if ([guid]$pair.Value -eq $id -and $isChosen -and -not $Manage) {
+                        $text = "GPO '$($pair.Key)' is a chosen reference GPO, left alone on purpose; pass " +
+                        '-Manage to manage it again'
+                        throw [GpoHammerException]::new($text, 'Precondition', $script:DeclarationSetIdentityAdr)
+                    }
                 }
 
                 $binding = @(Get-Binding -DeclarationSet $existing -DomainSnapshot $snapshot)
@@ -332,8 +377,22 @@ function Import-DeclarationSet {
                 }
 
                 $snapshot = Get-DomainSnapshot -Server $server -CollectRefusal
-                $contentArgs = @{ DomainSnapshot = $snapshot; Expanded = $Expanded; ApplyGroup = $applyGroup }
+                $contentArgs = @{
+                    DomainSnapshot      = $snapshot
+                    Expanded            = $Expanded
+                    ApplyGroup          = $applyGroup
+                    DoNotManageUnlinked = $DoNotManageUnlinked
+                }
+                # Decision 572 item 5: a refused reference records the version that refused it, which is
+                # known only inside the loaded module.
+                $running = $ExecutionContext.SessionState.Module
+
+                if ($null -ne $running) {
+                    $contentArgs['ModuleVersion'] = $running.Version
+                }
+
                 $content = ConvertTo-DeclarationSet @contentArgs
+                $reference = [object[]]@($content.Reference)
 
                 # Confirmed here: a run never prompts (ADR-0006 rule 9).
                 $set = Set-DeclarationSet -Path $full -Content $content -Confirm:$false
@@ -382,6 +441,7 @@ function Import-DeclarationSet {
             File       = $file
             Cleanup    = $cleanup
             Note       = $note
+            Reference  = $reference
             Refusal    = $refusal
         }
     }

@@ -269,15 +269,54 @@ $script:TerminalUiPartTicker = {
 
     $pageToken = $View.Token
     $eachStep = $Each
+    $holdKeys = $script:TerminalUiPartHold
+    $slowMs = $script:TerminalUiPartSlowMs
     $callback = {
         if ($View.Token -ne $pageToken) {
             $false
         } else {
-            [bool](& $eachStep)
+            $wasBusy = [bool]$View.Busy
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            $again = [bool](& $eachStep)
+
+            # Keys pressed while a slow step held the screen, or while the page was busy, are not for what
+            # the page shows now.
+            if ($clock.ElapsedMilliseconds -ge $slowMs -or ($wasBusy -and -not $View.Busy)) {
+                & $holdKeys -View $View
+            }
+
+            $again
         }
     }.GetNewClosure()
     $null = [Terminal.Gui.Application]::MainLoop.AddTimeout(
         [TimeSpan]::FromMilliseconds($Milliseconds), [Func[Terminal.Gui.MainLoop, bool]]$callback)
+}
+
+# Keys typed ahead: while a step runs on the screen's thread (a page's Leave, a check, a slow tick), the
+# console keeps the keys pressed, and Terminal.Gui handles them once the step ends, on whatever page is then
+# shown. A second Enter pressed while setup checked a page went on to the next page, or past the plan into
+# the run. So for HoldMs after such a step every key is dropped; a person reading the new page does not
+# press a key that soon. SlowMs is how long a timer step must take to count.
+$script:TerminalUiPartHoldMs = 300
+$script:TerminalUiPartSlowMs = 100
+
+# Drops every key for HoldMs from now (see above).
+$script:TerminalUiPartHold = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    $View.HoldUntil = [System.DateTime]::UtcNow.AddMilliseconds($script:TerminalUiPartHoldMs).Ticks
+}
+
+# Makes Terminal.Gui drop a key while the view holds keys: called once a view's table is built, before its
+# first page. A key the guard drops reaches no control, dialogs included.
+$script:TerminalUiPartGuard = {
+    [CmdletBinding()]
+    param ([hashtable]$View)
+
+    $View.HoldUntil = [long]0
+    $guard = { [System.DateTime]::UtcNow.Ticks -lt [long]$View.HoldUntil }.GetNewClosure()
+    [Terminal.Gui.Application]::RootKeyEvent = [System.Func[Terminal.Gui.KeyEvent, bool]]$guard
 }
 
 # Turns the caller's checks into Text, Result and Detail, whether they are objects or hashtables.
@@ -534,6 +573,8 @@ $script:TerminalUiPartNext = {
 
         if ($page.ContainsKey('Leave')) {
             $problem = & $page.Leave -View $View
+            # Before the problem box, which a typed-ahead Enter would close unread.
+            & $script:TerminalUiPartHold -View $View
         }
 
         if ($problem) {
@@ -543,6 +584,8 @@ $script:TerminalUiPartNext = {
         } else {
             & $View.Show -View $View -Index ($View.Index + 1)
         }
+
+        & $script:TerminalUiPartHold -View $View
     }
 }
 
@@ -553,6 +596,7 @@ $script:TerminalUiPartBack = {
 
     if ($View.BackButton.Enabled) {
         & $View.Show -View $View -Index ($View.Index - 1)
+        & $script:TerminalUiPartHold -View $View
     }
 }
 

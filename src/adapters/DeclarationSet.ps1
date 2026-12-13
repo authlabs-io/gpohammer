@@ -586,6 +586,16 @@ $script:DeclarationSetReadAll = {
                 $errors.AddRange([object[]]@(& $script:DeclarationSetReference @referenceArgs))
             }
 
+            # A reference GPO names the WMI filter it pointed at the same way (decision 572 item 2).
+            $held = $entry.Content['reference']
+
+            if ($held -is [System.Collections.IDictionary] -and $held.Contains('wmiFilter')) {
+                $referenceArgs.Segment = @('reference', 'wmiFilter')
+                $referenceArgs.Name = [string]$held['wmiFilter']
+                $referenceArgs.Kind = 'wmi-filter'
+                $errors.AddRange([object[]]@(& $script:DeclarationSetReference @referenceArgs))
+            }
+
             # Project decision 118 build choices 7 and 11: each certificate's file exists and
             # holds the certificate its thumbprint names.
             foreach ($use in @(& $script:DeclarationSetCertificateUse -Content $entry.Content)) {

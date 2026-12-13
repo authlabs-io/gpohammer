@@ -194,10 +194,24 @@ draw one.
 | `-Repository` | A git mode's GitHub repository, `owner/name`: created, pushed, and given a runner |
 | `-MirrorInterval` | A mirror's `Hourly` (the default) or `Daily` |
 | `-ReplaceMirrorTask` | Move this domain's mirror task from the folder it serves to this one |
+| `-DoNotManageUnlinked` | Not recommended. Keep each GPO that no OU, site or domain links as a chosen reference GPO, not managed. It does nothing when the domain is already imported |
 | `-Check` | Change nothing: print what a setup would find and do, as JSON |
 | `-NonInteractive` | Never ask. A missing answer is refused, or takes its default |
 
 Exit codes: 0 done, 2 the first plan found drift, 4 a check refused, 1 an unexpected error.
+
+**GPOs that setup cannot read.** A GPO that the import cannot read in full does not stop setup.
+Setup keeps it as a *reference GPO*: its identity and links are managed, its settings are not.
+Setup writes one row for each refused part to a CSV file, and prints where the file is. In the
+wizard, a last page, "Leave alone on purpose", follows the import. It lists every imported GPO
+that is not already a chosen reference GPO. The refused GPOs are first. A box above the list
+filters the rows by name. Tick the GPOs that you want to leave alone on purpose, and give one
+note. Setup then makes each ticked GPO a *chosen* reference GPO, in one step. The unticked GPOs
+stay as they are. A ticked GPO that setup could read loses its settings from the definition.
+Apply then never writes that GPO. Without the wizard, run
+`Set-ReferenceDefinition -Path <policy> -Name <definition>,<definition> -Note <text>` later. In
+a git mode, setup has already committed when the wizard makes this change: commit the changed
+definitions.
 
 **The KDS root key.** A gMSA needs one in the forest, and a new key is usable by every domain
 controller only after 10 hours. `Backdate` makes it usable now, which is fine in a lab or a

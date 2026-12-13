@@ -81,18 +81,20 @@ export function GpoMenuItems({
           </ContextMenuCheckItem>
         </>
       )}
-      <ContextMenuSub>
-        <ContextMenuSubTrigger>
-          <span className="size-4" /> GPO Status
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent>
-          {STATUSES.map((s) => (
-            <ContextMenuCheckItem key={s.value} checked={s.value === status} onSelect={() => setStatus(s.value)}>
-              {s.label}
-            </ContextMenuCheckItem>
-          ))}
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+      {!g.gpo.reference && (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <span className="size-4" /> GPO Status
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {STATUSES.map((s) => (
+              <ContextMenuCheckItem key={s.value} checked={s.value === status} onSelect={() => setStatus(s.value)}>
+                {s.label}
+              </ContextMenuCheckItem>
+            ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={duplicate} disabled={!canWrite}>
         <DocumentCopy16Regular /> Duplicate…
@@ -110,9 +112,11 @@ export function GpoMenuItems({
       >
         <Delete16Regular /> Delete…
       </ContextMenuItem>
-      <ContextMenuItem onSelect={convert}>
-        <ArrowExportLtr16Regular /> Convert to blueprint…
-      </ContextMenuItem>
+      {!g.gpo.reference && (
+        <ContextMenuItem onSelect={convert}>
+          <ArrowExportLtr16Regular /> Convert to blueprint…
+        </ContextMenuItem>
+      )}
       {link && (
         <>
           <ContextMenuSeparator />

@@ -139,15 +139,18 @@ $script:SettingsReportDefinition = {
         throw [GpoHammerException]::new($text, 'Precondition', $script:SettingsReportAdr)
     }
 
-    $policyPath = Split-Path -Path (Split-Path -Path $File -Parent) -Parent
-    $sourceArgs = @{ PolicyPath = $policyPath; File = $File; Byte = [System.IO.File]::ReadAllBytes($File) }
-    $readArgs = @{
-        Content    = $declaration.Content
-        Definition = $declaration.Name
-        PolicyPath = $policyPath
-        Source     = & $script:SettingsReportSource @sourceArgs
+    # A reference GPO holds no settings (decision 572 item 1): nothing to report.
+    if ($null -eq $declaration.Reference) {
+        $policyPath = Split-Path -Path (Split-Path -Path $File -Parent) -Parent
+        $sourceArgs = @{ PolicyPath = $policyPath; File = $File; Byte = [System.IO.File]::ReadAllBytes($File) }
+        $readArgs = @{
+            Content    = $declaration.Content
+            Definition = $declaration.Name
+            PolicyPath = $policyPath
+            Source     = & $script:SettingsReportSource @sourceArgs
+        }
+        & $script:SettingsReportRead @readArgs
     }
-    & $script:SettingsReportRead @readArgs
 }
 
 function Get-SettingsReport {
@@ -175,6 +178,9 @@ function Get-SettingsReport {
             name. Each row's Pointer is where the blueprint holds the value, and Definition is the
             file's name without .yaml. The folder holding the blueprint's folder is the repo:
             Source.Path reads blueprints/<name>.yaml, and its ADMX catalog labels options.
+
+            A reference GPO (a definition with a reference: block) holds no settings and
+            gives no rows.
 
             Refused with a GpoHammerException, Category Precondition: a declaration that is not a
             GPO definition. What Get-Declaration or Get-GpoBlueprint refuses passes on as it is.
