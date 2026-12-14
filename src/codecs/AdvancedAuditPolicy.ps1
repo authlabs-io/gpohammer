@@ -54,7 +54,7 @@ $script:AdvancedAuditPolicyRow = {
 
     if ($Field.Count -ne $script:AdvancedAuditPolicyField.Count) {
         $text = "Advanced audit policy row $Position has $($Field.Count) fields, not seven"
-        throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+        throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.row-fields', $null)
     }
 
     $row = [ordered]@{ PSTypeName = 'GpoHammer.AdvancedAuditPolicyRow'; Position = $Position }
@@ -65,18 +65,21 @@ $script:AdvancedAuditPolicyRow = {
         if ($value.Contains(',') -or $value.Contains("`r") -or $value.Contains("`n")) {
             $text = "Advanced audit policy row $Position would not read back as seven fields: a field holds" +
             ' a comma or a line break'
-            throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+            throw [GpoHammerException]::new(
+                $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.row-fields', $null)
         }
 
         if ($value.Contains('"')) {
             $text = "Advanced audit policy row $Position has a quote; GPMC never quotes a field"
-            throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+            throw [GpoHammerException]::new(
+                $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.row-fields', $null)
         }
 
         foreach ($character in $value.ToCharArray()) {
             if ([int]$character -gt 0x7E -or [int]$character -lt 0x20) {
                 $text = "Advanced audit policy row $Position holds a character that is not ASCII text"
-                throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.row-fields', $null)
             }
         }
 
@@ -153,7 +156,8 @@ function Get-AdvancedAuditPolicy {
         foreach ($one in $bytes) {
             if ($one -gt 0x7E -or ($one -lt 0x20 -and $one -notin 0x0D, 0x0A)) {
                 $text = 'Advanced audit policy holds a byte that is not ASCII text (a byte order mark is one)'
-                throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.file-format', $null)
             }
         }
 
@@ -163,12 +167,14 @@ function Get-AdvancedAuditPolicy {
                 [StringComparison]::Ordinal)) {
             $text = 'Advanced audit policy does not start with GPMC''s header line, ' +
             "'$script:AdvancedAuditPolicyHeader'"
-            throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+            throw [GpoHammerException]::new(
+                $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.file-format', $null)
         }
 
         if (-not $content.EndsWith($script:AdvancedAuditPolicyLineEnd, [StringComparison]::Ordinal)) {
             $text = 'Advanced audit policy does not end with CRLF'
-            throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+            throw [GpoHammerException]::new(
+                $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.file-format', $null)
         }
 
         $body = $content.Substring(0, $content.Length - $script:AdvancedAuditPolicyLineEnd.Length)
@@ -178,7 +184,8 @@ function Get-AdvancedAuditPolicy {
         foreach ($line in @($lines | Select-Object -Skip 1)) {
             if ($line.Contains("`r") -or $line.Contains("`n")) {
                 $text = 'Advanced audit policy has a bare CR or LF; only CRLF ends a line'
-                throw [GpoHammerException]::new($text, 'Codec', $script:AdvancedAuditPolicyAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.file-format', $null)
             }
 
             $rows.Add((& $script:AdvancedAuditPolicyRow -Position ($rows.Count + 1) -Field $line.Split(',')))
@@ -238,7 +245,8 @@ function Set-AdvancedAuditPolicy {
 
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.AdvancedAuditPolicyRow') {
                 $failure = 'Set-AdvancedAuditPolicy takes advanced audit policy rows, not the type it received'
-                throw [GpoHammerException]::new($failure, 'Codec', $script:AdvancedAuditPolicyAdr)
+                throw [GpoHammerException]::new(
+                    $failure, 'Codec', $script:AdvancedAuditPolicyAdr, 'audit.guard-write', $null)
             }
 
             $fields = [string[]]@(foreach ($name in $script:AdvancedAuditPolicyField) { [string]$item.$name })

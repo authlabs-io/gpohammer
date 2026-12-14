@@ -218,7 +218,7 @@ $script:SettingMultiString = {
 
     if ($quoted) {
         $errorText = "Registry Values '$Key' type 7 data has an unclosed double quote"
-        throw [GpoHammerException]::new($errorText, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($errorText, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
     }
 
     if ($Text.Length -gt 0) {
@@ -257,7 +257,8 @@ $script:SettingResolve = {
             $alive.Add($principal)
         } elseif (-not $Names.ContainsKey($principal.Sid)) {
             $errorText = "No name lookup result for $($principal.Sid)"
-            throw [GpoHammerException]::new($errorText, 'Precondition', $script:SettingAdr)
+            throw [GpoHammerException]::new(
+                $errorText, 'Precondition', $script:SettingAdr, 'sec.name-lookup', $null)
         } elseif ([string]::IsNullOrEmpty($Names[$principal.Sid])) {
             $dead.Add($principal.Sid)
         } else {
@@ -316,7 +317,7 @@ $script:SettingRead = {
     if ($null -eq $name) {
         $text = "Security template section '$Section' is not supported: only these sections are: " +
         "$($script:SettingSections -join ', ')"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.section', $null)
     }
 
     if ($name -in $script:SettingObjectSections) {
@@ -324,7 +325,7 @@ $script:SettingRead = {
     } elseif ($name -eq 'Service General Setting') {
         if ($Line.Kind -ne 'Entry' -or $Line.Value -notmatch $script:SettingServicePattern) {
             $text = "Service entry '$($Line.Raw)' is not the captured shape '`"Name`",mode,`"SDDL`"'"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
         }
 
         $service = $Matches['name']
@@ -333,7 +334,7 @@ $script:SettingRead = {
 
         if ($mode -lt 2 -or $mode -gt 4) {
             $text = "Service '$service' start mode $mode is not 2, 3 or 4 (MS-GPSB 2.2.8)"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.value-range', $null)
         }
 
         # The codec refuses an access list outside its grammar (decision 120 item 7).
@@ -348,13 +349,13 @@ $script:SettingRead = {
         }
     } elseif ($Line.Kind -ne 'Setting') {
         $text = "Line '$($Line.Raw)' in [$name] is not 'key = value'"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
     } elseif ($name -eq 'Registry Values') {
         & $script:SettingRegistry -Line $Line -Category $Category
     } elseif ($name -eq 'Privilege Rights') {
         if ($script:SettingKeys.privilegeRights -notcontains $Line.Key) {
             $text = "User right '$($Line.Key)' is not one MS-GPSB 2.2.6 lists"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.user-right', $null)
         }
 
         $resolved = & $script:SettingResolve -Text $Line.Value -Names $Names -Category $Category
@@ -370,7 +371,7 @@ $script:SettingRead = {
     } elseif ($name -eq 'Group Membership') {
         if ($Line.Key -notmatch $script:SettingGroupPattern) {
             $text = "Group Membership key '$($Line.Key)' is not '<group>__Members' or '<group>__Memberof'"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
         }
 
         $relation = if ($Matches['relation'] -eq 'Members') { 'Members' } else { 'Memberof' }
@@ -379,7 +380,7 @@ $script:SettingRead = {
 
         if (-not $groupDead -and (@($group.Principal).Count -ne 1 -or @($group.DeadSid).Count -ne 0)) {
             $text = "Group Membership key '$($Line.Key)' does not name exactly one group"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
         }
 
         $resolved = & $script:SettingResolve -Text $Line.Value -Names $Names -Category $Category
@@ -422,14 +423,14 @@ $script:SettingRegistry = {
 
     if (-not $key.StartsWith('MACHINE\', [StringComparison]::OrdinalIgnoreCase)) {
         $text = "Registry Values key '$key' is not under MACHINE\"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.registry-path', $null)
     }
 
     $comma = $value.IndexOf(',')
 
     if ($comma -lt 1 -or $value.Substring(0, $comma) -notmatch '^\d+$') {
         $text = "Registry Values '$key' value '$value' is not 'type,data'"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
     }
 
     $type = [int]$value.Substring(0, $comma)
@@ -440,7 +441,7 @@ $script:SettingRegistry = {
         1 {
             if ($data -notmatch '^"(?<text>[^"]*)"$') {
                 $text = "Registry Values '$key' type 1 data $data is not one quoted string"
-                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
             }
 
             $Matches['text']
@@ -448,7 +449,7 @@ $script:SettingRegistry = {
         3 {
             if ($data -notmatch '^\d+$') {
                 $text = "Registry Values '$key' type 3 data '$data' is not the captured shape (digits)"
-                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
             }
 
             $data
@@ -457,7 +458,7 @@ $script:SettingRegistry = {
             if ($data -notmatch '^\d+$' -or -not [uint64]::TryParse($data, [ref]$number) -or
                 $number -gt [uint32]::MaxValue) {
                 $text = "Registry Values '$key' type 4 data '$data' is not a 32-bit number"
-                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+                throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.value-range', $null)
             }
 
             [uint32]$number
@@ -467,7 +468,7 @@ $script:SettingRegistry = {
         }
         default {
             $text = "Registry Values '$key' type $type is not supported: no GPMC capture shows it"
-            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+            throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.registry-type', $null)
         }
     }
 
@@ -490,7 +491,7 @@ $script:SettingObject = {
 
     if ($Line.Kind -ne 'Entry' -or $Line.Value -notmatch $script:SettingServicePattern) {
         $text = "[$Section] entry '$($Line.Raw)' is not the captured shape '`"path`",mode,`"SDDL`"'"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
     }
 
     $objectPath = $Matches['name']
@@ -499,7 +500,7 @@ $script:SettingObject = {
 
     if ($propagation -gt 2) {
         $text = "[$Section] '$objectPath' mode $propagation is not 0, 1 or 2 (MS-GPSB 2.2.7, 2.2.9)"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.value-range', $null)
     }
 
     $rooted = @($script:SettingKeyRoots | Where-Object -FilterScript {
@@ -509,12 +510,12 @@ $script:SettingObject = {
 
     if ($Section -eq 'Registry Keys' -and $rooted.Count -eq 0) {
         $text = "Registry Keys '$objectPath' is not under MACHINE\, USERS\ or CLASSES_ROOT\"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.registry-path', $null)
     }
 
     if ($objectSddl.Length -eq 0) {
         $text = "[$Section] '$objectPath' has no access list: no capture shows one empty"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.empty-access-list', $null)
     }
 
     # The codec refuses an access list outside its grammar (decision 120 item 7).
@@ -537,7 +538,7 @@ $script:SettingText = {
 
     if ($Line.Value -notmatch '^"([^"]+)"$') {
         $text = "[$Section] key '$($Line.Key)' value '$($Line.Value)' is not text in double quotes"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
     }
 
     & $script:SettingNew -Part @{
@@ -559,14 +560,14 @@ $script:SettingInteger = {
     $value = $Line.Value
     if (@($script:SettingKeys.integer.$Section) -notcontains $key) {
         $text = "[$Section] key '$key' is not one MS-GPSB 2.2 lists"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.integer-key', $null)
     }
 
     $number = [long]0
 
     if ($value -notmatch '^-?\d+$' -or -not [long]::TryParse($value, [ref]$number)) {
         $text = "[$Section] key '$key' value '$value' is not an integer"
-        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr)
+        throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.value-range', $null)
     }
 
     & $script:SettingNew -Part @{
@@ -679,7 +680,8 @@ function Get-Principal {
 
                     if ($sid -notmatch $script:SettingSidPattern) {
                         $failure = "'$token' starts with '*' but is not a SID"
-                        throw [GpoHammerException]::new($failure, $Category, $script:SettingAdr)
+                        throw [GpoHammerException]::new(
+                            $failure, $Category, $script:SettingAdr, 'sec.entry-shape', $null)
                     }
 
                     & $script:SettingPrincipal -Sid $sid.ToUpperInvariant() -Name $null
@@ -760,12 +762,12 @@ function New-Principal {
         if ($Sid.Length -gt 0) {
             if ($Sid -notmatch $script:SettingSidPattern) {
                 $text = "Principal '$Sid' is not a SID"
-                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
             }
 
             if ($Name.Trim().Length -eq 0) {
                 $text = "Principal $Sid has no name; a declared SID carries the name GPMC shows for it"
-                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
             }
 
             & $script:SettingPrincipal -Sid $Sid.ToUpperInvariant() -Name $Name
@@ -773,7 +775,7 @@ function New-Principal {
             $Name -ne $Name.Trim()) {
             $text = "Bare principal name '$Name' cannot be written: it is empty, starts with '*', contains " +
             'a comma or has surrounding spaces'
-            throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
         } else {
             & $script:SettingPrincipal -Sid $null -Name $Name
         }
@@ -877,7 +879,8 @@ function Get-SecurityTemplateSetting {
 
             if ($missing.Count -gt 0) {
                 $text = "No name lookup result for $($missing -join ', ')"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Precondition', $script:SettingAdr, 'sec.name-lookup', $null)
             }
 
             $seen = [HashSet[string]]::new($script:SettingCompare)
@@ -896,7 +899,8 @@ function Get-SecurityTemplateSetting {
                         if (-not $seen.Add($setting.Identity)) {
                             $text = "Security template setting '$($setting.Key)' appears twice in " +
                             "[$($setting.Section)]"
-                            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                            throw [GpoHammerException]::new(
+                                $text, 'Precondition', $script:SettingAdr, 'sec.duplicate', $null)
                         }
 
                         $setting
@@ -1151,7 +1155,8 @@ function New-SecurityTemplateSetting {
                 if ($objectPath.Contains('"') -or $Sddl.Contains('"')) {
                     $text = "[$lineSection] '$objectPath' cannot be written: its path or SDDL contains a " +
                     'double quote'
-                    throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
                 }
 
                 $raw = '"' + $objectPath + '",' + $Propagation + ',"' + $Sddl + '"'
@@ -1163,7 +1168,8 @@ function New-SecurityTemplateSetting {
             'Text' {
                 if ($TextValue.Contains('"')) {
                     $message = "[$Section] key '$Key' cannot be written: its value contains a double quote"
-                    throw [GpoHammerException]::new($message, 'Schema', $script:SettingAdr)
+                    throw [GpoHammerException]::new(
+                        $message, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
                 }
 
                 $lineSection = $Section
@@ -1172,7 +1178,8 @@ function New-SecurityTemplateSetting {
             'Service' {
                 if ($Service.Contains('"') -or $Sddl.Contains('"')) {
                     $text = "Service '$Service' cannot be written: its name or SDDL contains a double quote"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
                 }
 
                 $lineSection = 'Service General Setting'
@@ -1186,7 +1193,8 @@ function New-SecurityTemplateSetting {
 
                 if ($RegistryType -in 1, 7 -and $quoted.Count -gt 0) {
                     $text = "Registry Values '$RegistryKey' cannot be written: a value contains a double quote"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
                 }
 
                 $data = switch ($RegistryType) {
@@ -1281,7 +1289,7 @@ function Test-SecurityTemplateSetting {
     process {
         if ($Current.Identity -ne $Desired.Identity) {
             $text = "Cannot compare '$($Current.Key)' with '$($Desired.Key)': they are different settings"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr, 'sec.guard-compare', $null)
         }
 
         $directory = [Dictionary[string, string]]::new($script:SettingCompare)
@@ -1300,7 +1308,8 @@ function Test-SecurityTemplateSetting {
             if ($hasSid -and $directory.TryGetValue($principal.Sid, [ref]$known) -and
                 -not $script:SettingCompare.Equals($known, $principal.Name)) {
                 $text = "Principal $($principal.Sid) is named '$known', the declaration says '$($principal.Name)'"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Precondition', $script:SettingAdr, 'sec.guard-compare', $null)
             }
         }
 
@@ -1406,7 +1415,7 @@ function New-SecurityTemplate {
         foreach ($item in $Setting) {
             if ($desired.ContainsKey($item.Identity)) {
                 $text = "Security template setting '$($item.Key)' in [$($item.Section)] is declared twice"
-                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:SettingAdr, 'sec.guard-declare', $null)
             }
 
             $desired[$item.Identity] = $item
@@ -1416,7 +1425,8 @@ function New-SecurityTemplate {
                 if (-not [string]::IsNullOrEmpty($principal.Sid)) {
                     if (-not $names.ContainsKey($principal.Sid)) {
                         $text = "No name lookup result for $($principal.Sid)"
-                        throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $script:SettingAdr, 'sec.name-lookup', $null)
                     }
 
                     $known = $names[$principal.Sid]
@@ -1424,13 +1434,15 @@ function New-SecurityTemplate {
                     if ([string]::IsNullOrEmpty($known)) {
                         $text = "Principal $($principal.Sid) resolves to no account; the declaration " +
                         "still names it '$($principal.Name)'"
-                        throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $script:SettingAdr, 'sec.guard-compare', $null)
                     }
 
                     if (-not $script:SettingCompare.Equals($known, $principal.Name)) {
                         $text = "Principal $($principal.Sid) is named '$known', the declaration says " +
                         "'$($principal.Name)'"
-                        throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $script:SettingAdr, 'sec.guard-compare', $null)
                     }
                 }
             }
@@ -1614,7 +1626,8 @@ function Compare-SecurityTemplateSetting {
                 if ($found[$side].ContainsKey($item.Identity)) {
                     $text = "Security template setting '$($item.Key)' in [$($item.Section)] appears twice " +
                     "in the $side settings"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:SettingAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:SettingAdr, 'sec.guard-compare', $null)
                 }
 
                 $found[$side][$item.Identity] = $item

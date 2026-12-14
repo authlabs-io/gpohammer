@@ -120,18 +120,18 @@ $script:CertificateRecordName = {
 # given, when they are not one, or hold more after it (whose thumbprint would not be the file's).
 $script:CertificateX509 = {
     [CmdletBinding()]
-    param ([byte[]]$Der, [string]$Refusal, [string]$Category)
+    param ([byte[]]$Der, [string]$Refusal, [string]$Category, [Parameter(Mandatory)][string]$Code)
 
     try {
         $reader = [System.Formats.Asn1.AsnReader]::new($Der, [System.Formats.Asn1.AsnEncodingRules]::DER)
         $null = $reader.ReadEncodedValue()
         $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
     } catch [System.Security.Cryptography.CryptographicException], [System.Formats.Asn1.AsnContentException] {
-        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr, $_.Exception)
+        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr, $Code, $_.Exception)
     }
 
     if ($reader.HasData) {
-        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr)
+        throw [GpoHammerException]::new($Refusal, $Category, $script:CertificateAdr, $Code, $null)
     }
 
     $x509
@@ -590,10 +590,10 @@ $script:CertificateKept = {
 # Refuses a record the certificate reader cannot take (decision 118 build choice 9).
 $script:CertificateRefuse = {
     [CmdletBinding()]
-    param ([string]$Side, [object]$Record, [string]$Problem)
+    param ([string]$Side, [object]$Record, [string]$Problem, [Parameter(Mandatory)][string]$Code)
 
     $where = "$Side Registry.pol record $($Record.Position) '$($Record.Key)\$($Record.Value)'"
-    throw [GpoHammerException]::new("$where $Problem", 'Precondition', $script:CertificateAdr)
+    throw [GpoHammerException]::new("$where $Problem", 'Precondition', $script:CertificateAdr, $Code, $null)
 }
 
 # One certificate Blob record read and checked against its certificate: every property a derived
@@ -604,49 +604,51 @@ $script:CertificateBlobCheck = {
     param ([string]$Side, [string]$Store, [string]$Thumbprint, [object]$Record)
 
     $refuse = {
-        param ([string]$Problem)
-        & $script:CertificateRefuse -Side $Side -Record $Record -Problem $Problem
+        param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+        & $script:CertificateRefuse -Side $Side -Record $Record -Problem $Problem -Code $Code
     }
 
     if ($Record.Value -ne $script:CertificateBlobValue -or $Record.Type -ne 3) {
-        & $refuse 'is under a certificate''s key, which holds only its Blob, REG_BINARY'
+        & $refuse 'is under a certificate''s key, which holds only its Blob, REG_BINARY' -Code 'cert.blob-key'
     }
 
     if ($Thumbprint -notmatch '^[0-9A-Fa-f]{40}$') {
-        & $refuse 'is under a key that is not a certificate thumbprint (40 hexadecimal digits)'
+        & $refuse -Code 'cert.blob-key' (
+            'is under a key that is not a certificate thumbprint (40 hexadecimal digits)')
     }
 
     $properties = & $script:CertificateBlobRead -Data $Record.Data
 
     if ($null -eq $properties -or @($properties | Where-Object -Property Reserved -NE -Value 1).Count -gt 0) {
-        & $refuse 'is not a run of certificate properties (MS-GPEF 2.2.1.1.1.1)'
+        & $refuse 'is not a run of certificate properties (MS-GPEF 2.2.1.1.1.1)' -Code 'cert.properties'
     }
 
     $byId = [Dictionary[int, byte[]]]::new()
 
     foreach ($item in $properties) {
         if ($byId.ContainsKey($item.Id)) {
-            & $refuse "holds property $($item.Id) twice"
+            & $refuse "holds property $($item.Id) twice" -Code 'cert.properties'
         }
 
         $byId[$item.Id] = $item.Data
     }
 
     if (-not $byId.ContainsKey($script:CertificateDerId)) {
-        & $refuse 'holds no certificate (property 32)'
+        & $refuse 'holds no certificate (property 32)' -Code 'cert.properties'
     }
 
     $der = $byId[$script:CertificateDerId]
     $where = "$Side Registry.pol record $($Record.Position) '$($Record.Key)\$($Record.Value)'"
     $x509Args = @{ Der = $der; Category = 'Precondition' }
     $x509Args.Refusal = "$where holds a property 32 that is not an X.509 certificate"
-    $null = & $script:CertificateX509 @x509Args
+    $null = & $script:CertificateX509 @x509Args -Code 'cert.not-x509'
 
     $derived = & $script:CertificateDerived -Der $der
     $actual = [System.Convert]::ToHexString($derived[3])
 
     if ($actual -ne $Thumbprint.ToUpperInvariant()) {
-        & $refuse "is under the thumbprint $($Thumbprint.ToUpperInvariant()), but its certificate's is $actual"
+        & $refuse -Code 'cert.thumbprint-mismatch' (
+            "is under the thumbprint $($Thumbprint.ToUpperInvariant()), but its certificate's is $actual")
     }
 
     $keyProvider = $null
@@ -660,22 +662,25 @@ $script:CertificateBlobCheck = {
             $keyProvider = & $script:CertificateKeyProviderRead -Data $byId[$id]
 
             if ($null -eq $keyProvider) {
-                & $refuse 'holds a property 2 that is not a key provider in the form MS-GPEF gives'
+                & $refuse -Code 'cert.property-value' (
+                    'holds a property 2 that is not a key provider in the form MS-GPEF gives')
             }
 
             continue
         }
 
         if ($script:CertificateDerivedId -notcontains $id) {
-            & $refuse "holds property $id, which GPMC is not seen writing in $Store"
+            & $refuse "holds property $id, which GPMC is not seen writing in $Store" -Code 'cert.property-store'
         }
 
         if ($null -eq $derived[$id]) {
-            & $refuse "holds property $id, which is supported only for $($script:CertificateSupported)"
+            & $refuse -Code 'cert.property-store' (
+                "holds property $id, which is supported only for $($script:CertificateSupported)")
         }
 
         if (-not [System.Linq.Enumerable]::SequenceEqual($derived[$id], $byId[$id])) {
-            & $refuse "holds a property $id that is not the value derived from its certificate"
+            & $refuse -Code 'cert.property-value' (
+                "holds a property $id that is not the value derived from its certificate")
         }
     }
 
@@ -716,7 +721,7 @@ $script:CertificateClaim = {
     foreach ($item in $Record) {
         if ($item.Key -match $listPattern) {
             & $script:CertificateRefuse -Side $Side -Record $item -Problem ('is a certificate trust list, which ' +
-                'is refused for good: Enterprise Trust is not managed')
+                'is refused for good: Enterprise Trust is not managed') -Code 'cert.trust-list'
         }
 
         if ($item.Key -match $pattern) {
@@ -741,7 +746,7 @@ $script:CertificateClaim = {
 
     if ($duplicate.Count -gt 0) {
         $text = "$Side Registry.pol holds the certificate $($duplicate[0].Name -replace ', ', ' ') twice"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr, 'cert.duplicate', $null)
     }
 
     $agents = @($certificates | Where-Object -Property Store -EQ -Value 'DPNGRA')
@@ -749,20 +754,20 @@ $script:CertificateClaim = {
     if ($agents.Count -gt 1) {
         $text = "$Side Registry.pol holds $($agents.Count) Windows Information Protection recovery agents; GPMC " +
         'allows one'
-        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr, 'cert.wip-agents', $null)
     }
 
     $efs = @($certificates | Where-Object -Property Store -EQ -Value 'EFS')
 
     if ($efs.Count -gt 0 -and $null -eq $efsRecord) {
         $text = "$Side Registry.pol holds EFS recovery agents but no EFSBlob listing them"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr, 'cert.pairing', $null)
     }
 
     if ($null -ne $efsRecord) {
         $refuseEfs = {
-            param ([string]$Problem)
-            & $script:CertificateRefuse -Side $Side -Record $efsRecord -Problem $Problem
+            param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+            & $script:CertificateRefuse -Side $Side -Record $efsRecord -Problem $Problem -Code $Code
         }
         $listed = $null
 
@@ -771,7 +776,7 @@ $script:CertificateClaim = {
         }
 
         if ($null -eq $listed) {
-            & $refuseEfs 'is not an EFSBlob in the form MS-GPEF gives (2.2.1.2.1, 2.2.1.2.2)'
+            & $refuseEfs 'is not an EFSBlob in the form MS-GPEF gives (2.2.1.2.1, 2.2.1.2.2)' -Code 'cert.efs-blob'
         }
 
         $left = [List[object]]::new()
@@ -789,7 +794,8 @@ $script:CertificateClaim = {
             }
 
             if ($null -eq $match) {
-                & $refuseEfs 'lists an agent that is not one of the EFS certificates beside it'
+                & $refuseEfs -Code 'cert.pairing' (
+                    'lists an agent that is not one of the EFS certificates beside it')
             }
 
             $null = $left.Remove($match)
@@ -802,7 +808,7 @@ $script:CertificateClaim = {
         }
 
         if ($left.Count -gt 0) {
-            & $refuseEfs "does not list the EFS certificate $($left[0].Thumbprint) beside it"
+            & $refuseEfs "does not list the EFS certificate $($left[0].Thumbprint) beside it" -Code 'cert.pairing'
         }
 
         $claimed.Add($efsRecord)
@@ -817,13 +823,13 @@ $script:CertificateClaim = {
             $same = [System.Linq.Enumerable]::SequenceEqual($expected, [byte[]]$agentRecord.Data)
 
             if ($agentRecord.Type -ne 1 -or -not $same) {
-                & $script:CertificateRefuse -Side $Side -Record $agentRecord -Problem (
+                & $script:CertificateRefuse -Side $Side -Record $agentRecord -Code 'cert.pairing' -Problem (
                     "does not name the key identifier of the recovery agent $($agents[0].Thumbprint)")
             }
         } elseif ($agentRecord.Type -eq 1 -and $agentRecord.Data.Length -eq 0) {
             $emptyAgent = $agentRecord
         } else {
-            & $script:CertificateRefuse -Side $Side -Record $agentRecord -Problem (
+            & $script:CertificateRefuse -Side $Side -Record $agentRecord -Code 'cert.pairing' -Problem (
                 'names a recovery agent, but no Windows Information Protection certificate is beside it')
         }
 
@@ -831,7 +837,7 @@ $script:CertificateClaim = {
     } elseif ($agents.Count -eq 1) {
         $text = "$Side Registry.pol holds the Windows Information Protection recovery agent " +
         "$($agents[0].Thumbprint) but no RecoveryAgent naming it"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr, 'cert.pairing', $null)
     }
 
     $missing = [List[string]]::new()
@@ -1039,33 +1045,38 @@ function New-Certificate {
 
     process {
         $where = "Certificate $Store '$File'"
-        $refuse = {
+        $declaredRefuse = {
             param ([string]$Problem)
-            throw [GpoHammerException]::new("$where $Problem", 'Schema', $script:CertificateAdr)
+            throw [GpoHammerException]::new(
+                "$where $Problem", 'Schema', $script:CertificateAdr, 'cert.guard-declare', $null)
         }
         $name = & $script:CertificateStoreName -Side $Side -Store $Store
 
         if ($null -eq $name -or $name -cne $Store) {
             $stores = $script:CertificateSide[$Side].Store -join ', '
-            & $refuse "is in a store the $Side side does not take; it takes $stores"
+            & $declaredRefuse "is in a store the $Side side does not take; it takes $stores"
         }
 
-        $x509Args = @{ Der = $Der; Refusal = "$where is not an X.509 certificate"; Category = 'Schema' }
-        $null = & $script:CertificateX509 @x509Args
+        $x509Args = @{
+            Der      = $Der
+            Refusal  = "$where is not an X.509 certificate"
+            Category = 'Schema'
+        }
+        $null = & $script:CertificateX509 @x509Args -Code 'cert.guard-x509'
         $derived = & $script:CertificateDerived -Der $Der
         $actual = [System.Convert]::ToHexString($derived[3])
 
         if ($actual -cne $Thumbprint) {
-            & $refuse "has the thumbprint $actual; the definition says $Thumbprint"
+            & $declaredRefuse "has the thumbprint $actual; the definition says $Thumbprint"
         }
 
         if ($Store -ne 'EFS' -and ($null -ne $Owner -or $null -ne $KeyProvider)) {
-            & $refuse 'has an owner or keyProvider, which only an EFS recovery agent carries'
+            & $declaredRefuse 'has an owner or keyProvider, which only an EFS recovery agent carries'
         }
 
         foreach ($id in $script:CertificateProperty[$Store]) {
             if ($script:CertificateDerivedId -contains $id -and $null -eq $derived[$id]) {
-                & $refuse ("is not supported in $Store, which takes only " + $script:CertificateSupported)
+                & $declaredRefuse ("is not supported in $Store, which takes only " + $script:CertificateSupported)
             }
         }
 
@@ -1247,7 +1258,8 @@ function Compare-Certificate {
                 $now.Owner.Name -cne $want.Owner.Name) {
                 $text = "Principal $($now.Owner.Sid) is named '$($now.Owner.Name)', the declaration says " +
                 "'$($want.Owner.Name)'"
-                throw [GpoHammerException]::new($text, 'Schema', 'docs/adr/0009-security-template-settings.md')
+                throw [GpoHammerException]::new(
+                    $text, 'Schema', 'docs/adr/0009-security-template-settings.md', 'cert.guard-owner', $null)
             }
 
             $diffArgs = $itemArgs + @{ Subject = $key; Current = $now; Desired = $want }

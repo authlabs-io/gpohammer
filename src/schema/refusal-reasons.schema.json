@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:refusal-reasons:1",
+  "title": "GPOHammer refusal reasons",
+  "description": "src/catalog/refusal-reasons.json: the reason code of each refusal on the import read path, grouped by area (decision 579). A code is its area, a dot and a short name; the code's prefix must equal the area key it sits under (a schema cannot compare two keys, so a spec checks it).",
+  "type": "object",
+  "required": ["areas"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "this schema's path, for editors",
+      "type": "string"
+    },
+    "areas": {
+      "description": "the areas, each holding its codes",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "pattern": "^[a-z]+\\.[a-z0-9-]+$" },
+        "additionalProperties": { "$ref": "#/$defs/reason" }
+      }
+    }
+  },
+  "$defs": {
+    "reason": {
+      "type": "object",
+      "required": ["category", "adr", "disposition", "next"],
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "description": "the GpoHammerException category the refusal carries",
+          "enum": ["Binding", "Precondition", "Schema", "Sysvol", "Codec", "Write"]
+        },
+        "adr": {
+          "description": "the ADR the refusal enforces, as a path under docs/adr/, or 'decision N'",
+          "type": "string",
+          "pattern": "^(docs/adr/.+|decision [0-9]+)$"
+        },
+        "disposition": {
+          "description": "why the shape is refused: permanent, not-built, malformed, environment, ambiguous or guard",
+          "enum": ["permanent", "not-built", "malformed", "environment", "ambiguous", "guard"]
+        },
+        "next": {
+          "description": "the admin's next step, in plain English, with no decision numbers",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

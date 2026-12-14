@@ -361,7 +361,8 @@ $script:WirelessPolicyListOf = {
                 })
 
             if ($typeWord.Count -eq 0) {
-                & $refuseHeld "has networkType '$type' in $Element, which no probe captured"
+                & $refuseHeld -Code 'wireless.network-type' (
+                    "has networkType '$type' in $Element, which no probe captured")
             }
 
             $found.Add([ordered]@{ ssid = $ssid; type = $typeWord[0] })
@@ -391,8 +392,9 @@ $script:WirelessPolicyProfileOf = {
     # From here refusals name the profile too; the shared readers find this $refuseHeld first.
     $profileWhere = "$policyWhere profile '$profileName'"
     $refuseHeld = {
-        param ([string]$Problem)
-        & $script:WiredPolicyRefuse -Text "$profileWhere $Problem" -Category 'Precondition'
+        param ([Parameter(Mandatory)][string]$Code, [string]$Problem)
+        $text = "$profileWhere $Problem"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:WiredPolicyAdr, $Code, $null)
     }
     $ssidConfig = & $open -Element (& $take -Cursor $item -Element 'SSIDConfig' -Space $space.Profile)
     $ssids = [List[string]]::new()
@@ -407,18 +409,19 @@ $script:WirelessPolicyProfileOf = {
         $derived = & $script:WirelessPolicySsidHex -Ssid $ssidName
 
         if ($null -eq $derived) {
-            & $refuseHeld "has SSID '$ssidName', which Windows-1252 cannot hold"
+            & $refuseHeld -Code 'wireless.ssid' "has SSID '$ssidName', which Windows-1252 cannot hold"
         }
 
         if ($hex -cne $derived) {
-            & $refuseHeld ("has SSID '$ssidName' with hex $hex, not its Windows-1252 bytes $derived")
+            & $refuseHeld -Code 'wireless.ssid' (
+                "has SSID '$ssidName' with hex $hex, not its Windows-1252 bytes $derived")
         }
 
         $ssids.Add($ssidName)
     }
 
     if ($ssids.Count -eq 0) {
-        & $refuseHeld 'has no SSID, which GPMC does not save'
+        & $refuseHeld -Code 'wireless.ssid-missing' 'has no SSID, which GPMC does not save'
     }
 
     $nonBroadcast = & $flagOf -Cursor $ssidConfig -Element 'nonBroadcast' -Space $space.Profile
@@ -429,7 +432,8 @@ $script:WirelessPolicyProfileOf = {
         })
 
     if ($typeWord.Count -eq 0) {
-        & $refuseHeld "has connectionType '$connectionType', which no probe captured"
+        & $refuseHeld -Code 'wireless.connection-type' (
+            "has connectionType '$connectionType', which no probe captured")
     }
 
     $infrastructure = $typeWord[0] -ceq 'infrastructure'
@@ -437,12 +441,13 @@ $script:WirelessPolicyProfileOf = {
     $autoSwitch = & $flagOf -Cursor $item -Element 'autoSwitch' -Space $space.Profile -Optional
 
     if ($infrastructure -ne ($null -ne $connectionMode) -or $infrastructure -ne ($null -ne $autoSwitch)) {
-        & $refuseHeld ("has connectionMode or autoSwitch with connectionType $connectionType, which no probe " +
+        & $refuseHeld -Code 'wireless.connection-mode' (
+            "has connectionMode or autoSwitch with connectionType $connectionType, which no probe " +
             'captured')
     }
 
     if ($infrastructure -and $connectionMode -cne 'auto' -and $connectionMode -cne 'manual') {
-        & $refuseHeld "has connectionMode '$connectionMode', not auto or manual"
+        & $refuseHeld -Code 'wireless.connection-mode' "has connectionMode '$connectionMode', not auto or manual"
     }
 
     $msm = & $open -Element (& $take -Cursor $item -Element 'MSM' -Space $space.Profile)
@@ -473,7 +478,8 @@ $script:WirelessPolicyProfileOf = {
         })
 
     if ($authenticationWord.Count -eq 0 -or $encryptionWord.Count -eq 0) {
-        & $refuseHeld ("has authentication '$authenticationXml' and encryption '$encryptionXml', which no " +
+        & $refuseHeld -Code 'wireless.auth-pair' (
+            "has authentication '$authenticationXml' and encryption '$encryptionXml', which no " +
             'probe captured')
     }
 
@@ -482,14 +488,16 @@ $script:WirelessPolicyProfileOf = {
     $offered = $script:WirelessPolicyOffered[$typeWord[0]]
 
     if (-not $offered.Contains($authentication) -or $offered[$authentication] -cnotcontains $encryption) {
-        & $refuseHeld ("has $authentication with $encryption on an $($typeWord[0]) profile, a pair GPMC's " +
+        & $refuseHeld -Code 'wireless.auth-pair' (
+            "has $authentication with $encryption on an $($typeWord[0]) profile, a pair GPMC's " +
             'dialog does not offer')
     }
 
     $oneXWanted = $script:WirelessPolicyOneX -ccontains $authentication
 
     if ($useOneX -ne $oneXWanted -or $oneXWanted -ne ($null -ne $oneXElement)) {
-        & $refuseHeld ("has useOneX $("$useOneX".ToLowerInvariant()) with authentication $authenticationXml " +
+        & $refuseHeld -Code 'wireless.onex' (
+            "has useOneX $("$useOneX".ToLowerInvariant()) with authentication $authenticationXml " +
             'and ' + $(if ($null -eq $oneXElement) { 'no OneX block' } else { 'a OneX block' }) +
             ', which no probe captured')
     }
@@ -497,30 +505,36 @@ $script:WirelessPolicyProfileOf = {
     $fipsOffered = $infrastructure -and $script:WirelessPolicyFips -ccontains $authentication
 
     if ($null -ne $fips -and -not $fipsOffered) {
-        & $refuseHeld "has FIPSMode on an $($typeWord[0]) $authentication profile, which GPMC does not offer"
+        & $refuseHeld -Code 'wireless.fips' (
+            "has FIPSMode on an $($typeWord[0]) $authentication profile, which GPMC does not offer")
     }
 
     $pmkOffered = $infrastructure -and $script:WirelessPolicyPmk -ccontains $authentication
     $pmkHeld = $null -ne $pmkMode -or $null -ne $pmkTtl -or $null -ne $pmkSize
 
     if ($pmkHeld -and -not $pmkOffered) {
-        & $refuseHeld "has PMK caching on an $($typeWord[0]) $authentication profile, which no probe captured"
+        & $refuseHeld -Code 'wireless.pmk' (
+            "has PMK caching on an $($typeWord[0]) $authentication profile, which no probe captured")
     }
 
     if ($pmkOffered -and ($null -eq $pmkTtl -or $null -eq $pmkSize)) {
-        & $refuseHeld 'has no PMKCacheTTL or PMKCacheSize, which every probe captured with PMK caching'
+        & $refuseHeld -Code 'wireless.pmk' (
+            'has no PMKCacheTTL or PMKCacheSize, which every probe captured with PMK caching')
     }
 
     if ($null -ne $pmkMode -and $pmkMode -cne 'enabled') {
-        & $refuseHeld "has PMKCacheMode '$pmkMode', which no probe captured (GPMC drops it when unticked)"
+        & $refuseHeld -Code 'wireless.pmk' (
+            "has PMKCacheMode '$pmkMode', which no probe captured (GPMC drops it when unticked)")
     }
 
     if ($null -ne $preAuthMode -and (-not $pmkOffered -or $preAuthMode -cnotin 'enabled', 'disabled')) {
-        & $refuseHeld "has preAuthMode '$preAuthMode' with authentication $authentication, which no probe captured"
+        & $refuseHeld -Code 'wireless.preauth' (
+            "has preAuthMode '$preAuthMode' with authentication $authentication, which no probe captured")
     }
 
     if ($infrastructure -ne ($null -ne $throttle)) {
-        & $refuseHeld ("has preAuthThrottle on an $($typeWord[0]) profile, or none on an infrastructure one, " +
+        & $refuseHeld -Code 'wireless.preauth' (
+            "has preAuthThrottle on an $($typeWord[0]) profile, or none on an infrastructure one, " +
             'which no probe captured')
     }
 
@@ -660,8 +674,9 @@ function Get-WirelessPolicy {
         $space = $script:WirelessPolicyNamespace
         # The shared readers refuse through $refuseHeld; a profile's reader defines its own.
         $refuseHeld = {
-            param ([string]$Problem)
-            & $script:WiredPolicyRefuse -Text "$policyWhere $Problem" -Category 'Precondition'
+            param ([Parameter(Mandatory)][string]$Code, [string]$Problem)
+            $text = "$policyWhere $Problem"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:WiredPolicyAdr, $Code, $null)
         }
         $open = $script:WiredPolicyOpen
         $take = $script:WiredPolicyTake
@@ -682,7 +697,8 @@ function Get-WirelessPolicy {
             $document.Load($reader)
         } catch [System.Xml.XmlException] {
             $message = "$policyWhere is not well-formed XML: $($_.Exception.Message)"
-            throw [GpoHammerException]::new($message, 'Precondition', $script:WiredPolicyAdr, $_.Exception)
+            throw [GpoHammerException]::new($message, 'Precondition', $script:WiredPolicyAdr,
+                'wireless.xml-malformed', $_.Exception)
         } finally {
             $reader.Dispose()
         }
@@ -691,7 +707,7 @@ function Get-WirelessPolicy {
         $root = $document.DocumentElement
 
         if ($root.get_LocalName() -cne 'WLANPolicy' -or $root.get_NamespaceURI() -cne $space.Policy) {
-            & $refuseHeld "holds $($root.get_LocalName()), not GPMC's WLANPolicy"
+            & $refuseHeld -Code 'wireless.root' "holds $($root.get_LocalName()), not GPMC's WLANPolicy"
         }
 
         $top = & $open -Element $root
@@ -735,7 +751,7 @@ function Get-WirelessPolicy {
                 $item = & $script:WirelessPolicyProfileOf -ProfileElement $one -Leftover $leftover
 
                 if (-not $seen.Add($item['name'])) {
-                    & $refuseHeld "has two profiles named '$($item['name'])'"
+                    & $refuseHeld -Code 'wireless.profile-twice' "has two profiles named '$($item['name'])'"
                 }
 
                 $profileWord.Add($item)
@@ -747,7 +763,7 @@ function Get-WirelessPolicy {
         $heldDescription = if ($null -ne $Description) { [string]$Description } else { '' }
 
         if ($heldDescription -match '[\r\n]') {
-            & $refuseHeld 'has a line break in its description, which GPMC strips'
+            & $refuseHeld -Code 'wireless.line-break' 'has a line break in its description, which GPMC strips'
         }
 
         if ($heldDescription -cne [string]$xmlDescription) {
@@ -1049,7 +1065,8 @@ function New-WirelessPolicy {
     process {
         $refuseDeclared = {
             param ([string]$Where, [string]$Problem)
-            & $script:WiredPolicyRefuse -Text "$Where $Problem" -Category 'Schema'
+            $text = "$Where $Problem"
+            throw [GpoHammerException]::new($text, 'Schema', $script:WiredPolicyAdr, 'wireless.declared', $null)
         }
         $map = [System.Collections.IDictionary]
         $fieldsOf = $script:WiredPolicyDeclaredFields

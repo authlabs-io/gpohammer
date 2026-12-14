@@ -225,7 +225,8 @@ function Get-PreferenceRegistryCollection {
 
         if ($PreferenceFile.Type -cne $script:PreferenceRegistryCollectionType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Registry file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceRegistryCollectionAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceRegistryCollectionAdr,
+                'regcollection.wrong-file', $null)
         }
 
         foreach ($held in @($PreferenceFile.PSObject.Properties['Collection']?.Value)) {
@@ -241,28 +242,37 @@ function Get-PreferenceRegistryCollection {
             }
 
             $node = $held.Node
-            $refuse = {
-                param ([string]$Text)
+            $refuseItem = {
+                param (
+                    [Parameter(Mandatory)]
+                    [string]$Code,
 
-                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceRegistryCollectionAdr)
+                    [string]$Text
+                )
+
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceRegistryCollectionAdr,
+                    $Code, $null)
             }
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceRegistryCollectionAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no registry collection captured has"
+                    & $refuseItem -Code 'regcollection.attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no registry collection captured has")
                 }
             }
 
             $disabled = & $script:PreferenceRegistryCollectionValue -Node $node -Name 'disabled'
 
             if ($null -ne $disabled -and $disabled -cnotin '0', '1') {
-                & $refuse -Text "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled"
+                & $refuseItem -Code 'regcollection.disabled' -Text (
+                    "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled")
             }
 
             $userContext = & $script:PreferenceRegistryCollectionValue -Node $node -Name 'userContext'
 
             if ($null -ne $userContext -and $Side -ceq 'Machine') {
-                & $refuse -Text ('has userContext on the Computer side; GPMC greys out Run in logged-on' +
+                & $refuseItem -Code 'regcollection.user-context' -Text (
+                    'has userContext on the Computer side; GPMC greys out Run in logged-on' +
                     " user's context there")
             }
 
@@ -271,7 +281,7 @@ function Get-PreferenceRegistryCollection {
                 Action = 'update'
                 Where  = $where
                 Type   = $script:PreferenceRegistryCollectionType
-                Refuse = $refuse
+                Refuse = $refuseItem
             }
 
             if ($PSBoundParameters.ContainsKey('NtAccountName')) {
@@ -281,7 +291,8 @@ function Get-PreferenceRegistryCollection {
             $field = & $script:PreferenceFileEngineHeldCommon @commonArgs
 
             if ($field['ApplyOnce']) {
-                & $refuse -Text 'has an apply-once target, which a registry collection does not have'
+                & $refuseItem -Code 'regcollection.apply-once' -Text (
+                    'has an apply-once target, which a registry collection does not have')
             }
 
             $field['Name'] = $held.Key
@@ -364,27 +375,28 @@ function New-PreferenceRegistryCollection {
 
     process {
         $collectionPart = $script:PreferenceRegistryCollectionPart[$Side]
-        $refuse = {
+        $declaredRefuse = {
             param ([string]$Text)
 
             $at = "$collectionPart[$Position]"
-            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceRegistryCollectionAdr)
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceRegistryCollectionAdr,
+                'regcollection.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceRegistryCollectionField) {
-                & $refuse -Text "has field '$key', which a registry collection does not have"
+                & $declaredRefuse -Text "has field '$key', which a registry collection does not have"
             }
         }
 
         if (-not $Content.Contains('name')) {
-            & $refuse -Text 'has no name; every registry collection states it'
+            & $declaredRefuse -Text 'has no name; every registry collection states it'
         }
 
         $name = $Content['name']
 
         if ($name -isnot [string] -or $name.Length -eq 0) {
-            & $refuse -Text "has name '$name', which is not a name"
+            & $declaredRefuse -Text "has name '$name', which is not a name"
         }
 
         $disabled = $false
@@ -393,7 +405,7 @@ function New-PreferenceRegistryCollection {
             $disabled = $Content['disabled']
 
             if ($disabled -isnot [bool]) {
-                & $refuse -Text "has disabled '$disabled', which is not true or false"
+                & $declaredRefuse -Text "has disabled '$disabled', which is not true or false"
             }
         }
 
@@ -406,16 +418,16 @@ function New-PreferenceRegistryCollection {
             $declared = $Content['options']
 
             if ($declared -isnot [System.Collections.IDictionary]) {
-                & $refuse -Text 'has options that are not a map'
+                & $declaredRefuse -Text 'has options that are not a map'
             }
 
             foreach ($key in $declared.Keys) {
                 if ([string]$key -cnotin $script:PreferenceRegistryCollectionOption) {
-                    & $refuse -Text "has option '$key', which a registry collection does not have"
+                    & $declaredRefuse -Text "has option '$key', which a registry collection does not have"
                 }
 
                 if ($declared[$key] -isnot [bool]) {
-                    & $refuse -Text "has option $key '$($declared[$key])', which is not true or false"
+                    & $declaredRefuse -Text "has option $key '$($declared[$key])', which is not true or false"
                 }
 
                 $options[[string]$key] = $declared[$key]
@@ -423,7 +435,7 @@ function New-PreferenceRegistryCollection {
         }
 
         if ($options['runAsUser'] -and $Side -ceq 'Machine') {
-            & $refuse -Text ('has option runAsUser on the Computer side; GPMC greys out Run in logged-on' +
+            & $declaredRefuse -Text ('has option runAsUser on the Computer side; GPMC greys out Run in logged-on' +
                 " user's context there")
         }
 
@@ -439,7 +451,7 @@ function New-PreferenceRegistryCollection {
             Content = $common
             Action  = 'update'
             Where   = "$collectionPart[$Position]"
-            Refuse  = $refuse
+            Refuse  = $declaredRefuse
         }
         $field = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
         $field['Name'] = $name
@@ -459,7 +471,7 @@ function New-PreferenceRegistryCollection {
             }
 
             if (-not $isPath) {
-                & $refuse -Text "has collection $shown, which is not a list of collection names"
+                & $declaredRefuse -Text "has collection $shown, which is not a list of collection names"
             }
 
             $field['Path'] = [string[]]@($parent)

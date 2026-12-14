@@ -125,24 +125,24 @@ function Get-ScriptsIni {
             $bytes[0] -ne $script:ScriptsIniBom[0] -or
             $bytes[1] -ne $script:ScriptsIniBom[1]) {
             $failure = 'Scripts ini does not start with the UTF-16LE byte order mark FF FE'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr, 'script.file-format', $null)
         }
 
         if ((($bytes.Length - $bomLength) % 2) -ne 0) {
             $failure = 'Scripts ini has an odd number of text bytes; it is cut off mid-character'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr, 'script.file-format', $null)
         }
 
         $content = [System.Text.Encoding]::Unicode.GetString($bytes, $bomLength, $bytes.Length - $bomLength)
 
         if (-not $content.EndsWith($script:ScriptsIniLineEnd, [StringComparison]::Ordinal)) {
             $failure = 'Scripts ini does not end with CRLF'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr, 'script.file-format', $null)
         }
 
         if (-not $content.StartsWith($script:ScriptsIniLineEnd, [StringComparison]::Ordinal)) {
             $failure = 'Scripts ini does not start with an empty line, as GPMC writes it'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr, 'script.file-format', $null)
         }
 
         $body = $content.Substring(0, $content.Length - $script:ScriptsIniLineEnd.Length)
@@ -161,7 +161,8 @@ function Get-ScriptsIni {
         $closeSection = {
             if ($null -ne $pending) {
                 $failure = "Scripts ini [$section] entry $($entries.Count) has no Parameters line"
-                throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new(
+                    $failure, 'Codec', $script:ScriptsIniAdr, 'script.entry-shape', $null)
             }
 
             if ($null -ne $section -and $section -ne $script:ScriptsIniConfigSection) {
@@ -175,7 +176,8 @@ function Get-ScriptsIni {
 
             if ($fileLine.Length -eq 0) {
                 $failure = "Scripts ini line $lineNumber is blank; GPMC writes only the first line blank"
-                throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new(
+                    $failure, 'Codec', $script:ScriptsIniAdr, 'script.file-format', $null)
             }
 
             if ($fileLine -match $script:ScriptsIniHeaderPattern) {
@@ -186,12 +188,14 @@ function Get-ScriptsIni {
                 if ($known -cnotcontains $name) {
                     $failure = "Scripts ini section '$name' is not one GPMC writes: ScriptsConfig, Startup," +
                     ' Shutdown, Logon or Logoff'
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                    throw [GpoHammerException]::new(
+                        $failure, 'Codec', $script:ScriptsIniAdr, 'script.section', $null)
                 }
 
                 if (-not $seenSection.Add($name)) {
                     $failure = "Scripts ini section '$name' appears twice"
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                    throw [GpoHammerException]::new(
+                        $failure, 'Codec', $script:ScriptsIniAdr, 'script.section', $null)
                 }
 
                 $section = $name
@@ -201,7 +205,7 @@ function Get-ScriptsIni {
 
             if ($null -eq $section) {
                 $failure = "Scripts ini line $lineNumber comes before the first section header"
-                throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr, 'script.section', $null)
             }
 
             $equals = $fileLine.IndexOf('=')
@@ -233,12 +237,14 @@ function Get-ScriptsIni {
                 if ($null -eq $property -or $null -eq $setting) {
                     $failure = "Scripts ini line $lineNumber in [ScriptsConfig] is not StartExecutePSFirst or" +
                     ' EndExecutePSFirst set to true or false'
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                    throw [GpoHammerException]::new(
+                        $failure, 'Codec', $script:ScriptsIniAdr, 'script.entry-shape', $null)
                 }
 
                 if (-not $seenKey.Add($key)) {
                     $failure = "Scripts ini key '$key' appears twice"
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                    throw [GpoHammerException]::new(
+                        $failure, 'Codec', $script:ScriptsIniAdr, 'script.entry-shape', $null)
                 }
 
                 $order[$property] = $setting
@@ -254,7 +260,8 @@ function Get-ScriptsIni {
             if ($key -cne $expected) {
                 $failure = "Scripts ini line $lineNumber in [$section] should be $expected=; entries are" +
                 ' numbered from 0, CmdLine then Parameters'
-                throw [GpoHammerException]::new($failure, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new(
+                    $failure, 'Codec', $script:ScriptsIniAdr, 'script.entry-shape', $null)
             }
 
             if ($null -eq $pending) {
@@ -349,7 +356,7 @@ function Set-ScriptsIni {
             if ($offered -cnotcontains $pair.Value) {
                 $text = 'Set-ScriptsIni takes a PowerShell order of NotConfigured, First or Last, not' +
                 " '$($pair.Value)'"
-                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
             }
 
             if ($pair.Value -cne 'NotConfigured') {
@@ -363,12 +370,12 @@ function Set-ScriptsIni {
         foreach ($item in $ScriptEvent) {
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.ScriptEvent') {
                 $text = 'Set-ScriptsIni takes script events, not the type it received'
-                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
             }
 
             if ($byName.ContainsKey($item.Name)) {
                 $text = "Set-ScriptsIni was given script event '$($item.Name)' twice"
-                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
             }
 
             $byName[$item.Name] = Get-ScriptEvent -Name $item.Name -ScriptEntry @($item.ScriptEntry)
@@ -450,7 +457,7 @@ function Get-ScriptEvent {
     process {
         if ($script:ScriptsIniEventOrder -cnotcontains $Name) {
             $text = "'$Name' is not a script event: Startup, Shutdown, Logon or Logoff"
-            throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
         }
 
         $entries = [System.Collections.Generic.List[object]]::new()
@@ -458,7 +465,7 @@ function Get-ScriptEvent {
         foreach ($item in $ScriptEntry) {
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.ScriptEntry') {
                 $text = "Script event '$Name' holds something that is not a script entry"
-                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
             }
 
             $entries.Add((Get-ScriptEntry -CommandLine $item.CommandLine -Parameters $item.Parameters))
@@ -514,7 +521,7 @@ function Get-ScriptEntry {
     process {
         if ($CommandLine.Length -eq 0) {
             $text = 'A script entry has an empty command line'
-            throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.entry-shape', $null)
         }
 
         $fields = [ordered]@{ 'command line' = $CommandLine; 'parameters' = $Parameters }
@@ -522,7 +529,7 @@ function Get-ScriptEntry {
         foreach ($pair in $fields.GetEnumerator()) {
             if ($pair.Value.Contains("`r") -or $pair.Value.Contains("`n")) {
                 $text = "A script entry's $($pair.Key) holds a line break"
-                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:ScriptsIniAdr, 'script.guard-write', $null)
             }
         }
 

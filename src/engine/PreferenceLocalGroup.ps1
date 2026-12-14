@@ -438,7 +438,8 @@ $script:PreferenceLocalGroupCheck = {
 
                 if (-not $NtAccountName.Contains($sid)) {
                     $text = "No name lookup result for $sid"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr,
+                        'group.no-lookup', $null)
                 }
 
                 $known = $NtAccountName[$sid]
@@ -446,14 +447,16 @@ $script:PreferenceLocalGroupCheck = {
 
                 if ([string]::IsNullOrEmpty($known)) {
                     $text = "$where resolves to no account; a declared SID is never removed silently"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr,
+                        'group.sid-no-account', $null)
                 }
 
                 $declaredName = $member.principal['name']
 
                 if (-not [string]::Equals($known, $declaredName, [System.StringComparison]::OrdinalIgnoreCase)) {
                     $text = "$where is named '$known', the declaration says '$declaredName'"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $script:PreferenceTargetPrincipalAdr,
+                        'group.name-mismatch', $null)
                 }
             }
         }
@@ -544,7 +547,8 @@ function Get-PreferenceLocalGroup {
 
         if ($PreferenceFile.Type -cne $script:PreferenceLocalGroupType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Groups file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceLocalGroupAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceLocalGroupAdr,
+                'group.wrong-file', $null)
         }
 
         $named = $PSBoundParameters.ContainsKey('NtAccountName')
@@ -554,10 +558,16 @@ function Get-PreferenceLocalGroup {
             $position++
             $groupWhere = "$file local group $position"
             $node = $item.Node
-            $refuse = {
-                param ([string]$Text)
+            $refuseItem = {
+                param (
+                    [Parameter(Mandatory)]
+                    [string]$Code,
 
-                throw [GpoHammerException]::new("$groupWhere $Text", 'Codec', $script:PreferenceLocalGroupAdr)
+                    [string]$Text
+                )
+
+                throw [GpoHammerException]::new("$groupWhere $Text", 'Codec', $script:PreferenceLocalGroupAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -567,24 +577,27 @@ function Get-PreferenceLocalGroup {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceLocalGroupAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no local group captured has"
+                    & $refuseItem -Code 'group.attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no local group captured has")
                 }
             }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every local group captured has one'
+                & $refuseItem -Code 'group.no-image' -Text 'has no image; every local group captured has one'
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no local group captured has"
+                    & $refuseItem -Code 'group.element' -Text (
+                        "holds a '$($child.Name)', which no local group captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text "has $($properties.Count) Properties elements; every local group captured has one"
+                & $refuseItem -Code 'group.properties-count' -Text (
+                    "has $($properties.Count) Properties elements; every local group captured has one")
             }
 
             $held = $properties[0]
@@ -592,7 +605,7 @@ function Get-PreferenceLocalGroup {
             $action = @($script:PreferenceLocalGroupAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not C, R, U or D"
+                & $refuseItem -Code 'group.action' -Text "has action '$code', which is not C, R, U or D"
             }
 
             $action = $action[0]
@@ -609,7 +622,7 @@ function Get-PreferenceLocalGroup {
 
             # Decision 195: the current user choice is the User side's alone.
             if ($null -ne $userAction -and $Side -ceq 'Machine') {
-                & $refuse -Text (
+                & $refuseItem -Code 'group.current-user' -Text (
                     "has userAction '$userAction'; GPMC offers the current user on the User side alone")
             }
 
@@ -622,7 +635,7 @@ function Get-PreferenceLocalGroup {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $wanted -and -not ($blankSid -and $attribute.Name -ceq 'groupSid')) {
-                    & $refuse -Text (
+                    & $refuseItem -Code 'group.attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which GPMC does not write for" +
                         " action $code")
                 }
@@ -630,7 +643,8 @@ function Get-PreferenceLocalGroup {
 
             foreach ($name in $wanted) {
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $refuse -Text "has no Properties attribute '$name'; GPMC writes it for action $code"
+                    & $refuseItem -Code 'group.properties-missing' -Text (
+                        "has no Properties attribute '$name'; GPMC writes it for action $code")
                 }
             }
 
@@ -638,24 +652,25 @@ function Get-PreferenceLocalGroup {
             $removeAccounts = & $value -Of $held -Name 'removeAccounts'
 
             if ($removeAccounts -cne '0') {
-                & $refuse -Text (
+                & $refuseItem -Code 'group.remove-accounts' -Text (
                     "has removeAccounts '$removeAccounts'; GPMC writes 0, and no other value is captured")
             }
 
             if ($null -ne $sid -and $sid -cnotmatch $script:PreferenceLocalGroupSidPattern) {
-                & $refuse -Text "has groupSid '$sid', which is not empty or a SID"
+                & $refuseItem -Code 'group.group-sid' -Text "has groupSid '$sid', which is not empty or a SID"
             }
 
             $groupName = & $value -Of $held -Name 'groupName'
 
             if ($groupName.Length -eq 0) {
-                & $refuse -Text 'has an empty groupName'
+                & $refuseItem -Code 'group.group-name' -Text 'has an empty groupName'
             }
 
             $itemName = & $value -Of $node -Name 'name'
 
             if ($itemName -cne $groupName) {
-                & $refuse -Text "has name '$itemName'; GPMC writes '$groupName', the group's name"
+                & $refuseItem -Code 'group.group-name' -Text (
+                    "has name '$itemName'; GPMC writes '$groupName', the group's name")
             }
 
             $memberNodes = @()
@@ -663,27 +678,32 @@ function Get-PreferenceLocalGroup {
 
             foreach ($child in $membersHeld) {
                 if ($child.Name -cne 'Members') {
-                    & $refuse -Text "holds a '$($child.Name)' in Properties, which GPMC does not write"
+                    & $refuseItem -Code 'group.element' -Text (
+                        "holds a '$($child.Name)' in Properties, which GPMC does not write")
                 }
             }
 
             if ($membersHeld.Count -gt 1) {
-                & $refuse -Text "has $($membersHeld.Count) Members elements; GPMC writes one"
+                & $refuseItem -Code 'group.members-count' -Text (
+                    "has $($membersHeld.Count) Members elements; GPMC writes one")
             }
 
             if ($membersHeld.Count -eq 1) {
                 if ($action.Name -ceq 'delete') {
-                    & $refuse -Text 'has Members for action D; GPMC greys them out for a delete'
+                    & $refuseItem -Code 'group.members-delete' -Text (
+                        'has Members for action D; GPMC greys them out for a delete')
                 }
 
                 if (@($membersHeld[0].Attribute).Count -gt 0) {
-                    & $refuse -Text 'has a Members element with attributes, which none captured has'
+                    & $refuseItem -Code 'group.members-shape' -Text (
+                        'has a Members element with attributes, which none captured has')
                 }
 
                 $memberNodes = @($membersHeld[0].Child)
 
                 if ($memberNodes.Count -eq 0) {
-                    & $refuse -Text 'has an empty Members element; GPMC writes none for a group with no members'
+                    & $refuseItem -Code 'group.members-shape' -Text (
+                        'has an empty Members element; GPMC writes none for a group with no members')
                 }
             }
 
@@ -695,7 +715,8 @@ function Get-PreferenceLocalGroup {
                 $index++
 
                 if ($member.Name -cne 'Member') {
-                    & $refuse -Text "holds a '$($member.Name)' in Members, which GPMC does not write"
+                    & $refuseItem -Code 'group.element' -Text (
+                        "holds a '$($member.Name)' in Members, which GPMC does not write")
                 }
 
                 $names = @($member.Attribute | ForEach-Object -Process { $_.Name })
@@ -703,7 +724,8 @@ function Get-PreferenceLocalGroup {
                 $shaped = ($names -join ' ') -ceq 'name action sid'
 
                 if (-not $shaped -or @($member.Child).Count -gt 0 -or $null -ne $member.Text) {
-                    & $refuse -Text "member $index is not written as GPMC writes one: name, action and sid"
+                    & $refuseItem -Code 'group.members-shape' -Text (
+                        "member $index is not written as GPMC writes one: name, action and sid")
                 }
 
                 $memberAction = & $value -Of $member -Name 'action'
@@ -712,18 +734,20 @@ function Get-PreferenceLocalGroup {
                     })
 
                 if ($declared.Count -eq 0) {
-                    & $refuse -Text "member $index has action '$memberAction', which is not ADD or REMOVE"
+                    & $refuseItem -Code 'group.member-action' -Text (
+                        "member $index has action '$memberAction', which is not ADD or REMOVE")
                 }
 
                 $memberSid = & $value -Of $member -Name 'sid'
                 $memberName = & $value -Of $member -Name 'name'
 
                 if ($memberSid.Length -gt 0 -and $memberSid -cnotmatch $script:PreferenceLocalGroupSidPattern) {
-                    & $refuse -Text "member $index has sid '$memberSid', which is not a SID"
+                    & $refuseItem -Code 'group.member-sid' -Text (
+                        "member $index has sid '$memberSid', which is not a SID")
                 }
 
                 if ($memberName.Length -eq 0) {
-                    & $refuse -Text "member $index has an empty name"
+                    & $refuseItem -Code 'group.member-name' -Text "member $index has an empty name"
                 }
 
                 # ADR-0009 rules 4 and 7: named as the directory names it; a dead SID is stripped.
@@ -733,7 +757,7 @@ function Get-PreferenceLocalGroup {
                     if (-not $NtAccountName.Contains($key)) {
                         $text = "No name lookup result for $key"
                         $adr = $script:PreferenceTargetPrincipalAdr
-                        throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr, 'group.no-lookup', $null)
                     }
 
                     $memberName = $NtAccountName[$key]
@@ -754,7 +778,7 @@ function Get-PreferenceLocalGroup {
                 $written = & $value -Of $held -Name $name
 
                 if ($null -ne $written -and $written -cnotin '0', '1') {
-                    & $refuse -Text "has $name '$written', which is not 0 or 1"
+                    & $refuseItem -Code 'group.flag' -Text "has $name '$written', which is not 0 or 1"
                 }
 
                 $flags[$name] = $written -ceq '1'
@@ -779,7 +803,8 @@ function Get-PreferenceLocalGroup {
                         })
 
                     if ($current.Count -eq 0) {
-                        & $refuse -Text "has userAction '$userAction', which is not ADD or REMOVE"
+                        & $refuseItem -Code 'group.user-action' -Text (
+                            "has userAction '$userAction', which is not ADD or REMOVE")
                     }
 
                     $block.currentUser = $current[0]
@@ -793,7 +818,7 @@ function Get-PreferenceLocalGroup {
                 Action = $action.Name
                 Where  = $groupWhere
                 Type   = 'Local Users and Groups'
-                Refuse = $refuse
+                Refuse = $refuseItem
             }
 
             if ($named) {
@@ -886,35 +911,36 @@ function New-PreferenceLocalGroup {
     process {
         $part = $script:PreferenceLocalGroupPart[$Side]
         $groupAt = "$part[$Position]"
-        $refuse = {
+        $declaredRefuse = {
             param ([string]$Text)
 
-            throw [GpoHammerException]::new("$groupAt $Text", 'Schema', $script:PreferenceLocalGroupAdr)
+            throw [GpoHammerException]::new("$groupAt $Text", 'Schema', $script:PreferenceLocalGroupAdr,
+                'group.declared', $null)
         }
         $map = [System.Collections.IDictionary]
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceLocalGroupField) {
-                & $refuse -Text "has field '$key', which a local group does not have"
+                & $declaredRefuse -Text "has field '$key', which a local group does not have"
             }
         }
 
         foreach ($name in 'action', 'groupName', 'groupSid', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every local group states it"
+                & $declaredRefuse -Text "has no $name; every local group states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -cnotin @($script:PreferenceLocalGroupAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $declaredRefuse -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $groupName = $Content['groupName']
 
         if ($groupName -isnot [string] -or $groupName.Length -eq 0) {
-            & $refuse -Text "has groupName '$groupName', which is not a name"
+            & $declaredRefuse -Text "has groupName '$groupName', which is not a name"
         }
 
         $groupSid = $Content['groupSid']
@@ -922,7 +948,7 @@ function New-PreferenceLocalGroup {
         if ($groupSid -isnot [string] -or ($groupSid.Length -gt 0 -and
                 $groupSid -cnotmatch $script:PreferenceLocalGroupSidPattern)) {
             $text = "has groupSid '$groupSid', which is not '' or a SID"
-            & $refuse -Text $text
+            & $declaredRefuse -Text $text
         }
 
         $block = $null
@@ -930,18 +956,18 @@ function New-PreferenceLocalGroup {
         # Decision 197: GPMC greys every field of a delete, which declares no group: block.
         if ($action -ceq 'delete') {
             if ($Content.Contains('group')) {
-                & $refuse -Text 'has a group: block; GPMC greys every field for a delete'
+                & $declaredRefuse -Text 'has a group: block; GPMC greys every field for a delete'
             }
         } else {
             $given = $Content['group']
 
             if ($given -isnot $map) {
-                & $refuse -Text "has no group: block; a local group with action $action states one"
+                & $declaredRefuse -Text "has no group: block; a local group with action $action states one"
             }
 
             foreach ($key in $given.Keys) {
                 if ([string]$key -cnotin $script:PreferenceLocalGroupGroupField) {
-                    & $refuse -Text "has group.$key, which a local group does not have"
+                    & $declaredRefuse -Text "has group.$key, which a local group does not have"
                 }
             }
 
@@ -960,11 +986,11 @@ function New-PreferenceLocalGroup {
             $wanted.Add('members')
 
             if ($given.Contains('renameTo') -and $action -cne 'update') {
-                & $refuse -Text "has group.renameTo; GPMC greys Rename to for action $action"
+                & $declaredRefuse -Text "has group.renameTo; GPMC greys Rename to for action $action"
             }
 
             if ($given.Contains('currentUser') -and $Side -ceq 'Machine') {
-                & $refuse -Text (
+                & $declaredRefuse -Text (
                     'has group.currentUser; GPMC offers the current user on the User side alone')
             }
 
@@ -972,21 +998,22 @@ function New-PreferenceLocalGroup {
 
             foreach ($name in $wanted) {
                 if (-not $given.Contains($name)) {
-                    & $refuse -Text "has no group.$name; a local group with action $action states it"
+                    & $declaredRefuse -Text "has no group.$name; a local group with action $action states it"
                 }
 
                 $field = $given[$name]
 
                 if ($name -cin 'renameTo', 'description' -and $field -isnot [string]) {
-                    & $refuse -Text "has group.$name '$field', which is not text"
+                    & $declaredRefuse -Text "has group.$name '$field', which is not text"
                 }
 
                 if ($name -clike 'deleteAll*' -and $field -isnot [bool]) {
-                    & $refuse -Text "has group.$name '$field', which is not true or false"
+                    & $declaredRefuse -Text "has group.$name '$field', which is not true or false"
                 }
 
                 if ($name -ceq 'currentUser' -and $field -cnotin @($script:PreferenceLocalGroupCurrentUser.Keys)) {
-                    & $refuse -Text "has group.currentUser '$field', which is not add, remove or doNotConfigure"
+                    & $declaredRefuse -Text (
+                        "has group.currentUser '$field', which is not add, remove or doNotConfigure")
                 }
 
                 $block[$name] = $field
@@ -995,7 +1022,7 @@ function New-PreferenceLocalGroup {
             $listed = $given['members']
 
             if ($listed -is [string] -or $listed -isnot [System.Collections.IEnumerable]) {
-                & $refuse -Text 'has group.members that are not a list'
+                & $declaredRefuse -Text 'has group.members that are not a list'
             }
 
             $index = 0
@@ -1005,11 +1032,12 @@ function New-PreferenceLocalGroup {
 
                     if ($member -isnot $map -or $member.Count -ne 2 -or -not $member.Contains('action') -or
                         -not $member.Contains('principal')) {
-                        & $refuse -Text "$memberAt, which is not { action, principal }"
+                        & $declaredRefuse -Text "$memberAt, which is not { action, principal }"
                     }
 
                     if ($member['action'] -cnotin @($script:PreferenceLocalGroupMemberAction.Keys)) {
-                        & $refuse -Text "$memberAt with action '$($member['action'])', which is not add or remove"
+                        & $declaredRefuse -Text (
+                            "$memberAt with action '$($member['action'])', which is not add or remove")
                     }
 
                     $principal = $member['principal']
@@ -1017,7 +1045,7 @@ function New-PreferenceLocalGroup {
                     ($principal.Count -eq 1 -or ($principal.Count -eq 2 -and $principal.Contains('sid')))
 
                     if (-not $shape -or $principal['name'] -isnot [string] -or $principal['name'].Length -eq 0) {
-                        & $refuse -Text "$memberAt with a principal that is not { sid, name } or { name }"
+                        & $declaredRefuse -Text "$memberAt with a principal that is not { sid, name } or { name }"
                     }
 
                     $memberSid = ''
@@ -1028,7 +1056,7 @@ function New-PreferenceLocalGroup {
                         $pattern = $script:PreferenceLocalGroupSidPattern
 
                         if ($memberSid -isnot [string] -or $memberSid -cnotmatch $pattern) {
-                            & $refuse -Text "$memberAt with sid '$memberSid', which is not a SID"
+                            & $declaredRefuse -Text "$memberAt with sid '$memberSid', which is not a SID"
                         }
                     }
 
@@ -1042,7 +1070,7 @@ function New-PreferenceLocalGroup {
             Content = $Content
             Action  = $action
             Where   = $groupAt
-            Refuse  = $refuse
+            Refuse  = $declaredRefuse
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

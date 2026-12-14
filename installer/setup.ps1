@@ -1816,7 +1816,7 @@ begin {
     # part of a GPO (decision 572 item 5) leads its Reason, which is then the import's own for that part.
     $refusalRow = {
         param ([string]$RowKind, [string]$RowName, [object]$RowId, [object]$RowError, [string]$RowPart = '',
-            [object]$RowReason = $null)
+            [object]$RowReason = $null, [string]$RowCode = '')
 
         $reasonText = $RowError.Message -replace "^(GPO|WMI filter) '.*?' \{[0-9A-Fa-f-]+\}: ", ''
 
@@ -1855,6 +1855,7 @@ begin {
             'Policy Path'       = & $fieldOf -Field 'Path'
             'Policy Value'      = & $fieldOf -Field 'Given'
             'Reason'            = $reasonText
+            'Reason Code'       = $RowCode
             'Proposed Solution' = $solutionText
         }
     }
@@ -1875,7 +1876,7 @@ begin {
                     $partList = @($reference.Part)
 
                     if ($partList.Count -eq 0) {
-                        $partList = @([pscustomobject]@{ Part = ''; At = ''; Reason = '' })
+                        $partList = @([pscustomobject]@{ Part = ''; At = ''; Reason = ''; Code = '' })
                     }
 
                     foreach ($refusedPart in $partList) {
@@ -1884,6 +1885,7 @@ begin {
                             RowKind = 'GPO'; RowName = $reference.DisplayName; RowId = $reference.Id
                             RowError = $partError; RowPart = [string]$refusedPart.Part
                             RowReason = [string]$refusedPart.Reason
+                            RowCode   = [string]$refusedPart.PSObject.Properties['Code']?.Value
                         }
                         & $refusalRow @partArgs
                     }
@@ -1906,6 +1908,7 @@ begin {
                             RowId    = $entry.Id
                             RowError = $entry.Exception
                             RowPart  = [string]$entry.PSObject.Properties['Part']?.Value
+                            RowCode  = [string]$entry.PSObject.Properties['Code']?.Value
                         }
 
                         if ($null -ne $entry.PSObject.Properties['Reason']) {

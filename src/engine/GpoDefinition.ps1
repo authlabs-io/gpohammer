@@ -168,11 +168,20 @@ $script:GpoDefinitionMultiLine = {
 }
 
 # The content entry for a raw record's data, or the reason the record is refused: Entry is the
-# entry, Problem the text that follows the record's place in the refusal.
+# entry, Problem the refusal to throw, which names the record by Where and carries its reason code.
 $script:GpoDefinitionRawEntry = {
     # TypeName is an [object] because a [string] would turn the $null of an unknown type into ''.
     [CmdletBinding()]
-    param ([object]$Item, [object]$TypeName)
+    param ([object]$Item, [object]$TypeName, [string]$Where)
+
+    # Builds, but does not throw, the refusal for one reason (decision 579).
+    $rawWhere = $Where
+    $rawProblem = {
+        [CmdletBinding()]
+        param ([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Code)
+
+        [GpoHammerException]::new("$rawWhere $Text", 'Precondition', $script:AdmxPolicyAdr, $Code, $null)
+    }
 
     $entry = $null
     $problem = $null
@@ -185,13 +194,16 @@ $script:GpoDefinitionRawEntry = {
     if ($Item.Value -eq '' -and $Item.Type -eq 0 -and $bytes.Length -eq 0) {
         $entry = [ordered]@{ key = $Item.Key }
     } elseif ($Item.Value.Equals($script:GpoDefinitionRawDefault, $ignoreCase)) {
-        $problem = "is a value named '$($Item.Value)', which a declaration cannot tell from the key's " +
-        'default value'
+        $problem = & $rawProblem -Code 'raw.default-named-value' -Text (
+            "is a value named '$($Item.Value)', which a declaration cannot tell from the key's " +
+            'default value')
     } elseif ($Item.Value.Equals($script:AdmxDeletePrefix, $ignoreCase)) {
-        $problem = 'deletes the key''s default value, which no capture shows; what a client does with it ' +
-        'is not known'
+        $problem = & $rawProblem -Code 'raw.default-delete' -Text (
+            'deletes the key''s default value, which no capture shows; what a client does with it ' +
+            'is not known')
     } elseif ($Item.Value.StartsWith('**') -and -not (& $script:AdmxRawInstruction -Value $Item.Value)) {
-        $problem = 'is a Registry.pol instruction, which no capture shows as a raw registry setting'
+        $problem = & $rawProblem -Code 'raw.instruction' -Text (
+            'is a Registry.pol instruction, which no capture shows as a raw registry setting')
     } elseif ($Item.Value.StartsWith('**') -and $Item.Value.Equals($script:AdmxDeleteKeysValue, $ignoreCase)) {
         $names = @(if ($Item.Type -eq 1 -and $null -ne $marker) { $marker.Split(';') })
         $path = @($names | Where-Object -FilterScript {
@@ -199,10 +211,12 @@ $script:GpoDefinitionRawEntry = {
             })
 
         if ($names.Count -eq 0 -or @($names | Where-Object -FilterScript { $_.Length -eq 0 }).Count -gt 0) {
-            $problem = "is a subkey delete but its data is not one or more subkey names, REG_SZ, separated by ';'"
+            $problem = & $rawProblem -Code 'raw.delete-keys-data' -Text (
+                "is a subkey delete but its data is not one or more subkey names, REG_SZ, separated by ';'")
         } elseif ($path.Count -gt 0) {
-            $problem = "is a subkey delete naming '$($path[0])', a path that is not a subkey of its own key; " +
-            'what a client does with it is not known'
+            $problem = & $rawProblem -Code 'raw.delete-keys-path' -Text (
+                "is a subkey delete naming '$($path[0])', a path that is not a subkey of its own key; " +
+                'what a client does with it is not known')
         } else {
             $entry = [ordered]@{ key = $Item.Key; deleteSubkeys = [string[]]$names }
         }
@@ -219,23 +233,29 @@ $script:GpoDefinitionRawEntry = {
             $entry = [ordered]@{ key = $Item.Key; value = $name; delete = $true }
         }
     } elseif ($Item.Type -in 0, 5) {
-        $problem = "is $($Item.TypeName), which is not supported until a GPO has one"
+        $problem = & $rawProblem -Code 'raw.none-type' -Text (
+            "is $($Item.TypeName), which is not supported until a GPO has one")
     } elseif ($null -eq $TypeName) {
-        $problem = "has type $($Item.TypeName), and the Group Policy service on Windows 11 stops with an " +
-        'error on it; a raw registry setting is REG_SZ, REG_EXPAND_SZ, REG_BINARY, REG_DWORD, REG_QWORD, ' +
-        'REG_MULTI_SZ or key-only'
+        $problem = & $rawProblem -Code 'raw.type-unsafe' -Text (
+            "has type $($Item.TypeName), and the Group Policy service on Windows 11 stops with an " +
+            'error on it; a raw registry setting is REG_SZ, REG_EXPAND_SZ, REG_BINARY, REG_DWORD, REG_QWORD, ' +
+            'REG_MULTI_SZ or key-only')
     } elseif ($TypeName -eq 'REG_DWORD' -and $bytes.Length -eq 0) {
-        $problem = 'is REG_DWORD with no data (0 bytes), and Windows stops reading this GPO''s ' +
-        'Registry.pol here, so no later setting in it applies'
+        $problem = & $rawProblem -Code 'raw.dword-empty' -Text (
+            'is REG_DWORD with no data (0 bytes), and Windows stops reading this GPO''s ' +
+            'Registry.pol here, so no later setting in it applies')
     } elseif ($TypeName -eq 'REG_DWORD' -and $bytes.Length -ne 4) {
-        $problem = "is REG_DWORD but its data is $($bytes.Length) bytes, not 4 bytes; the client's reading " +
-        'of that size is not known, so import will not guess'
+        $problem = & $rawProblem -Code 'raw.dword-size' -Text (
+            "is REG_DWORD but its data is $($bytes.Length) bytes, not 4 bytes; the client's reading " +
+            'of that size is not known, so import will not guess')
     } elseif ($TypeName -eq 'REG_QWORD' -and $bytes.Length -ne 8) {
-        $problem = "is REG_QWORD but its data is $($bytes.Length) bytes, not 8 bytes; the client's reading " +
-        'of that size is not known, so import will not guess'
+        $problem = & $rawProblem -Code 'raw.qword-size' -Text (
+            "is REG_QWORD but its data is $($bytes.Length) bytes, not 8 bytes; the client's reading " +
+            'of that size is not known, so import will not guess')
     } elseif ($TypeName -in 'REG_SZ', 'REG_EXPAND_SZ', 'REG_MULTI_SZ' -and $bytes.Length % 2 -ne 0) {
-        $problem = "is $TypeName but its data is $($bytes.Length) bytes, an odd length, so it is not UTF-16 " +
-        'text and import will not guess what it holds'
+        $problem = & $rawProblem -Code 'raw.text-odd-length' -Text (
+            "is $TypeName but its data is $($bytes.Length) bytes, an odd length, so it is not UTF-16 " +
+            'text and import will not guess what it holds')
     } else {
         switch ($TypeName) {
             'REG_DWORD' {
@@ -259,8 +279,9 @@ $script:GpoDefinitionRawEntry = {
                 $lines = & $script:GpoDefinitionMultiLine -Data $closed
 
                 if ($null -eq $lines) {
-                    $problem = 'is REG_MULTI_SZ but its data is not two null bytes (an empty list) or one or ' +
-                    'more non-empty lines, each null-terminated, then a final null'
+                    $problem = & $rawProblem -Code 'raw.multi-sz-shape' -Text (
+                        'is REG_MULTI_SZ but its data is not two null bytes (an empty list) or one or ' +
+                        'more non-empty lines, each null-terminated, then a final null')
                 } else {
                     $data = [string[]]@($lines)
                 }
@@ -275,7 +296,8 @@ $script:GpoDefinitionRawEntry = {
                         $data = $decoded
                         $tidy = 'is missing its closing null character; apply writes it'
                     } else {
-                        $problem = "is $TypeName but its data is not one null-terminated string"
+                        $problem = & $rawProblem -Code 'raw.text-nulls' -Text (
+                            "is $TypeName but its data is not one null-terminated string")
                     }
                 }
             }
@@ -339,10 +361,10 @@ $script:GpoDefinitionRawContent = {
         $item = $placed.Record
         $where = "$Side Registry.pol record $($item.Position) '$($item.Key)\$($item.Value)'"
         $typeName = $script:GpoDefinitionRawType[[int]$item.Type]
-        $read = & $script:GpoDefinitionRawEntry -Item $item -TypeName $typeName
+        $read = & $script:GpoDefinitionRawEntry -Item $item -TypeName $typeName -Where $where
 
         if ($null -ne $read.Problem) {
-            throw [GpoHammerException]::new("$where $($read.Problem)", 'Precondition', $script:AdmxPolicyAdr)
+            throw $read.Problem
         }
 
         if ($null -ne $read.Cleanup) {
@@ -364,7 +386,7 @@ $script:GpoDefinitionRawRefusal = {
     param ([string]$Key, [string]$Value, [string]$Text)
 
     $message = "Raw registry setting '$Key\$Value' $Text"
-    throw [GpoHammerException]::new($message, 'Schema', $script:AdmxPolicyAdr)
+    throw [GpoHammerException]::new($message, 'Schema', $script:AdmxPolicyAdr, 'raw.declared', $null)
 }
 
 # The bytes of a REG_QWORD entry's data: an unsigned number up to 18446744073709551615.
@@ -399,7 +421,7 @@ $script:GpoDefinitionRawRecord = {
 
     $key = [string]$Entry['key']
     $recordArgs = @{ Position = $Position; Key = $key; Value = ''; Type = 0; Data = [byte[]]@() }
-    $refuse = $script:GpoDefinitionRawRefusal
+    $declaredRefuse = $script:GpoDefinitionRawRefusal
 
     if ($Entry.Contains('clearValues')) {
         $recordArgs.Value = $script:AdmxClearValue
@@ -414,7 +436,7 @@ $script:GpoDefinitionRawRecord = {
             ($name.Contains('\') -and -not (& $script:RegistryPolEffectSubkeyPath -Key $key -Name $name))
 
             if ($bad) {
-                & $refuse -Key $key -Value $recordArgs.Value -Text (
+                & $declaredRefuse -Key $key -Value $recordArgs.Value -Text (
                     "names the subkey '$name', which is empty, holds ';' or a null character, or is a path " +
                     "that is not a subkey of '$key'")
             }
@@ -426,11 +448,11 @@ $script:GpoDefinitionRawRecord = {
         $name = [string]$Entry['value']
 
         if ($name -eq '') {
-            & $refuse -Key $key -Value '' -Text 'is a value delete with no name'
+            & $declaredRefuse -Key $key -Value '' -Text 'is a value delete with no name'
         }
 
         if ($name.Equals($script:GpoDefinitionRawDefault, [StringComparison]::OrdinalIgnoreCase)) {
-            & $refuse -Key $key -Value $name -Text (
+            & $declaredRefuse -Key $key -Value $name -Text (
                 'deletes the key''s default value, which no capture shows; what a client does with it is ' +
                 'not known')
         }
@@ -446,7 +468,8 @@ $script:GpoDefinitionRawRecord = {
         $isDefault = [string]::Equals($recordArgs.Value, $script:GpoDefinitionRawDefault, 'OrdinalIgnoreCase')
 
         if ($recordArgs.Value -eq '') {
-            & $refuse -Key $key -Value '' -Text "has no value name; a key's default value is declared as (Default)"
+            & $declaredRefuse -Key $key -Value '' -Text (
+                "has no value name; a key's default value is declared as (Default)")
         } elseif ($isDefault) {
             $recordArgs.Value = ''
         }
@@ -454,7 +477,7 @@ $script:GpoDefinitionRawRecord = {
         if ($recordArgs.Value.StartsWith('**')) {
             $text = 'is a Registry.pol instruction, which is declared with delete, clearValues or ' +
             'deleteSubkeys'
-            & $refuse -Key $key -Value $recordArgs.Value -Text $text
+            & $declaredRefuse -Key $key -Value $recordArgs.Value -Text $text
         }
 
         switch ([string]$Entry['type']) {
@@ -474,7 +497,7 @@ $script:GpoDefinitionRawRecord = {
                 }
 
                 if ($isBad) {
-                    & $refuse -Key $key -Value $recordArgs.Value -Text (
+                    & $declaredRefuse -Key $key -Value $recordArgs.Value -Text (
                         'holds REG_MULTI_SZ lines that are not non-empty lines without a null character')
                 }
 
@@ -486,7 +509,7 @@ $script:GpoDefinitionRawRecord = {
                 $text = [string]$Entry['data']
 
                 if ($text.Contains([char]0)) {
-                    & $refuse -Key $key -Value $recordArgs.Value -Text (
+                    & $declaredRefuse -Key $key -Value $recordArgs.Value -Text (
                         "holds a null character in its $_ text")
                 }
 
@@ -578,7 +601,8 @@ $script:GpoDefinitionRegistry = {
         if ($written.Contains((& $script:CertificateRecordName -Record $item))) {
             $text = "Raw registry setting '$($item.Key)\$($item.Value)' is a record the $Side side's " +
             'certificates write; remove it from registry:'
-            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr,
+                'definition.certificate-record', $null)
         }
     }
 
@@ -617,7 +641,8 @@ $script:GpoDefinitionCertificateContent = {
     foreach ($one in $Certificate) {
         if ([string]::IsNullOrEmpty($one.File)) {
             $text = "Certificate $($one.Store) $($one.Thumbprint) has no certificate file name; import names it"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:CertificateAdr,
+                'definition.certificate-file-name', $null)
         }
 
         $entry = [ordered]@{ store = $one.Store; file = $one.File; thumbprint = $one.Thumbprint }
@@ -672,7 +697,8 @@ $script:GpoDefinitionCertificate = {
         if ($null -eq $der) {
             $text = "Certificate $($item['store']) '$file' names a certificate file policy/certificates/ does " +
             'not hold'
-            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr,
+                'definition.certificate-file', $null)
         }
 
         $owner = $null
@@ -712,7 +738,8 @@ $script:GpoDefinitionCertificate = {
 
         if (-not $seen.Add("$($one.Store) $($one.Thumbprint)")) {
             $text = "Certificate $($one.Store) $($one.Thumbprint) is listed twice on the $Side side"
-            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr,
+                'definition.certificate-duplicate', $null)
         }
 
         $built.Add($one)
@@ -723,7 +750,8 @@ $script:GpoDefinitionCertificate = {
     if ($agents.Count -gt 1) {
         $text = "The $Side side lists $($agents.Count) DPNGRA certificates; GPMC allows one Windows Information " +
         'Protection recovery agent'
-        throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr)
+        throw [GpoHammerException]::new($text, 'Schema', $script:CertificateAdr,
+            'definition.certificate-agents', $null)
     }
 
     [pscustomobject]@{
@@ -917,7 +945,7 @@ $script:GpoDefinitionTemplateSetting = {
 
                 if ($relations.Count -eq 0) {
                     $text = "Restricted group '$($group.Name)' declares neither members nor memberOf"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.group-relation', $null)
                 }
 
                 foreach ($relation in $relations) {
@@ -957,7 +985,8 @@ $script:GpoDefinitionTemplateSetting = {
                     if ($null -ne $option -and $option.type -cne $value['type']) {
                         $text = "'$($entry.Key)' is the Security Option '$($option.name)', which Windows keeps " +
                         "as $($option.type); it is declared as $($value['type'])."
-                        throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionTemplateAdr)
+                        throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionTemplateAdr,
+                            'definition.security-option-type', $null)
                     }
 
                     @{ RegistryKey = $entry.Key; RegistryType = $type; RegistryData = $value['data'] }
@@ -993,7 +1022,7 @@ $script:GpoDefinitionTemplateSetting = {
     foreach ($item in $settings) {
         if (-not $seen.Add($item.Identity)) {
             $text = "Security template setting '$($item.Key)' in [$($item.Section)] is declared twice"
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.template-duplicate', $null)
         }
     }
 
@@ -1414,7 +1443,7 @@ $script:GpoDefinitionScripts = {
 
     if ($declared -and $Block['scripts'] -isnot [System.Collections.IDictionary]) {
         $text = "$Name.scripts is not a map of script events"
-        throw [GpoHammerException]::new($text, 'Schema', $adr)
+        throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.scripts-shape', $null)
     }
 
     $eventIndex = 0
@@ -1427,7 +1456,7 @@ $script:GpoDefinitionScripts = {
 
         if ($declared -and $declaredEvent -isnot [System.Collections.IDictionary]) {
             $text = "$Name.scripts has no $key script event; each is written in full"
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.scripts-shape', $null)
         }
 
         if ($null -ne $declaredEvent) {
@@ -1444,7 +1473,7 @@ $script:GpoDefinitionScripts = {
 
                 if ($item -isnot [System.Collections.IDictionary]) {
                     $text = "$where is not a script entry"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.scripts-shape', $null)
                 }
 
                 $commandLine = [string]$item['commandLine']
@@ -1456,13 +1485,13 @@ $script:GpoDefinitionScripts = {
 
                     if (-not $bytesOf.ContainsKey($file)) {
                         $text = "$where names the file '$file', which policy/scripts/ does not hold"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.scripts-file', $null)
                     }
 
                     if ($sourceOf.ContainsKey($held) -and $sourceOf[$held] -ne $file) {
                         $text = "$where stores '$commandLine' in $eventName from '$file', which another entry" +
                         " stores from '$($sourceOf[$held])'; one file in the GPT holds one script"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.scripts-file', $null)
                     }
 
                     if (-not $stored.ContainsKey($held)) {
@@ -1482,7 +1511,7 @@ $script:GpoDefinitionScripts = {
                     $entries.Add((Get-ScriptEntry -CommandLine $commandLine -Parameters $parameters))
                 } catch [GpoHammerException] {
                     $text = "$($where): $($_.Exception.Message)"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr, $_.Exception)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.wrapped', $_.Exception)
                 }
             }
 
@@ -1577,7 +1606,8 @@ $script:GpoDefinitionScriptsContent = {
 
                         if (-not $fileOf.ContainsKey($stored.File)) {
                             $text = "Stored script $($stored.File) has no script file name; import names it"
-                            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                            throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                                'definition.scripts-name', $null)
                         }
 
                         if (-not $spelling.ContainsKey($stored.File)) {
@@ -1667,7 +1697,8 @@ $script:GpoDefinitionPreference = {
         if ($preferences.Contains('preferenceTargets')) {
             $text = "$Name.preferences.preferenceTargets is no longer read: move each target into the items" +
             ' whose targets: name it, or import again'
-            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceTargetAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceTargetAdr,
+                'definition.preference-targets', $null)
         }
 
         $position = 0
@@ -1706,7 +1737,8 @@ $script:GpoDefinitionPreference = {
                 }
                 $text = "$Name.preferences.registryCollections[$($collection.Position)] has name" +
                 " '$($collection.Name)', which an earlier registry collection$inParent has"
-                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr,
+                    'definition.preference-collection', $null)
             }
         }
 
@@ -1726,7 +1758,8 @@ $script:GpoDefinitionPreference = {
                 -not $collectionPaths.Contains((& $script:PreferenceFilePathText -Part $ownerPath))) {
                 $text = "$Name.preferences.$($owner[0]) has collection '$($ownerPath -join ' / ')'," +
                 " which $Name.preferences.registryCollections does not declare"
-                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceRegistryCollectionAdr,
+                    'definition.preference-collection', $null)
             }
         }
 
@@ -2455,7 +2488,8 @@ function ConvertTo-GpoDefinition {
         if ($null -eq $status) {
             $text = "GPO '$DisplayName' has flags $Flags; only the two status bits (MS-GPOL 2.2.4) are " +
             'captured, values 0 to 3'
-            throw [GpoHammerException]::new($text, 'Precondition', $script:GpoDefinitionDeclarationAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:GpoDefinitionDeclarationAdr,
+                'definition.gpo-flags', $null)
         }
 
         $content = [ordered]@{ kind = 'gpo'; name = $DisplayName; status = $status }
@@ -2463,7 +2497,8 @@ function ConvertTo-GpoDefinition {
         if (-not [string]::IsNullOrEmpty($WmiFilter)) {
             if ($WmiFilter -cnotmatch $script:GpoDefinitionNamePattern) {
                 $text = "GPO '$DisplayName' refers to WMI filter '$WmiFilter', which is not a definition name"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:GpoDefinitionDeclarationAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:GpoDefinitionDeclarationAdr,
+                    'definition.wmi-filter-name', $null)
             }
 
             $content.wmiFilter = $WmiFilter
@@ -3033,7 +3068,8 @@ function ConvertFrom-GpoDefinition {
         foreach ($field in 'name', 'status') {
             if (-not $Content.Contains($field)) {
                 $text = "The definition has no $field; a GPO definition states both"
-                throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionDeclarationAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionDeclarationAdr,
+                    'definition.status', $null)
             }
         }
 
@@ -3042,7 +3078,8 @@ function ConvertFrom-GpoDefinition {
         if ($null -eq $flags) {
             $known = @($script:GpoStatusName.Values | Sort-Object) -join ', '
             $text = "The definition's status '$($Content['status'])' is not one of: $known"
-            throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionDeclarationAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:GpoDefinitionDeclarationAdr,
+                'definition.status', $null)
         }
 
         # The WMI filter definition's definition name; the schema checks its pattern.
@@ -3062,13 +3099,13 @@ function ConvertFrom-GpoDefinition {
 
         if ($permissionContent -isnot [System.Collections.IDictionary]) {
             $text = 'The definition has no permissions block'
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-shape', $null)
         }
 
         foreach ($list in $script:GpoDefinitionPermissionList) {
             if (-not $permissionContent.Contains($list)) {
                 $text = "The definition has no permissions.$list list; an empty list is written []"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-shape', $null)
             }
         }
 
@@ -3081,18 +3118,18 @@ function ConvertFrom-GpoDefinition {
 
             if ($nameOf.ContainsKey($sid) -and $nameOf[$sid] -cne $name) {
                 $text = "Principal $sid is named '$($nameOf[$sid])' and '$name' in one definition"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-principal', $null)
             }
 
             if ($List -cne 'custom' -and $sid -eq $script:GpoDefinitionCreatorOwner) {
                 $text = "CREATOR OWNER is in $List; its standard entries are implicit, and any other is custom"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-principal', $null)
             }
 
             # ADR-0010 rule 9: the apply group is implicit on every GPO, so no list declares it.
             if ($null -ne $ApplyGroup -and $sid -eq $ApplyGroup.Sid) {
                 $text = "$($ApplyGroup.Name) is the apply group in gpohammer.yaml; it is implicit on every GPO"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-principal', $null)
             }
 
             $nameOf[$sid] = $name
@@ -3119,7 +3156,7 @@ function ConvertFrom-GpoDefinition {
                     "Principal $sid ($($nameOf[$sid])) holds two levels, $($levelOf[$sid]) and $level;" +
                     ' GPMC gives each principal one'
                 }
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-principal', $null)
             }
 
             $levelOf[$sid] = $level
@@ -3131,7 +3168,7 @@ function ConvertFrom-GpoDefinition {
 
             if (-not $denied.Add($sid)) {
                 $text = "Principal $sid ($($nameOf[$sid])) is listed twice in denyApply"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'definition.permission-principal', $null)
             }
         }
 
@@ -3142,13 +3179,15 @@ function ConvertFrom-GpoDefinition {
                 if ($customOf.ContainsKey($sid) -or $levelOf.ContainsKey($sid) -or $denied.Contains($sid)) {
                     $text = "Principal $sid ($($nameOf[$sid])) is in custom and in another list; custom holds all"
                     $text += ' of a principal''s entries'
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr,
+                        'definition.permission-principal', $null)
                 }
 
                 foreach ($side in 'directory', 'sysvol') {
                     if ([string]$item[$side] -notmatch $script:GpoDefinitionCustomPattern) {
                         $text = "Custom $side entries for $sid are not a run of SDDL entries: '$($item[$side])'"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr,
+                            'definition.permission-custom', $null)
                     }
 
                     # Each entry is the principal's own (ADR-0010 rule 3), so apply writes no one
@@ -3167,7 +3206,8 @@ function ConvertFrom-GpoDefinition {
                         if (-not $own) {
                             $text = "Custom $side entry $($entry.Raw) for $sid ($($nameOf[$sid])) names" +
                             " '$($entry.Trustee)'; custom entries are the principal's own"
-                            throw [GpoHammerException]::new($text, 'Schema', $adr)
+                            throw [GpoHammerException]::new($text, 'Schema', $adr,
+                                'definition.permission-custom', $null)
                         }
                     }
                 }

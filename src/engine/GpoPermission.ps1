@@ -55,14 +55,14 @@ $script:GpoPermissionParse = {
     if (-not $protected -or $null -ne $descriptor.Owner -or $null -ne $descriptor.Group -or
         $null -ne $descriptor.Sacl) {
         $message = "The $Side access list '$Text' is not a protected DACL (D:P or D:PAI), the form every GPO has"
-        throw [GpoHammerException]::new($message, 'Codec', $script:GpoPermissionAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:GpoPermissionAdr, 'perm.dacl-form', $null)
     }
 
     foreach ($entry in $dacl.Entry) {
         if ($null -eq $entry.Sid) {
             $message = "Access list alias '$($entry.Trustee)' is not one mapped (SA, EA and RO depend on the" +
             ' forest root, LA and LG on the machine reading); refused rather than guessed'
-            throw [GpoHammerException]::new($message, 'Codec', $script:GpoPermissionAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:GpoPermissionAdr, 'perm.alias', $null)
         }
 
         [pscustomobject]@{
@@ -243,7 +243,8 @@ function Get-GpoPermission {
 
         if ($missing.Count -gt 0) {
             $text = "No name lookup result for $($missing -join ', ')"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:GpoPermissionAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:GpoPermissionAdr,
+                'perm.guard-no-lookup', $null)
         }
 
         foreach ($item in $readings) {
@@ -431,7 +432,8 @@ function Compare-GpoPermission {
                     "'$($declared.Principal.Name)'; a SID of another domain also resolves to none " +
                     'while the trust to it is down'
                 }
-                throw [GpoHammerException]::new($text, 'Precondition', $script:GpoPermissionAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:GpoPermissionAdr,
+                    'perm.guard-name-mismatch', $null)
             }
         }
 

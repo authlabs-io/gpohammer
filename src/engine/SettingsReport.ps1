@@ -653,7 +653,9 @@ $script:SettingsReportCertificate = {
     if ($State.Certificate.Contains($File)) {
         $words = $State.Index.Default['certificate']
         $refusal = "certificates/$File is not one DER or PEM certificate"
-        $x509 = & $script:CertificateX509 -Der $State.Certificate[$File] -Refusal $refusal -Category 'Schema'
+        $x509Args = @{ Category = 'Schema'; Code = 'cert.guard-x509'; Refusal = $refusal }
+        $x509Args.Der = $State.Certificate[$File]
+        $x509 = & $script:CertificateX509 @x509Args
         $usage = @($x509.Extensions | Where-Object -FilterScript {
                 $_ -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]
             })

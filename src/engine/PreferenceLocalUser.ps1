@@ -310,7 +310,8 @@ function Get-PreferenceLocalUser {
 
         if ($PreferenceFile.Type -cne $script:PreferenceLocalGroupType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Groups file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceLocalUserAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceLocalUserAdr,
+                'localuser.wrong-file', $null)
         }
 
         $position = 0
@@ -319,10 +320,16 @@ function Get-PreferenceLocalUser {
             $position++
             $userWhere = "$file local user $position"
             $node = $item.Node
-            $refuse = {
-                param ([string]$Text)
+            $refuseItem = {
+                param (
+                    [Parameter(Mandatory)]
+                    [string]$Code,
 
-                throw [GpoHammerException]::new("$userWhere $Text", 'Codec', $script:PreferenceLocalUserAdr)
+                    [string]$Text
+                )
+
+                throw [GpoHammerException]::new("$userWhere $Text", 'Codec', $script:PreferenceLocalUserAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -332,36 +339,40 @@ function Get-PreferenceLocalUser {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceLocalGroupAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no local user captured has"
+                    & $refuseItem -Code 'localuser.attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no local user captured has")
                 }
             }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every local user captured has one'
+                & $refuseItem -Code 'localuser.no-image' -Text 'has no image; every local user captured has one'
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no local user captured has"
+                    & $refuseItem -Code 'localuser.element' -Text (
+                        "holds a '$($child.Name)', which no local user captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text "has $($properties.Count) Properties elements; every local user captured has one"
+                & $refuseItem -Code 'localuser.properties-count' -Text (
+                    "has $($properties.Count) Properties elements; every local user captured has one")
             }
 
             $held = $properties[0]
 
             if (@($held.Child).Count -gt 0 -or $null -ne $held.Text) {
-                & $refuse -Text 'has content in Properties, which no local user captured has'
+                & $refuseItem -Code 'localuser.properties-content' -Text (
+                    'has content in Properties, which no local user captured has')
             }
 
             $code = & $value -Of $held -Name 'action'
 
             if ($code -cin 'C', 'R') {
-                & $refuse -Text (
+                & $refuseItem -Code 'localuser.create-replace' -Text (
                     "has action $code; GPMC blocks creating or replacing a local user, which would carry a" +
                     ' password (MS14-025)')
             }
@@ -371,7 +382,7 @@ function Get-PreferenceLocalUser {
                 })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not U or D"
+                & $refuseItem -Code 'localuser.action' -Text "has action '$code', which is not U or D"
             }
 
             $action = $action[0]
@@ -380,12 +391,12 @@ function Get-PreferenceLocalUser {
 
             if ($action.Name -ceq 'update' -and $null -ne $subAuthority -and
                 $subAuthority -cnotin 'RID_ADMIN', 'RID_GUEST') {
-                & $refuse -Text (
+                & $refuseItem -Code 'localuser.sub-authority' -Text (
                     "has subAuthority '$subAuthority'; only RID_ADMIN or RID_GUEST is known on an update")
             }
 
             if ($action.Name -ceq 'delete' -and $null -ne $subAuthority -and $subAuthority.Length -gt 0) {
-                & $refuse -Text (
+                & $refuseItem -Code 'localuser.delete-builtin' -Text (
                     "has subAuthority '$subAuthority' with action D; GPMC refuses to delete a built-in user")
             }
 
@@ -398,7 +409,7 @@ function Get-PreferenceLocalUser {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $wanted) {
-                    & $refuse -Text (
+                    & $refuseItem -Code 'localuser.attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which GPMC does not write for" +
                         " action $code")
                 }
@@ -406,7 +417,8 @@ function Get-PreferenceLocalUser {
 
             foreach ($name in $wanted) {
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $refuse -Text "has no Properties attribute '$name'; GPMC writes it for action $code"
+                    & $refuseItem -Code 'localuser.properties-missing' -Text (
+                        "has no Properties attribute '$name'; GPMC writes it for action $code")
                 }
             }
 
@@ -414,20 +426,21 @@ function Get-PreferenceLocalUser {
             $password = & $value -Of $held -Name 'cpassword'
 
             if ($null -ne $password -and $password.Length -gt 0) {
-                & $refuse -Text (
+                & $refuseItem -Code 'localuser.cpassword' -Text (
                     'has a cpassword (MS14-025); GPOHammer never reads or writes one')
             }
 
             $userName = & $value -Of $held -Name 'userName'
 
             if ($userName.Length -eq 0) {
-                & $refuse -Text 'has an empty userName'
+                & $refuseItem -Code 'localuser.user-name' -Text 'has an empty userName'
             }
 
             $itemName = & $value -Of $node -Name 'name'
 
             if ($itemName -cne $userName) {
-                & $refuse -Text "has name '$itemName'; GPMC writes '$userName', the user's name"
+                & $refuseItem -Code 'localuser.user-name' -Text (
+                    "has name '$itemName'; GPMC writes '$userName', the user's name")
             }
 
             $block = $null
@@ -444,7 +457,7 @@ function Get-PreferenceLocalUser {
                     $written = & $value -Of $held -Name $stored
 
                     if ($written -cnotin '0', '1') {
-                        & $refuse -Text "has $stored '$written', which is not 0 or 1"
+                        & $refuseItem -Code 'localuser.flag' -Text "has $stored '$written', which is not 0 or 1"
                     }
 
                     $block[$name] = $written -ceq '1'
@@ -452,13 +465,14 @@ function Get-PreferenceLocalUser {
 
                 if ($block.userMustChangePasswordAtNextLogon -and
                     ($block.userCannotChangePassword -or $block.passwordNeverExpires)) {
-                    & $refuse -Text (
+                    & $refuseItem -Code 'localuser.password-flags' -Text (
                         'has changeLogon with noChange or neverExpires; GPMC greys both out when the user' +
                         ' must change the password')
                 }
 
                 if ($null -ne $expires -and -not (& $script:PreferenceLocalUserDate -Text $expires)) {
-                    & $refuse -Text "has expires '$expires', which is not a day written yyyy-MM-dd"
+                    & $refuseItem -Code 'localuser.expires' -Text (
+                        "has expires '$expires', which is not a day written yyyy-MM-dd")
                 }
 
                 $block.accountExpires = if ($null -eq $expires) { 'never' } else { $expires }
@@ -469,7 +483,7 @@ function Get-PreferenceLocalUser {
                 Action = $action.Name
                 Where  = $userWhere
                 Type   = 'Local Users and Groups'
-                Refuse = $refuse
+                Refuse = $refuseItem
             }
 
             if ($PSBoundParameters.ContainsKey('NtAccountName')) {
@@ -554,46 +568,47 @@ function New-PreferenceLocalUser {
     process {
         $part = $script:PreferenceLocalUserPart[$Side]
         $userAt = "$part[$Position]"
-        $refuse = {
+        $declaredRefuse = {
             param ([string]$Text)
 
-            throw [GpoHammerException]::new("$userAt $Text", 'Schema', $script:PreferenceLocalUserAdr)
+            throw [GpoHammerException]::new("$userAt $Text", 'Schema', $script:PreferenceLocalUserAdr,
+                'localuser.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceLocalUserField) {
-                & $refuse -Text "has field '$key', which a local user does not have"
+                & $declaredRefuse -Text "has field '$key', which a local user does not have"
             }
         }
 
         foreach ($name in 'action', 'userName', 'builtInAccount', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every local user states it"
+                & $declaredRefuse -Text "has no $name; every local user states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -cin 'create', 'replace') {
-            & $refuse -Text (
+            & $declaredRefuse -Text (
                 "has action $action; GPMC blocks creating or replacing a local user, which would carry a" +
                 ' password (MS14-025)')
         }
 
         if ($action -cnotin $script:PreferenceLocalUserAction) {
-            & $refuse -Text "has action '$action', which is not update or delete"
+            & $declaredRefuse -Text "has action '$action', which is not update or delete"
         }
 
         $userName = $Content['userName']
 
         if ($userName -isnot [string] -or $userName.Length -eq 0) {
-            & $refuse -Text "has userName '$userName', which is not a name"
+            & $declaredRefuse -Text "has userName '$userName', which is not a name"
         }
 
         $builtIn = $Content['builtInAccount']
 
         if ($builtIn -isnot [string] -or $builtIn -cnotin $script:PreferenceLocalUserBuiltIn) {
-            & $refuse -Text (
+            & $declaredRefuse -Text (
                 "has builtInAccount '$builtIn', which is not '', RID_ADMIN or RID_GUEST")
         }
 
@@ -601,22 +616,22 @@ function New-PreferenceLocalUser {
 
         if ($action -ceq 'delete') {
             if ($builtIn.Length -gt 0) {
-                & $refuse -Text 'deletes a built-in user; GPMC refuses: a built-in user cannot be deleted'
+                & $declaredRefuse -Text 'deletes a built-in user; GPMC refuses: a built-in user cannot be deleted'
             }
 
             if ($Content.Contains('user')) {
-                & $refuse -Text 'has a user: block; GPMC greys every field for a delete'
+                & $declaredRefuse -Text 'has a user: block; GPMC greys every field for a delete'
             }
         } else {
             $given = $Content['user']
 
             if ($given -isnot [System.Collections.IDictionary]) {
-                & $refuse -Text 'has no user: block; a local user with action update states one'
+                & $declaredRefuse -Text 'has no user: block; a local user with action update states one'
             }
 
             foreach ($key in $given.Keys) {
                 if ([string]$key -cnotin $script:PreferenceLocalUserUserField) {
-                    & $refuse -Text "has user.$key, which a local user does not have"
+                    & $declaredRefuse -Text "has user.$key, which a local user does not have"
                 }
             }
 
@@ -624,22 +639,22 @@ function New-PreferenceLocalUser {
 
             foreach ($name in $script:PreferenceLocalUserUserField) {
                 if (-not $given.Contains($name)) {
-                    & $refuse -Text "has no user.$name; a local user with action update states it"
+                    & $declaredRefuse -Text "has no user.$name; a local user with action update states it"
                 }
 
                 $field = $given[$name]
 
                 if ($name -cin 'renameTo', 'fullName', 'description' -and $field -isnot [string]) {
-                    & $refuse -Text "has user.$name '$field', which is not text"
+                    & $declaredRefuse -Text "has user.$name '$field', which is not text"
                 }
 
                 if ($script:PreferenceLocalUserFlag.Contains($name) -and $field -isnot [bool]) {
-                    & $refuse -Text "has user.$name '$field', which is not true or false"
+                    & $declaredRefuse -Text "has user.$name '$field', which is not true or false"
                 }
 
                 if ($name -ceq 'accountExpires' -and $field -cne 'never' -and
                     -not (& $script:PreferenceLocalUserDate -Text $field)) {
-                    & $refuse -Text (
+                    & $declaredRefuse -Text (
                         "has user.accountExpires '$field', which is not never or a quoted day written yyyy-MM-dd")
                 }
 
@@ -648,7 +663,7 @@ function New-PreferenceLocalUser {
 
             if ($block['userMustChangePasswordAtNextLogon'] -and
                 ($block['userCannotChangePassword'] -or $block['passwordNeverExpires'])) {
-                & $refuse -Text (
+                & $declaredRefuse -Text (
                     'has userMustChangePasswordAtNextLogon with userCannotChangePassword or' +
                     ' passwordNeverExpires; GPMC greys both out when the user must change the password')
             }
@@ -659,7 +674,7 @@ function New-PreferenceLocalUser {
             Content = $Content
             Action  = $action
             Where   = $userAt
-            Refuse  = $refuse
+            Refuse  = $declaredRefuse
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

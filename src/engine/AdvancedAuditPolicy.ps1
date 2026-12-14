@@ -103,7 +103,7 @@ $script:AuditRightsMask = {
 
     if ($Word.Count -eq 0) {
         $text = "$Where has no rights; a global audit entry audits at least one"
-        throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+        throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
     }
 
     foreach ($one in $Word) {
@@ -115,12 +115,12 @@ $script:AuditRightsMask = {
             $mask = $mask -bor $found[0].Mask
         } elseif ($List -ceq 'registry' -and $one -ceq 'execute') {
             $text = "$Where has right 'execute', which the registry dialog writes as Read's mask; write 'read'"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         } else {
             $known = @('fullControl') + @($table.Bundle.Word) + @($table.Right.Word)
             $text = "$Where has right '$one', which is not one of the $($table.Label) dialog's: " +
             ($known -join ', ')
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
     }
 
@@ -128,7 +128,7 @@ $script:AuditRightsMask = {
 
     if (($Word -join ',') -cne ($canonical -join ',')) {
         $text = "$Where has rights [$($Word -join ', ')]; that mask is written rights: [$($canonical -join ', ')]"
-        throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+        throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
     }
 
     $mask
@@ -209,19 +209,19 @@ $script:AuditCheck = {
 
         if (-not $NtAccountName.Contains($sid)) {
             $text = "No name lookup result for $sid"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'audit.name-lookup', $null)
         }
 
         $known = $NtAccountName[$sid]
 
         if ([string]::IsNullOrEmpty($known)) {
             $text = "$where resolves to no account; a declared SID is never removed silently"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'audit.guard-declare', $null)
         }
 
         if (-not [string]::Equals($known, $entry.Principal.Name, [StringComparison]::OrdinalIgnoreCase)) {
             $text = "$where is named '$known', the declaration says '$($entry.Principal.Name)'"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'audit.guard-declare', $null)
         }
     }
 }
@@ -317,7 +317,7 @@ $script:AuditDeclared = {
             if (-not $seen.Add((& $script:AuditEntryKey -Entry $entry))) {
                 $text = "$script:AuditPart.globalObjectAccess.$list[$($index + 1)] repeats " +
                 "$(& $script:AuditEntrySubject -Entry $entry); one entry per principal and audit"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
             }
 
             $entries.Add($entry)
@@ -341,17 +341,17 @@ $script:AuditRowKind = {
     if ($Row.MachineName.Length -gt 0) {
         $text = "$where names machine '$($Row.MachineName)'; GPMC writes Machine Name blank" +
         ' (auditpol /backup does not)'
-        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.machine-name', $null)
     }
 
     if ($Row.Subcategory.StartsWith('Option:', [StringComparison]::Ordinal)) {
         $text = "$where is option '$($Row.Subcategory)', which is not supported"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.option-row', $null)
     }
 
     if ($Row.ExclusionSetting.Length -gt 0) {
         $text = "$where has Exclusion Setting '$($Row.ExclusionSetting)', which GPMC does not write"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.exclusion', $null)
     }
 
     if ($lists.Count -eq 1) {
@@ -360,7 +360,7 @@ $script:AuditRowKind = {
         if ($blank.Length -gt 0 -or -not $Row.SettingValue.StartsWith('S:', [StringComparison]::Ordinal)) {
             $text = "$where, $($Row.Subcategory), is not the captured shape: every field blank but the name and" +
             ' an S: SACL'
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.row-shape', $null)
         }
 
         $lists[0]
@@ -369,20 +369,20 @@ $script:AuditRowKind = {
 
         if ($Row.PolicyTarget -cne 'System') {
             $text = "$where has Policy Target '$($Row.PolicyTarget)'; a subcategory row's is System"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.row-shape', $null)
         }
 
         if ($index -lt 0) {
             $text = "$where is subcategory '$($Row.Subcategory)', which is not one GPMC offers " +
             '(src/data/advanced-audit-policy.json)'
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.subcategory', $null)
         }
 
         $guid = $script:AuditData.subcategories[$index].guid
 
         if (-not [string]::Equals($guid, $Row.SubcategoryGuid, [StringComparison]::OrdinalIgnoreCase)) {
             $text = "$where pairs '$($Row.Subcategory)' with $($Row.SubcategoryGuid); GPMC pairs it with $guid"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.row-shape', $null)
         }
 
         $inclusion = @($script:AuditInclusion.Keys | Where-Object -FilterScript {
@@ -394,7 +394,7 @@ $script:AuditRowKind = {
             $text = "$where sets '$($Row.Subcategory)' to '$($Row.InclusionSetting)'," +
             " value '$($Row.SettingValue)'; only Success 1, Failure 2 and Success and Failure 3 are" +
             ' supported (No Auditing is not)'
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.setting-value', $null)
         }
 
         'Subcategory'
@@ -444,7 +444,7 @@ function Get-AuditSubcategory {
 
             if (-not $seen.Add($row.Subcategory)) {
                 $text = "Advanced audit policy row $($row.Position) repeats '$($row.Subcategory)'"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.duplicate', $null)
             }
 
             if ($kind -ceq 'Subcategory') {
@@ -517,12 +517,12 @@ function New-AuditSubcategory {
             } else {
                 "$where is not a subcategory GPMC offers (src/data/advanced-audit-policy.json)"
             }
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
         if ($Inclusion -isnot [string] -or $script:AuditInclusion.Keys -cnotcontains $Inclusion) {
             $text = "$where is '$Inclusion'; write success, failure or successAndFailure"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
         [pscustomobject]@{
@@ -613,7 +613,7 @@ function Get-GlobalAuditEntry {
             if ($null -ne $descriptor.Owner -or $null -ne $descriptor.Group -or $null -ne $descriptor.Dacl -or
                 @($sacl.Flag).Count -gt 0) {
                 $text = "$where holds more than a SACL's entries (an owner, group, DACL or list flag)"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.sacl-shape', $null)
             }
 
             $seen = [HashSet[string]]::new([StringComparer]::Ordinal)
@@ -624,7 +624,8 @@ function Get-GlobalAuditEntry {
 
                 if ($entry.Type -cne 'AU' -or $flags -cnotin 'SA', 'FA', 'SAFA') {
                     $text = "$where has entry $($entry.Raw); only AU with SA, FA or both is supported"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:AuditAdr, 'audit.sacl-entry', $null)
                 }
 
                 $extra = $entry.Mask -band (-bnot $table.FullControl)
@@ -632,7 +633,8 @@ function Get-GlobalAuditEntry {
                 if ($extra -ne 0) {
                     $text = "$where has entry $($entry.Raw) with rights 0x$('{0:x}' -f $extra) outside the" +
                     " $($table.Label) dialog's"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:AuditAdr, 'audit.sacl-rights', $null)
                 }
 
                 $dead = $false
@@ -640,7 +642,8 @@ function Get-GlobalAuditEntry {
                 if ($null -eq $entry.Sid) {
                     if ($script:AuditMachineRelative.Keys -cnotcontains $entry.Trustee) {
                         $text = "$where has entry $($entry.Raw), whose trustee depends on the forest root"
-                        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $script:AuditAdr, 'audit.forest-root', $null)
                     }
 
                     $principal = $script:AuditMachineRelative[$entry.Trustee]
@@ -648,7 +651,8 @@ function Get-GlobalAuditEntry {
                 } else {
                     if (-not $NtAccountName.Contains($entry.Sid)) {
                         $text = "No name lookup result for $($entry.Sid)"
-                        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $script:AuditAdr, 'audit.name-lookup', $null)
                     }
 
                     $name = $NtAccountName[$entry.Sid]
@@ -674,7 +678,8 @@ function Get-GlobalAuditEntry {
 
                 if (-not $seen.Add((& $script:AuditEntryKey -Entry $read))) {
                     $text = "$where audits $(& $script:AuditEntrySubject -Entry $read) twice"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:AuditAdr, 'audit.duplicate', $null)
                 }
 
                 $read
@@ -767,19 +772,20 @@ function New-GlobalAuditEntry {
         } else {
             $text = "$where principal is not { sid, name }, localAdministrator or localGuest; a global audit " +
             "entry's trustee is a SID or the client's own account"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
         if ($Audit -isnot [string] -or $script:AuditInclusion.Keys -cnotcontains $Audit) {
             $text = "$where audit is '$Audit'; write success, failure or successAndFailure"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
         $given = if ($null -eq $Rights) { @() } else { $Rights }
         $words = [string[]]@(foreach ($one in $given) {
                 if ($one -isnot [string]) {
                     $text = "$where has a right that is not a word"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
                 }
 
                 $one
@@ -862,7 +868,8 @@ function Compare-AuditSubcategory {
             foreach ($item in $items) {
                 if ($found[$side].ContainsKey($item.Name)) {
                     $text = "Audit subcategory '$($item.Name)' appears twice in the $side settings"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:AuditAdr, 'audit.guard-compare', $null)
                 }
 
                 $found[$side][$item.Name] = $item
@@ -963,7 +970,8 @@ function Compare-GlobalAuditEntry {
 
                 if ($found[$side].ContainsKey($key)) {
                     $text = "$(& $script:AuditEntrySubject -Entry $item) appears twice in the $side settings"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:AuditAdr, 'audit.guard-compare', $null)
                 }
 
                 $found[$side][$key] = $item

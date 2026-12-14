@@ -82,6 +82,11 @@ certificate and script files that are already there.
 Then commit, plan and apply as for any new definition: apply creates the GPO. Blueprints carry GPOs,
 not links: add the new GPO to the link order of the OU it belongs on.
 
+To seed a new domain from many blueprints, see
+[Seed a new domain](using-gpohammer-with-ansible.md#seed-a-new-domain).
+`New-SeedFile` writes the starter seed file. See
+[Write the seed file](using-gpohammer-with-ansible.md#write-the-seed-file).
+
 ## Copy a whole policy set to another domain
 
 1. **Export every GPO from production.** This writes nothing to the domain:

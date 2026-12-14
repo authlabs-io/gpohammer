@@ -88,7 +88,7 @@ $script:ConnectionSecurityRuleAuthentication = {
 
     if ($Declaration -is [string]) {
         if ($script:ConnectionSecurityRuleForm -cnotcontains $Declaration) {
-            & $script:IpsecRefuse -Text $named -Category 'Schema'
+            & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
         }
 
         $form = $Declaration
@@ -148,7 +148,7 @@ $script:ConnectionSecurityRuleAuthentication = {
         $word = [ordered]@{ advanced = $kept }
         $meaning = "advanced:$($first.Meaning)/$secondMeaning"
     } else {
-        & $script:IpsecRefuse -Text $named -Category 'Schema'
+        & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
     [pscustomobject]@{ Form = $form; First = $first; Second = $second; Word = $word; Meaning = $meaning }
@@ -161,7 +161,8 @@ $script:ConnectionSecurityRuleEndpoint = {
     param ([object]$Address, [string]$Side, [string]$EndpointWhere)
 
     if ($Address -isnot [System.Collections.IList] -or $Address.Count -eq 0) {
-        & $script:IpsecRefuse -Text "$EndpointWhere is not a list of addresses" -Category 'Schema'
+        $shown = "$EndpointWhere is not a list of addresses"
+        & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-address'
     }
 
     $sets = @($script:ConnectionSecurityRuleData.endpointSets)
@@ -170,7 +171,8 @@ $script:ConnectionSecurityRuleEndpoint = {
 
     foreach ($entry in $Address) {
         if ($entry -isnot [string] -or -not $seen.Add($entry)) {
-            & $script:IpsecRefuse -Text "$EndpointWhere holds '$entry' twice or not as text" -Category 'Schema'
+            $shown = "$EndpointWhere holds '$entry' twice or not as text"
+            & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-address'
         }
 
         $set = @($sets | Where-Object -Property word -CEQ -Value $entry)
@@ -182,7 +184,7 @@ $script:ConnectionSecurityRuleEndpoint = {
             $text = "$EndpointWhere holds '$entry', a predefined set of computers, " +
             'which GPMC offers for endpoint 2 ' +
             'only'
-            & $script:IpsecRefuse -Text $text -Category 'Schema'
+            & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-address'
         } else {
             $one = & $script:FirewallRuleLiteral -Text $entry -Stored $false
 
@@ -190,7 +192,7 @@ $script:ConnectionSecurityRuleEndpoint = {
                 $text = "$EndpointWhere holds '$entry': not an address, a range, " +
                 'a subnet such as ''10.0.0.0/8'', or ' +
                 "(endpoint 2 only) one of $(@($sets.word) -join ', ')"
-                & $script:IpsecRefuse -Text $text -Category 'Schema'
+                & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-address'
             }
 
             $byFamily[$one.Family].Add($one.Value)
@@ -216,7 +218,8 @@ $script:ConnectionSecurityRuleTunnelPair = {
     $family = if ($Address -is [string]) { & $script:FirewallRuleFamily -Part $Address } else { 0 }
 
     if ($family -eq 0) {
-        & $script:IpsecRefuse -Text "$TunnelWhere is not one IPv4 or IPv6 address" -Category 'Schema'
+        $shown = "$TunnelWhere is not one IPv4 or IPv6 address"
+        & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-address'
     }
 
     & $script:FirewallRulePair -Name "$Prefix$family" -Value $Address
@@ -270,9 +273,9 @@ function New-ConnectionSecurityRule {
         } else {
             'A connection security rule'
         }
-        $refuse = {
+        $reject = {
             param ([string]$Problem)
-            & $script:IpsecRefuse -Text "$named $Problem" -Category 'Schema'
+            & $script:IpsecRefuse -Text "$named $Problem" -Category 'Schema' -Code 'ipsec.declared-rule'
         }
         $shapeArgs = @{
             Value      = $Declaration
@@ -300,7 +303,7 @@ function New-ConnectionSecurityRule {
         }
 
         if ($Declaration['enabled'] -isnot [bool]) {
-            & $refuse 'has enabled other than true or false'
+            & $reject 'has enabled other than true or false'
         }
 
         $rule.enabled = $Declaration['enabled']
@@ -319,12 +322,12 @@ function New-ConnectionSecurityRule {
         $authentication = $null
 
         if ($exempt -and $Declaration.Contains('authentication')) {
-            & $refuse 'has authentication under doNotAuthenticate, which exempts the traffic from it'
+            & $reject 'has authentication under doNotAuthenticate, which exempts the traffic from it'
         }
 
         if (-not $exempt) {
             if (-not $Declaration.Contains('authentication')) {
-                & $refuse 'has no authentication'
+                & $reject 'has no authentication'
             }
 
             $authenticationArgs = @{
@@ -345,7 +348,7 @@ function New-ConnectionSecurityRule {
                 })
 
             if ($row.Count -eq 1 -and $given -isnot [string]) {
-                & $refuse "has protocol $given, which is '$($row[0].word)'; declare that"
+                & $reject "has protocol $given, which is '$($row[0].word)'; declare that"
             }
 
             if ($row.Count -eq 1) {
@@ -354,7 +357,7 @@ function New-ConnectionSecurityRule {
                 $number = [int]$given
             } else {
                 $words = @($script:FirewallRuleData.protocols.word) -join ', '
-                & $refuse "has protocol '$given', not $words or a number 0-255"
+                & $reject "has protocol '$given', not $words or a number 0-255"
             }
 
             $rule.protocol = $given
@@ -369,13 +372,13 @@ function New-ConnectionSecurityRule {
             }
 
             if ($script:FirewallRuleData.portProtocols -notcontains $number) {
-                & $refuse "has $key without protocol tcp or udp"
+                & $reject "has $key without protocol tcp or udp"
             }
 
             $port = $Declaration[$key]
 
             if (-not ($port -is [int] -or $port -is [long]) -or $port -lt 0 -or $port -gt 65535) {
-                & $refuse "has $key other than one port 0-65535; GPMC takes one port per endpoint"
+                & $reject "has $key other than one port 0-65535; GPMC takes one port per endpoint"
             }
 
             $rule[$key] = [int]$port
@@ -406,7 +409,7 @@ function New-ConnectionSecurityRule {
             if ($Declaration[$pairing[0]] -isnot [System.Collections.IList] -or $given.Count -eq 0 -or
                 $unique.Count -ne $given.Count -or
                 @($given | Where-Object -FilterScript { $known -cnotcontains $_ }).Count -gt 0) {
-                & $refuse "has $($pairing[0]) other than a list of $($known -join ', '), each once"
+                & $reject "has $($pairing[0]) other than a list of $($known -join ', '), each once"
             }
 
             $givenRows = @($pairing[2] | Where-Object -FilterScript { $given -ccontains $_.word })
@@ -431,11 +434,11 @@ function New-ConnectionSecurityRule {
             & $script:IpsecShape @tunnelShape
 
             if ($exempt) {
-                & $refuse 'has a tunnel under doNotAuthenticate, which GPMC does not offer'
+                & $reject 'has a tunnel under doNotAuthenticate, which GPMC does not offer'
             }
 
             if (-not $Declaration.Contains('endpoint1') -or -not $Declaration.Contains('endpoint2')) {
-                & $refuse 'has a tunnel without endpoint1 and endpoint2, the computers on each side of it'
+                & $reject 'has a tunnel without endpoint1 and endpoint2, the computers on each side of it'
             }
 
             $kept = [ordered]@{}
@@ -453,7 +456,7 @@ function New-ConnectionSecurityRule {
             foreach ($pairing in $script:ConnectionSecurityRuleTunnelOption) {
                 if ($tunnel.Contains($pairing[0])) {
                     if ($tunnel[$pairing[0]] -isnot [bool] -or -not $tunnel[$pairing[0]]) {
-                        & $refuse "has tunnel.$($pairing[0]) other than true; leave it out when it is not"
+                        & $reject "has tunnel.$($pairing[0]) other than true; leave it out when it is not"
                     }
 
                     $kept[$pairing[0]] = $true
@@ -503,8 +506,9 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
     $heldWhere = $ReadWhere
     $settingsHeld = $IpsecSettings
     $refuseHeld = {
-        param ([string]$Problem)
-        & $script:IpsecRefuse -Text "$heldWhere $Problem" -Category 'Precondition'
+        param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+        $held = "$heldWhere $Problem"
+        throw [GpoHammerException]::new($held, 'Precondition', $script:IpsecAdr, $Code, $null)
     }
     $ids = $script:ConnectionSecurityRuleData.defaultIds
     $names = $script:ConnectionSecurityRuleData.wizardSets
@@ -515,17 +519,19 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
 
     if ($Exempt) {
         if ($null -ne $first -or $null -ne $second -or $null -ne $crypto) {
-            & $refuseHeld 'is an authentication exemption naming sets, which no probe captured'
+            $shown = 'is an authentication exemption naming sets, which no probe captured'
+            & $refuseHeld $shown -Code 'ipsec.uncaptured'
         }
 
         [pscustomobject]@{ Word = $null; SetRef = @() }
     } else {
         if ($null -eq $first) {
-            & $refuseHeld 'has no Auth1Set'
+            & $refuseHeld 'has no Auth1Set' -Code 'ipsec.structure'
         }
 
         if ($crypto -ine $ids.dataProtection) {
-            & $refuseHeld "has Crypto2Set '$crypto', not the data protection default, which no GPMC dialog writes"
+            $shown = "has Crypto2Set '$crypto', not the data protection default, which no GPMC dialog writes"
+            & $refuseHeld $shown -Code 'ipsec.uncaptured'
         }
 
         $setOf = {
@@ -533,11 +539,12 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
             $held = $null
 
             if ($settingsHeld.Default[$Kind] -and $settingsHeld.Default[$Kind].Subkey -ieq $Subkey) {
-                & $refuseHeld "names the $Kind default's own set $Subkey, which no GPMC dialog writes"
+                $shown = "names the $Kind default's own set $Subkey, which no GPMC dialog writes"
+                & $refuseHeld $shown -Code 'ipsec.uncaptured'
             }
 
             if (-not $settingsHeld.Set[$Kind].TryGetValue($Subkey, [ref]$held)) {
-                & $refuseHeld "names $Kind set $Subkey, which the GPO does not hold"
+                & $refuseHeld "names $Kind set $Subkey, which the GPO does not hold" -Code 'ipsec.structure'
             }
 
             $refs.Add([pscustomobject]@{ Kind = $Kind; Subkey = $held.Subkey })
@@ -548,7 +555,7 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
         if ($first -ieq $ids.firstAuthentication -or $second -ieq $ids.secondAuthentication) {
             if ($first -ine $ids.firstAuthentication -or $second -ine $ids.secondAuthentication) {
                 & $refuseHeld ("names Auth1Set '$first' with Auth2Set '$second'; " +
-                    'GPMC names both defaults or neither')
+                    'GPMC names both defaults or neither') -Code 'ipsec.uncaptured'
             }
 
             $word = 'default'
@@ -568,7 +575,7 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
                 $word = $single[0]
             } else {
                 & $refuseHeld ("names set $first with $second, " +
-                    'which GPMC''s wizard writes only for one computer certificate')
+                    'which GPMC''s wizard writes only for one computer certificate') -Code 'ipsec.uncaptured'
             }
         } else {
             $firstSet = & $setOf -Kind 'firstAuthentication' -Subkey $first
@@ -593,8 +600,9 @@ $script:ConnectionSecurityRuleWords = {
     param ([object[]]$Field, [object]$IpsecSettings, [string]$WordsWhere)
 
     $refuseHeld = {
-        param ([string]$Problem)
-        & $script:IpsecRefuse -Text "$WordsWhere $Problem" -Category 'Precondition'
+        param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+        $held = "$WordsWhere $Problem"
+        throw [GpoHammerException]::new($held, 'Precondition', $script:IpsecAdr, $Code, $null)
     }
     $refused = @($script:ConnectionSecurityRuleData.refusedRuleFields)
     $value = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -606,7 +614,7 @@ $script:ConnectionSecurityRuleWords = {
         $refusal = @($refused | Where-Object -Property name -CEQ -Value $one.Name)
 
         if ($refusal.Count -gt 0) {
-            & $refuseHeld "holds $($one.Name), $($refusal[0].why)"
+            & $refuseHeld "holds $($one.Name), $($refusal[0].why)" -Code 'ipsec.uncaptured'
         }
 
         if ($many.Contains($one.Name)) {
@@ -616,7 +624,7 @@ $script:ConnectionSecurityRuleWords = {
 
             $list[$one.Name].Add($one.Value)
         } elseif ($value.ContainsKey($one.Name)) {
-            & $refuseHeld "holds $($one.Name) twice, which no probe captured"
+            & $refuseHeld "holds $($one.Name) twice, which no probe captured" -Code 'ipsec.duplicate'
         } else {
             $value[$one.Name] = $one.Value
         }
@@ -630,7 +638,7 @@ $script:ConnectionSecurityRuleWords = {
 
     foreach ($name in 'Name', 'Active', 'Action') {
         if ($null -eq (& $single -Name $name)) {
-            & $refuseHeld "has no $name field"
+            & $refuseHeld "has no $name field" -Code 'ipsec.structure'
         }
     }
 
@@ -643,7 +651,7 @@ $script:ConnectionSecurityRuleWords = {
     switch ($value['Active']) {
         'TRUE' { $rule.enabled = $true }
         'FALSE' { $rule.enabled = $false }
-        default { & $refuseHeld "has Active=$($value['Active']), not TRUE or FALSE" }
+        default { & $refuseHeld "has Active=$($value['Active']), not TRUE or FALSE" -Code 'ipsec.malformed-value' }
     }
 
     $requirementArgs = @{
@@ -669,7 +677,7 @@ $script:ConnectionSecurityRuleWords = {
 
     if ($null -ne $protocolText) {
         if ($protocolText -notmatch '^\d{1,3}$' -or [int]$protocolText -gt 255) {
-            & $refuseHeld "has Protocol=$protocolText, not a protocol number"
+            & $refuseHeld "has Protocol=$protocolText, not a protocol number" -Code 'ipsec.malformed-value'
         }
 
         $protocolNumber = [int]$protocolText
@@ -682,7 +690,8 @@ $script:ConnectionSecurityRuleWords = {
 
         if ($null -ne $port) {
             if ($port -notmatch '^\d{1,5}$' -or [int]$port -gt 65535) {
-                & $refuseHeld "has EP${side}Port=$port, not one port, which no GPMC dialog writes"
+                $shown = "has EP${side}Port=$port, not one port, which no GPMC dialog writes"
+                & $refuseHeld $shown -Code 'ipsec.uncaptured'
             }
 
             $rule["endpoint${side}Port"] = [int]$port
@@ -706,7 +715,8 @@ $script:ConnectionSecurityRuleWords = {
                 }
 
                 if ($null -eq $word) {
-                    & $refuseHeld "holds EP${side}_$number=$stored, which no probe captured"
+                    $shown = "holds EP${side}_$number=$stored, which no probe captured"
+                    & $refuseHeld $shown -Code 'ipsec.uncaptured'
                 }
 
                 if (-not $words.Contains($word)) {
@@ -727,7 +737,8 @@ $script:ConnectionSecurityRuleWords = {
                     $row = @($pairing[2] | Where-Object -Property stored -CEQ -Value $stored)
 
                     if ($row.Count -ne 1) {
-                        & $refuseHeld "holds $($pairing[1])=$stored, which no probe captured"
+                        $shown = "holds $($pairing[1])=$stored, which no probe captured"
+                        & $refuseHeld $shown -Code 'ipsec.uncaptured'
                     }
 
                     $row[0].word
@@ -743,7 +754,8 @@ $script:ConnectionSecurityRuleWords = {
 
             if ($null -ne $address) {
                 if ($tunnel.Contains($pairing[0]) -or (& $script:FirewallRuleFamily -Part $address) -ne $number) {
-                    & $refuseHeld "holds $($pairing[1])$number=$address, which no probe captured"
+                    $shown = "holds $($pairing[1])$number=$address, which no probe captured"
+                    & $refuseHeld $shown -Code 'ipsec.uncaptured'
                 }
 
                 $tunnel[$pairing[0]] = $address
@@ -756,7 +768,8 @@ $script:ConnectionSecurityRuleWords = {
 
         if ($null -ne $flag) {
             if ($flag -cne 'TRUE' -or $tunnel.Count -eq 0) {
-                & $refuseHeld "holds $($pairing[1])=$flag, which no probe captured outside a tunnel's TRUE"
+                $shown = "holds $($pairing[1])=$flag, which no probe captured outside a tunnel's TRUE"
+                & $refuseHeld $shown -Code 'ipsec.uncaptured'
             }
 
             $tunnel[$pairing[0]] = $true
@@ -765,7 +778,8 @@ $script:ConnectionSecurityRuleWords = {
 
     if ($tunnel.Count -gt 0) {
         if (-not $tunnel.Contains('localEndpoint') -or -not $tunnel.Contains('remoteEndpoint')) {
-            & $refuseHeld 'holds a tunnel without both its endpoints, which no GPMC dialog writes'
+            $shown = 'holds a tunnel without both its endpoints, which no GPMC dialog writes'
+            & $refuseHeld $shown -Code 'ipsec.uncaptured'
         }
 
         $rule.tunnel = $tunnel
@@ -836,7 +850,8 @@ function Get-ConnectionSecurityRule {
 
             if ($item.Type -ne 1 -or -not $text.EndsWith([char]0) -or $text.TrimEnd([char]0).Contains([char]0) -or
                 $text.Length - $text.TrimEnd([char]0).Length -ne 1) {
-                & $script:IpsecRefuse -Text "$readWhere is not one REG_SZ string" -Category 'Precondition'
+                $shown = "$readWhere is not one REG_SZ string"
+                & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             $parsed = Get-FirewallRuleString -Text $text.TrimEnd([char]0) -Kind ConnectionSecurityRule
@@ -845,7 +860,7 @@ function Get-ConnectionSecurityRule {
                 $newest = $script:ConnectionSecurityRuleData.ruleVersion
                 $text = "$readWhere is $($parsed.Version), above $newest, " +
                 'the newest a probe captured'
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.newer-version'
             }
 
             $named = "Connection security rule '$($item.Value)'"
@@ -859,7 +874,7 @@ function Get-ConnectionSecurityRule {
                 $text = "$named holds '$heldMeaning', not what its words write ('$builtMeaning'), " +
                 'which no probe ' +
                 'captured'
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             $built.Id = $item.Value

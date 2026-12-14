@@ -68,9 +68,9 @@ $script:FirewallRulePair = {
 # Throws a firewall rule refusal.
 $script:FirewallRuleRefuse = {
     [CmdletBinding()]
-    param ([string]$Text, [string]$Category)
+    param ([Parameter(Mandatory)][string]$Code, [string]$Text, [string]$Category)
 
-    throw [GpoHammerException]::new($Text, $Category, $script:FirewallRuleAdr)
+    throw [GpoHammerException]::new($Text, $Category, $script:FirewallRuleAdr, $Code, $null)
 }
 
 # The SID Windows derives for an app package from its family name (decision 250): SHA-256 of the
@@ -166,11 +166,12 @@ $script:FirewallRuleText = {
     param ([object]$Value, [string]$TextWhere)
 
     if ($Value -isnot [string] -or $Value.Length -eq 0) {
-        & $script:FirewallRuleRefuse -Text "$TextWhere is not text" -Category 'Schema'
+        & $script:FirewallRuleRefuse -Code 'fw.declared' -Text "$TextWhere is not text" -Category 'Schema'
     }
 
     if ($Value.Contains('|') -or $Value.IndexOfAny([char[]]@([char]0, "`r", "`n")) -ge 0) {
-        & $script:FirewallRuleRefuse -Text "$TextWhere holds a '|', a null or a line break" -Category 'Schema'
+        $text = "$TextWhere holds a '|', a null or a line break"
+        & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
     }
 
     $Value
@@ -198,7 +199,8 @@ $script:FirewallRulePortPair = {
         }
 
         if ($null -eq $text -or -not $seen.Add($text)) {
-            & $script:FirewallRuleRefuse -Text "$PortWhere holds '$entry' twice or not as text" -Category 'Schema'
+            $text = "$PortWhere holds '$entry' twice or not as text"
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         $keyword = @($offered | Where-Object -Property word -CEQ -Value $text)
@@ -215,7 +217,7 @@ $script:FirewallRulePortPair = {
         } else {
             $words = @($offered.word) -join ', '
             $text = "$PortWhere holds '$text': not a port, a range such as '8000-8010', or one of $words"
-            & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         $words.Add($text)
@@ -239,7 +241,7 @@ $script:FirewallRuleAddressPair = {
     foreach ($entry in $Address) {
         if ($entry -isnot [string] -or -not $seen.Add($entry)) {
             $text = "$AddressWhere holds '$entry' twice or not as text"
-            & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         $set = @($script:FirewallRuleData.addressSets | Where-Object -Property word -CEQ -Value $entry)
@@ -249,7 +251,7 @@ $script:FirewallRuleAddressPair = {
         } elseif ($set.Count -eq 1) {
             $text = "$AddressWhere holds '$entry', a predefined set of computers, which GPMC offers for remote " +
             'addresses only'
-            & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         } else {
             $one = & $script:FirewallRuleLiteral -Text $entry -Stored $false
 
@@ -257,7 +259,7 @@ $script:FirewallRuleAddressPair = {
                 $words = @($script:FirewallRuleData.addressSets.word) -join ', '
                 $text = "$AddressWhere holds '$entry': not an address, a range, a subnet such as '10.0.0.0/8', " +
                 "or (remote only) one of $words"
-                & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             $literal.Add($one)
@@ -320,7 +322,7 @@ $script:FirewallRuleIcmpPair = {
 
             if ($row.Count -ne 1) {
                 $text = "$IcmpWhere holds '$entry', which $Protocol has no type for"
-                & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             $stored = "$($row[0].$Protocol):*"
@@ -339,7 +341,7 @@ $script:FirewallRuleIcmpPair = {
 
             if (-not $wellFormed) {
                 $text = "$IcmpWhere holds a custom row that is not { type: 0-255, code: 0-255 or any }"
-                & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             $code = if ($codeValue -ceq 'any') { '*' } else { [string]$codeValue }
@@ -351,18 +353,19 @@ $script:FirewallRuleIcmpPair = {
             if ($code -ceq '*' -and $namedRow.Count -eq 1) {
                 $text = "$IcmpWhere holds type $typeValue with code any, which is '$($namedRow[0].word)'; " +
                 'declare that'
-                & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             $custom.Add($stored)
             $words.Add([ordered]@{ type = [int]$typeValue; code = $codeValue })
         } else {
             $text = "$IcmpWhere holds '$entry', not a type name or a custom row"
-            & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         if (-not $seen.Add($stored)) {
-            & $script:FirewallRuleRefuse -Text "$IcmpWhere lists $stored twice" -Category 'Schema'
+            $text = "$IcmpWhere lists $stored twice"
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
     }
 
@@ -388,7 +391,7 @@ $script:FirewallRulePrincipalPair = {
 
     if ($Declaration -isnot $map -or $extra.Count -gt 0 -or $Declaration.Count -eq 0) {
         $text = "$PrincipalWhere is not { authorized, exceptions }, lists of { sid, name }"
-        & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+        & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
     }
 
     $word = [ordered]@{}
@@ -404,7 +407,7 @@ $script:FirewallRulePrincipalPair = {
 
         if ($entries -isnot [System.Collections.IList] -or $entries.Count -eq 0) {
             $text = "$PrincipalWhere.$($list[0]) is not a list of principals"
-            & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         $word[$list[0]] = @(foreach ($entry in $entries) {
@@ -412,14 +415,14 @@ $script:FirewallRulePrincipalPair = {
 
                 if ($sid.Length -eq 0) {
                     $text = "$PrincipalWhere.$($list[0]) holds a principal with no SID; the field stores SIDs"
-                    & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                    & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
                 }
 
                 $principal = New-Principal -Sid $sid -Name ([string]$entry['name'])
 
                 if (-not $seen.Add($principal.Sid)) {
                     $text = "$PrincipalWhere lists $($principal.Sid) twice"
-                    & $script:FirewallRuleRefuse -Text $text -Category 'Schema'
+                    & $script:FirewallRuleRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
                 }
 
                 $null = $sddl.Append("($($list[1]);;CC;;;$($principal.Sid))")
@@ -457,8 +460,9 @@ $script:FirewallRuleWords = {
         [System.Collections.IDictionary]$Mapping, [string]$WordsWhere)
 
     $refuseHeld = {
-        param ([string]$Problem)
-        & $script:FirewallRuleRefuse -Text "$WordsWhere $Problem" -Category 'Precondition'
+        param ([Parameter(Mandatory)][string]$Code, [string]$Problem)
+        $text = "$WordsWhere $Problem"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRuleAdr, $Code, $null)
     }
     $value = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $counted = [Dictionary[string, int]]::new([StringComparer]::Ordinal)
@@ -468,7 +472,7 @@ $script:FirewallRuleWords = {
         $value[$one.Name] = $one.Value
 
         if ($script:FirewallRuleOnce.Contains($one.Name) -and $counted[$one.Name] -gt 1) {
-            & $refuseHeld "holds $($one.Name) twice, which no probe captured"
+            & $refuseHeld -Code 'fw.field-twice' "holds $($one.Name) twice, which no probe captured"
         }
     }
 
@@ -480,14 +484,14 @@ $script:FirewallRuleWords = {
 
     foreach ($name in 'Name', 'Active', 'Action', 'Dir') {
         if ($null -eq (& $single -Name $name)) {
-            & $refuseHeld "has no $name field"
+            & $refuseHeld -Code 'fw.field-missing' "has no $name field"
         }
     }
 
     $direction = & $single -Name 'Dir'
 
     if ($direction -cnotin 'In', 'Out') {
-        & $refuseHeld "has Dir=$direction, not In or Out"
+        & $refuseHeld -Code 'fw.direction' "has Dir=$direction, not In or Out"
     }
 
     if ($Id -notmatch $script:FirewallRuleGuidPattern) {
@@ -499,7 +503,7 @@ $script:FirewallRuleWords = {
     switch ($value['Active']) {
         'TRUE' { $rule.enabled = $true }
         'FALSE' { $rule.enabled = $false }
-        default { & $refuseHeld "has Active=$($value['Active']), not TRUE or FALSE" }
+        default { & $refuseHeld -Code 'fw.active' "has Active=$($value['Active']), not TRUE or FALSE" }
     }
 
     foreach ($pairing in @(@('Desc', 'description'), @('EmbedCtxt', 'group'), @('App', 'program'))) {
@@ -529,12 +533,13 @@ $script:FirewallRuleWords = {
             })
 
         if ($row.Count -ne 1) {
-            & $refuseHeld "holds the security fields $stored, which no probe captured"
+            & $refuseHeld -Code 'fw.security' "holds the security fields $stored, which no probe captured"
         }
 
         $require = $row[0].word
     } elseif ($value.ContainsKey('Security2_9') -or $value.ContainsKey('Security2')) {
-        & $refuseHeld 'holds Security2_9 or Security2 without Security, which no probe captured'
+        & $refuseHeld -Code 'fw.security' (
+            'holds Security2_9 or Security2 without Security, which no probe captured')
     }
 
     switch ($value['Action']) {
@@ -547,15 +552,15 @@ $script:FirewallRuleWords = {
         }
         'Block' { $rule.action = 'blockTheConnection' }
         'ByPass' { $rule.action = 'allowTheConnectionIfItIsSecure' }
-        default { & $refuseHeld "has Action=$($value['Action']), which no probe captured" }
+        default { & $refuseHeld -Code 'fw.action' "has Action=$($value['Action']), which no probe captured" }
     }
 
     if ($null -ne $require -and $rule.action -cne 'allowTheConnectionIfItIsSecure') {
-        & $refuseHeld 'blocks the connection and requires security, which no probe captured'
+        & $refuseHeld -Code 'fw.security' 'blocks the connection and requires security, which no probe captured'
     }
 
     if ($value['Action'] -ceq 'ByPass' -and $null -eq $require) {
-        & $refuseHeld 'has Action=ByPass without Security, which no probe captured'
+        & $refuseHeld -Code 'fw.security' 'has Action=ByPass without Security, which no probe captured'
     }
 
     if ($null -ne $require) {
@@ -571,7 +576,7 @@ $script:FirewallRuleWords = {
 
     if ($null -ne $protocolText) {
         if ($protocolText -notmatch '^\d{1,3}$' -or [int]$protocolText -gt 255) {
-            & $refuseHeld "has Protocol=$protocolText, not a protocol number"
+            & $refuseHeld -Code 'fw.protocol' "has Protocol=$protocolText, not a protocol number"
         }
 
         $protocolNumber = [int]$protocolText
@@ -625,13 +630,13 @@ $script:FirewallRuleWords = {
             } elseif ($one.Name -cmatch 'Port2_10$' -and $one.Value -match '^\d{1,5}-\d{1,5}$') {
                 $ports[$portSide].Add($one.Value)
             } else {
-                & $refuseHeld "holds $pairText, which no probe captured"
+                & $refuseHeld -Code 'fw.port' "holds $pairText, which no probe captured"
             }
         } elseif ($one.Name -cmatch '^ICMP[46]$') {
             $want = if ($one.Name -ceq 'ICMP4') { 'icmpv4' } else { 'icmpv6' }
 
             if ($protocolWord -cne $want -or $one.Value -notmatch '^(\d{1,3}):(\d{1,3}|\*)$') {
-                & $refuseHeld "holds $pairText, which no probe captured for protocol $protocolText"
+                & $refuseHeld -Code 'fw.icmp' "holds $pairText, which no probe captured for protocol $protocolText"
             }
 
             $typeNumber = [int]$Matches[1]
@@ -664,7 +669,7 @@ $script:FirewallRuleWords = {
             $family = if ($one.Name.EndsWith('6')) { 6 } else { 4 }
 
             if ($one.Name.Length -ne 3 -or $null -eq $literal -or $literal.Family -ne $family) {
-                & $refuseHeld "holds $pairText, which no probe captured"
+                & $refuseHeld -Code 'fw.address' "holds $pairText, which no probe captured"
             }
 
             $scopeSide = if ($one.Name.StartsWith('L')) { 'local' } else { 'remote' }
@@ -679,7 +684,8 @@ $script:FirewallRuleWords = {
                 })
 
             if (-not $added) {
-                & $refuseHeld "holds $pairText twice or as a value no probe captured"
+                & $refuseHeld -Code 'fw.profile-or-interface' (
+                    "holds $pairText twice or as a value no probe captured")
             }
         } elseif ($one.Name -cin 'Platform', 'Platform2') {
             $platform = $true
@@ -694,7 +700,8 @@ $script:FirewallRuleWords = {
             }).Count -eq 0
 
         if ($pair.Value -ne 1 -or -not $complete) {
-            & $refuseHeld "holds part of the port keyword $($keyword.Word), which no probe captured"
+            & $refuseHeld -Code 'fw.port' (
+                "holds part of the port keyword $($keyword.Word), which no probe captured")
         }
     }
 
@@ -704,7 +711,7 @@ $script:FirewallRuleWords = {
 
         if (-not $both) {
             $problem = "holds the address set $($set.stored) other than once in each of $($set.v4) and $($set.v6)"
-            & $refuseHeld $problem
+            & $refuseHeld -Code 'fw.address' $problem
         }
     }
 
@@ -747,7 +754,7 @@ $script:FirewallRuleWords = {
         $rule.applicationPackages = $script:FirewallRulePackagesOnly
     } elseif ($null -ne $package) {
         if ($package -notmatch $script:FirewallRulePackagePattern) {
-            & $refuseHeld "has AppPkgId=$package, not an app package SID"
+            & $refuseHeld -Code 'fw.package' "has AppPkgId=$package, not an app package SID"
         }
 
         $moniker = $null
@@ -778,7 +785,7 @@ $script:FirewallRuleWords = {
             })
 
         if ($row.Count -ne 1) {
-            & $refuseHeld "holds the edge traversal fields $edgeStored, which no probe captured"
+            & $refuseHeld -Code 'fw.edge' "holds the edge traversal fields $edgeStored, which no probe captured"
         }
 
         $rule.edgeTraversal = $row[0].word
@@ -795,7 +802,8 @@ $script:FirewallRuleWords = {
         }
 
         if ($sddl -notmatch $script:FirewallRuleSddlPattern) {
-            & $refuseHeld "has $($pair.Value)=$sddl, not the form O:LSD:(A;;CC;;;SID)(D;;CC;;;SID)"
+            & $refuseHeld -Code 'fw.principal-form' (
+                "has $($pair.Value)=$sddl, not the form O:LSD:(A;;CC;;;SID)(D;;CC;;;SID)")
         }
 
         $tab = [ordered]@{}
@@ -812,7 +820,8 @@ $script:FirewallRuleWords = {
 
             if (-not $Names.TryGetValue($sid, [ref]$known)) {
                 $text = "No name lookup result for $sid"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRulePrincipalAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRulePrincipalAdr,
+                    'fw.guard-name-lookup', $null)
             }
 
             if ([string]::IsNullOrEmpty($known)) {
@@ -830,7 +839,8 @@ $script:FirewallRuleWords = {
         if ($authorizedHeld -gt 0 -and -not $tab.Contains('authorized')) {
             $text = "$WordsWhere $($pair.Value) authorizes only SIDs that resolve to no account; removing them " +
             'would allow everyone, so it is refused'
-            throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRulePrincipalAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRulePrincipalAdr,
+                'fw.all-principals-dead', $null)
         }
 
         if ($tab.Count -gt 0) {
@@ -909,13 +919,13 @@ function New-FirewallRule {
     process {
         $list = $script:FirewallRuleList[$Direction]
         $newWhere = "computer.firewall.$list rule"
-        $refuse = {
+        $refuseNew = {
             param ([string]$Problem)
-            & $script:FirewallRuleRefuse -Text "$newWhere $Problem" -Category 'Schema'
+            & $script:FirewallRuleRefuse -Code 'fw.declared' -Text "$newWhere $Problem" -Category 'Schema'
         }
 
         if ($Declaration -isnot [System.Collections.IDictionary]) {
-            & $refuse 'is not a mapping'
+            & $refuseNew 'is not a mapping'
         }
 
         if ($Declaration['name'] -is [string]) {
@@ -926,18 +936,18 @@ function New-FirewallRule {
             $given = $Declaration[$key]
 
             if ($script:FirewallRuleKeyOrder -cnotcontains [string]$key) {
-                & $refuse "has '$key', which the rule dialog does not have"
+                & $refuseNew "has '$key', which the rule dialog does not have"
             }
 
             if ($null -eq $given -or ($given -is [string] -and $script:FirewallRuleLeftOut -ccontains $given) -or
                 ($given -is [System.Collections.IList] -and $given.Count -eq 0)) {
-                & $refuse "has $key '$given'; a field at Any, All or Not configured is left out"
+                & $refuseNew "has $key '$given'; a field at Any, All or Not configured is left out"
             }
         }
 
         foreach ($key in 'name', 'enabled', 'action') {
             if (-not $Declaration.Contains($key)) {
-                & $refuse "has no $key; every rule declares name, enabled and action"
+                & $refuseNew "has no $key; every rule declares name, enabled and action"
             }
         }
 
@@ -959,14 +969,14 @@ function New-FirewallRule {
         if ($rule.Contains('predefined')) {
             if ($rule.predefined -match $script:FirewallRuleGuidPattern) {
                 $problem = "is predefined as '$($rule.predefined)', a GUID; a custom rule declares no ID"
-                & $refuse $problem
+                & $refuseNew $problem
             }
 
             $id = $rule.predefined
         }
 
         if ($Declaration['enabled'] -isnot [bool]) {
-            & $refuse 'has enabled other than true or false'
+            & $refuseNew 'has enabled other than true or false'
         }
 
         $rule.enabled = $Declaration['enabled']
@@ -974,7 +984,7 @@ function New-FirewallRule {
 
         if ($action -isnot [string] -or $null -eq $script:FirewallRuleData.actions.PSObject.Properties[$action]) {
             $words = @($script:FirewallRuleData.actions.PSObject.Properties.Name) -join ', '
-            & $refuse "has action '$action', not $words"
+            & $refuseNew "has action '$action', not $words"
         }
 
         $rule.action = $action
@@ -982,11 +992,11 @@ function New-FirewallRule {
         $stored = $script:FirewallRuleData.actions.$action
 
         if ($Declaration.Contains('secure') -and $action -ceq 'blockTheConnection') {
-            & $refuse 'blocks the connection and has secure; Windows refuses a block that requires security'
+            & $refuseNew 'blocks the connection and has secure; Windows refuses a block that requires security'
         }
 
         if ($Declaration.Contains('secure') -and $action -cne 'allowTheConnectionIfItIsSecure') {
-            & $refuse 'has secure without action allowTheConnectionIfItIsSecure'
+            & $refuseNew 'has secure without action allowTheConnectionIfItIsSecure'
         }
 
         $securityPairs = @()
@@ -1002,11 +1012,11 @@ function New-FirewallRule {
 
             if ($row.Count -ne 1 -or $extraKeys.Count -gt 0) {
                 $words = @($script:FirewallRuleData.security.word) -join ', '
-                & $refuse "allows if secure; it needs secure: { require: $words, overrideBlockRules: true }"
+                & $refuseNew "allows if secure; it needs secure: { require: $words, overrideBlockRules: true }"
             }
 
             if ($null -ne $override -and $override -ne $true) {
-                & $refuse 'has overrideBlockRules other than true; leave it out when not overriding'
+                & $refuseNew 'has overrideBlockRules other than true; leave it out when not overriding'
             }
 
             $rule.secure = [ordered]@{ require = $row[0].word }
@@ -1043,7 +1053,7 @@ function New-FirewallRule {
         }
 
         if ($Declaration.Contains('applicationPackages') -and $Declaration.Contains('applicationPackageSid')) {
-            & $refuse 'has applicationPackages and applicationPackageSid; a rule names one package'
+            & $refuseNew 'has applicationPackages and applicationPackageSid; a rule names one package'
         }
 
         if ($Declaration.Contains('applicationPackages')) {
@@ -1063,7 +1073,8 @@ function New-FirewallRule {
             $sid = $Declaration['applicationPackageSid']
 
             if ($sid -isnot [string] -or $sid -notmatch $script:FirewallRulePackagePattern) {
-                & $refuse "has applicationPackageSid '$sid', not an app package SID (S-1-15-2- and seven numbers)"
+                $problem = "has applicationPackageSid '$sid', not an app package SID (S-1-15-2- and seven numbers)"
+                & $refuseNew $problem
             }
 
             $rule.applicationPackageSid = $sid.ToUpperInvariant()
@@ -1081,7 +1092,7 @@ function New-FirewallRule {
                 })
 
             if ($row.Count -eq 1 -and $given -isnot [string]) {
-                & $refuse "has protocol $given, which is '$($row[0].word)'; declare that"
+                & $refuseNew "has protocol $given, which is '$($row[0].word)'; declare that"
             }
 
             if ($row.Count -eq 1) {
@@ -1090,7 +1101,7 @@ function New-FirewallRule {
                 $number = [int]$given
             } else {
                 $words = @($script:FirewallRuleData.protocols.word) -join ', '
-                & $refuse "has protocol '$given', not $words or a number 0-255"
+                & $refuseNew "has protocol '$given', not $words or a number 0-255"
             }
 
             $rule.protocol = $given
@@ -1102,11 +1113,11 @@ function New-FirewallRule {
 
             if ($Declaration.Contains($key)) {
                 if ($script:FirewallRuleData.portProtocols -notcontains $number) {
-                    & $refuse "has $key without protocol tcp or udp"
+                    & $refuseNew "has $key without protocol tcp or udp"
                 }
 
                 if ($Declaration[$key] -isnot [System.Collections.IList]) {
-                    & $refuse "has $key that is not a list"
+                    & $refuseNew "has $key that is not a list"
                 }
 
                 $portArgs = @{
@@ -1127,11 +1138,11 @@ function New-FirewallRule {
             $protocolName = if ($number -eq 1) { 'icmpv4' } elseif ($number -eq 58) { 'icmpv6' }
 
             if ($null -eq $protocolName) {
-                & $refuse 'has icmpTypes without protocol icmpv4 or icmpv6'
+                & $refuseNew 'has icmpTypes without protocol icmpv4 or icmpv6'
             }
 
             if ($Declaration['icmpTypes'] -isnot [System.Collections.IList]) {
-                & $refuse 'has icmpTypes that is not a list'
+                & $refuseNew 'has icmpTypes that is not a list'
             }
 
             $icmpArgs = @{
@@ -1153,7 +1164,7 @@ function New-FirewallRule {
 
             if ($Declaration.Contains($key)) {
                 if ($Declaration[$key] -isnot [System.Collections.IList]) {
-                    & $refuse "has $key that is not a list"
+                    & $refuseNew "has $key that is not a list"
                 }
 
                 $scopeArgs = @{
@@ -1182,7 +1193,7 @@ function New-FirewallRule {
 
             if ($Declaration[$pairing[0]] -isnot [System.Collections.IList] -or $unique.Count -ne $given.Count -or
                 @($given | Where-Object -FilterScript { $known -cnotcontains $_ }).Count -gt 0) {
-                & $refuse "has $($pairing[0]) other than a list of $($known -join ', '), each once"
+                & $refuseNew "has $($pairing[0]) other than a list of $($known -join ', '), each once"
             }
 
             $rule[$pairing[0]] = [object[]]$given
@@ -1200,7 +1211,7 @@ function New-FirewallRule {
 
             if ($row.Count -ne 1) {
                 $words = @($script:FirewallRuleData.edgeTraversal.word) -join ', '
-                & $refuse "has edgeTraversal '$($Declaration['edgeTraversal'])', not $words"
+                & $refuseNew "has edgeTraversal '$($Declaration['edgeTraversal'])', not $words"
             }
 
             $rule.edgeTraversal = $row[0].word
@@ -1318,7 +1329,8 @@ function Get-FirewallRule {
 
             if ($item.Type -ne 1 -or -not $text.EndsWith([char]0) -or $text.TrimEnd([char]0).Contains([char]0) -or
                 $text.Length - $text.TrimEnd([char]0).Length -ne 1) {
-                & $script:FirewallRuleRefuse -Text "$readWhere is not one REG_SZ string" -Category 'Precondition'
+                $text = "$readWhere is not one REG_SZ string"
+                & $script:FirewallRuleRefuse -Code 'fw.not-reg-sz' -Text $text -Category 'Precondition'
             }
 
             $parsed = Get-FirewallRuleString -Text $text.TrimEnd([char]0)
@@ -1326,7 +1338,7 @@ function Get-FirewallRule {
             if ([version]$parsed.Version.Substring(1) -gt $script:FirewallRuleNewest) {
                 $text = "$readWhere is $($parsed.Version), above $($script:FirewallRuleData.ruleVersion), the " +
                 'newest a probe captured'
-                & $script:FirewallRuleRefuse -Text $text -Category 'Precondition'
+                & $script:FirewallRuleRefuse -Code 'fw.version-newer' -Text $text -Category 'Precondition'
             }
 
             $wordsArgs = @{

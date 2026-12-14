@@ -365,14 +365,14 @@ $script:PreferenceSettingRead = {
     switch ($Property.kind) {
         'flag' {
             if ($Text -cnotin '0', '1') {
-                & $Refuse -Text "has $($Property.name) '$Text', which is not 0 or 1"
+                & $Refuse -Code 'setting.not-flag' -Text "has $($Property.name) '$Text', which is not 0 or 1"
             }
 
             $Text -ceq '1'
         }
         'number' {
             if ($Text -cnotmatch $script:PreferenceSettingNumberPattern) {
-                & $Refuse -Text "has $($Property.name) '$Text', which is not a number"
+                & $Refuse -Code 'setting.not-number' -Text "has $($Property.name) '$Text', which is not a number"
             }
 
             $limit = & $script:PreferenceSettingLimit -Property $Property
@@ -385,7 +385,8 @@ $script:PreferenceSettingRead = {
                 }
 
                 if ([long]$Text -lt $limit.Minimum * $scale -or [long]$Text -gt $limit.Maximum * $scale) {
-                    & $Refuse -Text "has $($Property.name) '$Text', which is not $($limit.Text)"
+                    & $Refuse -Code 'setting.out-of-range' -Text (
+                        "has $($Property.name) '$Text', which is not $($limit.Text)")
                 }
             }
 
@@ -397,7 +398,8 @@ $script:PreferenceSettingRead = {
             $typedText = & $script:PreferenceSettingTyped -Property $Property -Text $Text
 
             if ($Text -cnotin $codes -and -not $typedText) {
-                & $Refuse -Text "has $($Property.name) '$Text', which is not one captured ($($codes -join ', '))"
+                & $Refuse -Code 'setting.not-captured' -Text (
+                    "has $($Property.name) '$Text', which is not one captured ($($codes -join ', '))")
             }
 
             $Text
@@ -425,7 +427,8 @@ $script:PreferenceSettingDeclared = {
         -not $value
     } elseif (& $script:PreferenceSettingHas -Row $Property -Name 'scale') {
         if ($value % $Property.scale -ne 0) {
-            & $Refuse -Text "has $($Property.name) '$Text', which is not whole $($Property.unit)"
+            & $Refuse -Code 'setting.not-whole-unit' -Text (
+                "has $($Property.name) '$Text', which is not whole $($Property.unit)")
         }
 
         [long]($value / $Property.scale)
@@ -465,13 +468,15 @@ $script:PreferenceSettingWrittenText = {
                 $words += $Property.absent
             }
 
-            & $Refuse -Text "has property $Shown '$Value', which is not one of $($words -join ', ')"
+            & $Refuse -Code 'setting.written-value' -Text (
+                "has property $Shown '$Value', which is not one of $($words -join ', ')")
         }
 
         if (-not $typedText) { $codes[0].Name }
     } elseif ($Property.kind -ceq 'flag') {
         if ($Value -isnot [bool]) {
-            & $Refuse -Text "has property $Shown '$Value', which is not true or false"
+            & $Refuse -Code 'setting.written-value' -Text (
+                "has property $Shown '$Value', which is not true or false")
         }
 
         $on = $Value -xor (& $script:PreferenceSettingHas -Row $Property -Name 'invert')
@@ -485,19 +490,20 @@ $script:PreferenceSettingWrittenText = {
 
         if (-not ($Value -is [int] -or $Value -is [long]) -or $Value -lt 0 -or
             $Value -gt [long]::MaxValue / $scale) {
-            & $Refuse -Text "has property $Shown '$Value', which is not a number"
+            & $Refuse -Code 'setting.written-value' -Text "has property $Shown '$Value', which is not a number"
         }
 
         $limit = & $script:PreferenceSettingLimit -Property $Property
 
         if ($null -ne $limit -and ($Value -lt $limit.Minimum -or $Value -gt $limit.Maximum)) {
-            & $Refuse -Text "has property $Shown '$Value', which is not $($limit.Text)"
+            & $Refuse -Code 'setting.written-value' -Text (
+                "has property $Shown '$Value', which is not $($limit.Text)")
         }
 
         [string]([long]$Value * $scale)
     } else {
         if ($Value -isnot [string]) {
-            & $Refuse -Text "has property $Shown '$Value', which is not text"
+            & $Refuse -Code 'setting.written-value' -Text "has property $Shown '$Value', which is not text"
         }
 
         $Value
@@ -557,12 +563,13 @@ $script:PreferenceSettingCheck = {
         }
 
         if (-not $optional -and -not $Written.Contains($property.name)) {
-            & $Refuse -Text "has no $(& $label -Name $property.name); every $($Kind.element) captured has it"
+            & $Refuse -Code 'setting.missing-property' -Text (
+                "has no $(& $label -Name $property.name); every $($Kind.element) captured has it")
         }
 
         if ($property.kind -ceq 'fixed' -and $Written.Contains($property.name) -and
             $Written[$property.name] -cne $property.value) {
-            & $Refuse -Text (
+            & $Refuse -Code 'setting.fixed-value' -Text (
                 "has $($property.name) '$($Written[$property.name])'; GPMC writes '$($property.value)'")
         }
     }
@@ -581,14 +588,16 @@ $script:PreferenceSettingCheck = {
             }
 
             if ($kept -and -not $Written.Contains($name)) {
-                & $Refuse -Text "has no $shown; every $($Kind.element) Delete captured has it"
+                & $Refuse -Code 'setting.delete-missing' -Text (
+                    "has no $shown; every $($Kind.element) Delete captured has it")
             } elseif ($fixedValue.Count -gt 0 -and -not $Written.Contains($name)) {
-                & $Refuse -Text "has no $shown; GPMC writes it on every Delete"
+                & $Refuse -Code 'setting.delete-missing' -Text "has no $shown; GPMC writes it on every Delete"
             } elseif ($fixedValue.Count -gt 0 -and $Written[$name] -cne $fixedValue[0]) {
                 $given = & $wordOf -Name $name -Code $Written[$name]
-                & $Refuse -Text "has $shown '$given'; GPMC writes '$($fixedValue[0])' on a Delete"
+                & $Refuse -Code 'setting.delete-value' -Text (
+                    "has $shown '$given'; GPMC writes '$($fixedValue[0])' on a Delete")
             } elseif (-not $kept -and $fixedValue.Count -eq 0 -and $Written.Contains($name)) {
-                & $Refuse -Text "has $shown; GPMC writes none on a Delete"
+                & $Refuse -Code 'setting.delete-extra' -Text "has $shown; GPMC writes none on a Delete"
             }
         }
 
@@ -608,7 +617,7 @@ $script:PreferenceSettingCheck = {
                 $given = & $wordOf -Name $name -Code $Written[$name]
                 $text = "has $(& $label -Name $name) '$given', which a Delete cannot name; " +
                 'GPMC cannot delete the built-in plans'
-                & $Refuse -Text $text
+                & $Refuse -Code 'setting.delete-builtin' -Text $text
             }
         }
     }
@@ -619,7 +628,8 @@ $script:PreferenceSettingCheck = {
             })
 
         if ($Written['action'] -cnotin $codes) {
-            & $Refuse -Text "has action '$($Written['action'])', which is not one captured ($($codes -join ', '))"
+            & $Refuse -Code 'setting.action' -Text (
+                "has action '$($Written['action'])', which is not one captured ($($codes -join ', '))")
         }
     }
 
@@ -630,7 +640,7 @@ $script:PreferenceSettingCheck = {
             if ($present.Count -ne 0 -and $present.Count -ne @($group).Count) {
                 $presentText = @($present | ForEach-Object -Process { & $label -Name $_ }) -join ', '
                 $groupText = @($group | ForEach-Object -Process { & $label -Name $_ }) -join ', '
-                & $Refuse -Text "has $presentText without the rest of $groupText"
+                & $Refuse -Code 'setting.group-incomplete' -Text "has $presentText without the rest of $groupText"
             }
         }
     }
@@ -641,7 +651,8 @@ $script:PreferenceSettingCheck = {
 
             if ($present.Count -ne 1) {
                 $groupText = @($group | ForEach-Object -Process { & $label -Name $_ }) -join ', '
-                & $Refuse -Text "has $($present.Count) of $groupText; GPMC writes exactly one"
+                & $Refuse -Code 'setting.group-count' -Text (
+                    "has $($present.Count) of $groupText; GPMC writes exactly one")
             }
         }
     }
@@ -660,17 +671,19 @@ $script:PreferenceSettingCheck = {
             $field = & $label -Name $rule.field
 
             if ($holds -and -not $Written.Contains($rule.field)) {
-                & $Refuse -Text "has no $field; GPMC writes it with $conditionText"
+                & $Refuse -Code 'setting.condition-missing' -Text (
+                    "has no $field; GPMC writes it with $conditionText")
             }
 
             if (-not $holds -and $Written.Contains($rule.field)) {
-                & $Refuse -Text "has $field; GPMC writes it only with $conditionText"
+                & $Refuse -Code 'setting.condition-extra' -Text (
+                    "has $field; GPMC writes it only with $conditionText")
             }
         }
     }
 
     if ($null -eq (& $script:PreferenceSettingRule -Rule @($Kind.name) -Written $Written)) {
-        & $Refuse -Text 'has no name GPMC would give it'
+        & $Refuse -Code 'setting.no-name' -Text 'has no name GPMC would give it'
     }
 }
 
@@ -810,9 +823,12 @@ $script:PreferenceSettingNode = {
     }
     # A declared setting's values were checked when it was built.
     $nodeRefuse = {
-        param ([string]$Text)
+        # Code is the read path's reason; a declared check has the one code of its own.
+        param ([string]$Code, [string]$Text)
 
-        throw [GpoHammerException]::new("Preference setting $Text", 'Schema', $script:PreferenceSettingAdr)
+        $null = $Code
+        throw [GpoHammerException]::new("Preference setting $Text", 'Schema', $script:PreferenceSettingAdr,
+            'setting.node', $null)
     }
     $writtenArgs = @{ Kind = $kind; PreferenceSetting = $PreferenceSetting; Refuse = $nodeRefuse }
     $written = & $script:PreferenceSettingWritten @writtenArgs
@@ -1076,51 +1092,57 @@ function Get-PreferenceSetting {
 
         if ($null -eq $row) {
             $text = "$file is a $($PreferenceFile.Type) file, not one of a preference setting type"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceSettingAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceSettingAdr,
+                'setting.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
             $settingWhere = "$file $($item.Kind) $($item.Position)"
             $node = $item.Node
             $refuse = {
-                param ([string]$Text)
+                param ([Parameter(Mandatory)][string]$Code, [string]$Text)
 
-                throw [GpoHammerException]::new("$settingWhere $Text", 'Codec', $script:PreferenceSettingAdr)
+                throw [GpoHammerException]::new("$settingWhere $Text", 'Codec', $script:PreferenceSettingAdr,
+                    $Code, $null)
             }
             $kind = @($row.kinds | Where-Object -FilterScript { $_.element -ceq $item.Kind })
 
             if ($kind.Count -eq 0) {
-                & $refuse -Text "is a $($item.Kind), which no $($row.type) item captured is"
+                & $refuse -Code 'setting.unknown-kind' -Text (
+                    "is a $($item.Kind), which no $($row.type) item captured is")
             }
 
             $kind = $kind[0]
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceSettingAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no $($kind.element) captured has"
+                    & $refuse -Code 'setting.unknown-attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no $($kind.element) captured has")
                 }
             }
 
             $image = & $script:PreferenceSettingValue -Node $node -Name 'image'
 
             if ($null -eq $kind.image -and $null -ne $image) {
-                & $refuse -Text "has image '$image'; GPMC writes none for a $($kind.element)"
+                & $refuse -Code 'setting.image' -Text "has image '$image'; GPMC writes none for a $($kind.element)"
             }
 
             if ($null -ne $kind.image -and $null -eq $image) {
-                & $refuse -Text "has no image; every $($kind.element) captured has one"
+                & $refuse -Code 'setting.no-image' -Text "has no image; every $($kind.element) captured has one"
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no $($kind.element) captured has"
+                    & $refuse -Code 'setting.unknown-element' -Text (
+                        "holds a '$($child.Name)', which no $($kind.element) captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text "has $($properties.Count) Properties elements; every one captured has one"
+                & $refuse -Code 'setting.properties-count' -Text (
+                    "has $($properties.Count) Properties elements; every one captured has one")
             }
 
             $held = $properties[0]
@@ -1129,7 +1151,7 @@ function Get-PreferenceSetting {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $names) {
-                    & $refuse -Text (
+                    & $refuse -Code 'setting.unknown-property' -Text (
                         "has Properties attribute '$($attribute.Name)', which no $($kind.element) captured has")
                 }
 
@@ -1150,7 +1172,8 @@ function Get-PreferenceSetting {
 
             foreach ($child in $held.Child) {
                 if (-not $hasList -or $child.Name -cne $kind.list.element) {
-                    & $refuse -Text "holds a Properties child '$($child.Name)' GPMC does not write"
+                    & $refuse -Code 'setting.properties-child' -Text (
+                        "holds a Properties child '$($child.Name)' GPMC does not write")
                 }
             }
 
@@ -1160,16 +1183,18 @@ function Get-PreferenceSetting {
                 # GPMC writes no list element for an empty list (probe-random-02's user data source).
                 if ($lists.Count -gt 1) {
                     $count = "$($lists.Count) $($kind.list.element)"
-                    & $refuse -Text "has $count elements; GPMC writes one at most"
+                    & $refuse -Code 'setting.list-count' -Text "has $count elements; GPMC writes one at most"
                 }
 
                 foreach ($one in $lists) {
                     if (@($one.Attribute).Count -gt 0) {
-                        & $refuse -Text "has $($kind.list.element) with attributes, which none captured has"
+                        & $refuse -Code 'setting.list-attributes' -Text (
+                            "has $($kind.list.element) with attributes, which none captured has")
                     }
 
                     if (@($one.Child).Count -eq 0) {
-                        & $refuse -Text "has an empty $($kind.list.element); GPMC writes none for an empty list"
+                        & $refuse -Code 'setting.list-empty' -Text (
+                            "has an empty $($kind.list.element); GPMC writes none for an empty list")
                     }
                 }
 
@@ -1177,7 +1202,7 @@ function Get-PreferenceSetting {
                 $list = @(foreach ($entry in $entries) {
                         if ($entry.Name -cne $kind.list.item) {
                             $stray = "a '$($entry.Name)' in $($kind.list.element)"
-                            & $refuse -Text "holds $stray, which GPMC does not write"
+                            & $refuse -Code 'setting.list-item' -Text "holds $stray, which GPMC does not write"
                         }
 
                         $pairs = [ordered]@{}
@@ -1186,7 +1211,7 @@ function Get-PreferenceSetting {
                         foreach ($attribute in $entry.Attribute) {
                             if ($attribute.Name -cnotin $fieldNames) {
                                 $named = "$($kind.list.item) attribute '$($attribute.Name)'"
-                                & $refuse -Text "has $named GPMC does not write"
+                                & $refuse -Code 'setting.list-attribute' -Text "has $named GPMC does not write"
                             }
                         }
 
@@ -1194,7 +1219,8 @@ function Get-PreferenceSetting {
                             $one = & $script:PreferenceSettingValue -Node $entry -Name $listField.name
 
                             if ($null -eq $one) {
-                                & $refuse -Text "has a $($kind.list.item) without $($listField.name)"
+                                & $refuse -Code 'setting.list-field-missing' -Text (
+                                    "has a $($kind.list.item) without $($listField.name)")
                             }
 
                             $fieldArgs = @{ Property = $listField; Text = $one; Refuse = $refuse }
@@ -1224,7 +1250,7 @@ function Get-PreferenceSetting {
 
                 if ($found -cne $wanted) {
                     $shown = if ($null -eq $wanted) { 'none' } else { "'$wanted'" }
-                    & $refuse -Text "has $name '$found'; GPMC writes $shown"
+                    & $refuse -Code 'setting.name-value' -Text "has $name '$found'; GPMC writes $shown"
                 }
             }
 
@@ -1281,7 +1307,8 @@ function Get-PreferenceSetting {
                     }) -join "`n"
 
                 if ($heldText -cne $wantedText) {
-                    & $refuse -Text "does not hold the hidden targets GPMC writes on every $($kind.element)"
+                    & $refuse -Code 'setting.hidden-targets' -Text (
+                        "does not hold the hidden targets GPMC writes on every $($kind.element)")
                 }
 
                 $own = @(foreach ($child in $node.Child) {
@@ -1403,19 +1430,23 @@ function New-PreferenceSetting {
 
         if ($null -eq $row) {
             $text = "Preference type '$Type' is not a preference setting type"
-            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceSettingAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceSettingAdr,
+                'setting.unknown-type', $null)
         }
 
         $part = & $script:PreferenceSettingPart -Side $Side -Row $row
         $declaredWhere = "$part[$Position]"
-        $refuse = {
-            param ([string]$Text)
+        $reject = {
+            # Code is the read path's reason; a declared check has the one code of its own.
+            param ([string]$Code, [string]$Text)
 
-            throw [GpoHammerException]::new("$declaredWhere $Text", 'Schema', $script:PreferenceSettingAdr)
+            $null = $Code
+            throw [GpoHammerException]::new("$declaredWhere $Text", 'Schema', $script:PreferenceSettingAdr,
+                'setting.declared', $null)
         }
 
         if ($Side -cnotin @($row.sides)) {
-            & $refuse -Text "is on a side GPMC has no $($row.type) for"
+            & $reject -Text "is on a side GPMC has no $($row.type) for"
         }
 
         $many = @($row.kinds).Count -gt 1
@@ -1425,7 +1456,7 @@ function New-PreferenceSetting {
             $kinds = @($row.kinds | ForEach-Object -Process { $_.declared }) -join ', '
 
             if (-not $Content.Contains('kind')) {
-                & $refuse -Text "has no kind; a $($row.type) item states one ($kinds)"
+                & $reject -Text "has no kind; a $($row.type) item states one ($kinds)"
             }
 
             $found = @($row.kinds | Where-Object -FilterScript {
@@ -1433,14 +1464,14 @@ function New-PreferenceSetting {
                 })
 
             if ($found.Count -eq 0) {
-                & $refuse -Text "has kind '$($Content['kind'])', which is not one captured ($kinds)"
+                & $reject -Text "has kind '$($Content['kind'])', which is not one captured ($kinds)"
             }
 
             $kind = $found[0]
         }
 
         if ((& $script:PreferenceSettingHas -Row $kind -Name 'sides') -and $Side -cnotin @($kind.sides)) {
-            & $refuse -Text "is a $($kind.declared) on a side GPMC has none for"
+            & $reject -Text "is a $($kind.declared) on a side GPMC has none for"
         }
 
         $hasAction = $null -ne $kind.actions
@@ -1468,7 +1499,7 @@ function New-PreferenceSetting {
 
         foreach ($key in $Content.Keys) {
             if (-not $allowed.Contains([string]$key)) {
-                & $refuse -Text "has field '$key', which a $itemName does not have"
+                & $reject -Text "has field '$key', which a $itemName does not have"
             }
         }
 
@@ -1478,7 +1509,7 @@ function New-PreferenceSetting {
 
         foreach ($name in $required) {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every $($kind.declared) states it"
+                & $reject -Text "has no $name; every $($kind.declared) states it"
             }
         }
 
@@ -1488,14 +1519,14 @@ function New-PreferenceSetting {
             $action = $Content['action']
 
             if ($action -cnotin @($kind.actions)) {
-                & $refuse -Text "has action '$action', which is not one captured ($(@($kind.actions) -join ', '))"
+                & $reject -Text "has action '$action', which is not one captured ($(@($kind.actions) -join ', '))"
             }
         }
 
         $given = $Content['properties']
 
         if ($given -isnot [System.Collections.IDictionary]) {
-            & $refuse -Text 'has properties that are not a map'
+            & $reject -Text 'has properties that are not a map'
         }
 
         $declarable = @($kind.properties | Where-Object -FilterScript { $_.kind -cnotin 'action', 'fixed' })
@@ -1525,21 +1556,21 @@ function New-PreferenceSetting {
                 $inner = $given[$key]
 
                 if ($inner -isnot [System.Collections.IDictionary]) {
-                    & $refuse -Text "has property $top that is not a map"
+                    & $reject -Text "has property $top that is not a map"
                 }
 
                 foreach ($innerKey in $inner.Keys) {
                     if ("$top.$innerKey" -cnotin $names) {
-                        & $refuse -Text "has property '$top.$innerKey', which no $($kind.declared) captured has"
+                        & $reject -Text "has property '$top.$innerKey', which no $($kind.declared) captured has"
                     }
                 }
             } elseif ($top -cnotin $names) {
                 if ($deleting -and $top -cin $known) {
-                    & $refuse -Text (
+                    & $reject -Text (
                         "has property '$top', which a $itemName does not keep (it keeps $keeps)")
                 }
 
-                & $refuse -Text "has property '$top', which no $($kind.declared) captured has"
+                & $reject -Text "has property '$top', which no $($kind.declared) captured has"
             }
         }
 
@@ -1553,7 +1584,7 @@ function New-PreferenceSetting {
 
             if (-not $at.Has) {
                 if (-not $optional) {
-                    & $refuse -Text "has no property $($one.declared); every $($kind.declared) states it"
+                    & $reject -Text "has no property $($one.declared); every $($kind.declared) states it"
                 }
 
                 continue
@@ -1564,9 +1595,9 @@ function New-PreferenceSetting {
             $value -is [string] -and $value -ceq $one.absent
 
             if (-not $none) {
-                $textArgs = @{ Property = $one; Value = $value; Shown = $one.declared; Refuse = $refuse }
+                $textArgs = @{ Property = $one; Value = $value; Shown = $one.declared; Refuse = $reject }
                 $text = & $script:PreferenceSettingWrittenText @textArgs
-                $null = & $script:PreferenceSettingRead -Property $one -Text $text -Refuse $refuse
+                $null = & $script:PreferenceSettingRead -Property $one -Text $text -Refuse $reject
             }
 
             if ($one.kind -ceq 'number') {
@@ -1587,19 +1618,19 @@ function New-PreferenceSetting {
             $entries = $Content[$kind.list.key]
 
             if ($entries -isnot [System.Collections.IList]) {
-                & $refuse -Text "has $($kind.list.key) that is not a list"
+                & $reject -Text "has $($kind.list.key) that is not a list"
             }
 
             $list = @(foreach ($entry in $entries) {
                     if ($entry -isnot [System.Collections.IDictionary]) {
-                        & $refuse -Text "has an entry in $($kind.list.key) that is not a map"
+                        & $reject -Text "has an entry in $($kind.list.key) that is not a map"
                     }
 
                     $fieldNames = @($kind.list.fields | ForEach-Object -Process { $_.declared })
 
                     foreach ($key in $entry.Keys) {
                         if ([string]$key -cnotin $fieldNames) {
-                            & $refuse -Text "has field '$key' in $($kind.list.key), which GPMC does not write"
+                            & $reject -Text "has field '$key' in $($kind.list.key), which GPMC does not write"
                         }
                     }
 
@@ -1609,14 +1640,14 @@ function New-PreferenceSetting {
                         $name = $listField.declared
 
                         if (-not $entry.Contains($name)) {
-                            & $refuse -Text "has an entry in $($kind.list.key) without $name"
+                            & $reject -Text "has an entry in $($kind.list.key) without $name"
                         }
 
                         $textArgs = @{
                             Property = $listField
                             Value    = $entry[$name]
                             Shown    = "$($kind.list.key) $name"
-                            Refuse   = $refuse
+                            Refuse   = $reject
                         }
                         $null = & $script:PreferenceSettingWrittenText @textArgs
                         $pairs[$name] = $entry[$name]
@@ -1630,7 +1661,7 @@ function New-PreferenceSetting {
             Content = $Content
             Action  = $action
             Where   = $declaredWhere
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
         $field = [ordered]@{ Property = $property; List = $list }
@@ -1643,8 +1674,8 @@ function New-PreferenceSetting {
             Action   = if ($hasAction) { $action } else { $null }
             Property = $property
         }
-        $written = & $script:PreferenceSettingWritten -Kind $kind -PreferenceSetting $draft -Refuse $refuse
-        & $script:PreferenceSettingCheck -Kind $kind -Written $written -Refuse $refuse -Declared $true
+        $written = & $script:PreferenceSettingWritten -Kind $kind -PreferenceSetting $draft -Refuse $reject
+        & $script:PreferenceSettingCheck -Kind $kind -Written $written -Refuse $reject -Declared $true
 
         $newArgs = @{ Position = $Position; Row = $row; Kind = $kind; Written = $written; Field = $field }
         & $script:PreferenceSettingNew @newArgs -Item $null
@@ -1742,7 +1773,8 @@ function Compare-PreferenceSetting {
 
         if ($null -eq $row) {
             $text = "Preference type '$Type' is not a preference setting type"
-            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceSettingAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:PreferenceSettingAdr,
+                'setting.unknown-type', $null)
         }
 
         $part = & $script:PreferenceSettingPart -Side $Side -Row $row

@@ -137,7 +137,7 @@ copy is `src/catalog/settings-catalog.json`; the entries not yet described are l
 
 | Kind | Entries | Described |
 |---|---|---|
-| `gpo` | 5533 | 5521 |
+| `gpo` | 5534 | 5521 |
 | `wmi-filter` | 6 | 6 |
 | `link-order` | 9 | 9 |
 | `bindings` | 6 | 6 |

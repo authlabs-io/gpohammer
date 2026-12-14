@@ -122,10 +122,32 @@ $script:ImportContentPartOf = {
     }
 }
 
-# Every refused part of the GPO with this ID that Refusal holds, in reading order, as { Part, At, Reason }
-# (decision 572 item 5): At the item where it stopped, the refusal's Path when one is known, else the
-# "item N" its message names, else empty; Reason its message without the GPO and file that the GPO and
-# the part already name.
+# The reason code of a refusal (decision 579 item 6): the RuleId of the innermost GpoHammerException in its
+# chain that holds one, else empty. A "<area>.wrapped" code only says a refusal was wrapped, so it never
+# counts: the real reason is further in.
+$script:ImportContentCode = {
+    [CmdletBinding()]
+    param ([object]$Exception)
+
+    $code = ''
+    $cause = $Exception
+
+    while ($null -ne $cause) {
+        if ($cause -is [GpoHammerException] -and -not [string]::IsNullOrEmpty([string]$cause.RuleId) -and
+            -not ([string]$cause.RuleId).EndsWith('.wrapped', [System.StringComparison]::Ordinal)) {
+            $code = [string]$cause.RuleId
+        }
+
+        $cause = $cause.InnerException
+    }
+
+    $code
+}
+
+# Every refused part of the GPO with this ID that Refusal holds, in reading order, as { Part, At, Reason,
+# Code } (decisions 572 item 5, 579 item 6): At the item where it stopped, the refusal's Path when one is
+# known, else the "item N" its message names, else empty; Reason its message without the GPO and file that
+# the GPO and the part already name; Code the refusal's reason code, empty when it holds none.
 $script:ImportContentPart = {
     [CmdletBinding()]
     param ([object]$Refusal, [guid]$Id)
@@ -153,6 +175,7 @@ $script:ImportContentPart = {
                 Part   = [string](& $script:ImportContentPartOf -Kept $kept)
                 At     = $at
                 Reason = $kept.Exception.Message -replace "^GPO '.*?' \{[0-9A-Fa-f-]{36}\}(, [^:]+)?: ", ''
+                Code   = & $script:ImportContentCode -Exception $kept.Exception
             }
         }
     }
@@ -183,7 +206,8 @@ $script:ImportContentSoftwareInstallation = {
             $sideName = @{ Machine = 'computer'; User = 'user' }[$heldSide]
             $text = "The GPO's $sideName side holds Software Installation, which GPOHammer refuses for good; " +
             'remove its packages in GPMC'
-            $refused = [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
+            $refused = [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md',
+                'import.software-install', $null)
             $refused.Data[$script:ImportContentPartKey] = "$heldSide/Applications"
             throw $refused
         }
@@ -217,7 +241,7 @@ $script:ImportContentNamed = {
         }
 
         $named += ": $text"
-        $wrapped = [GpoHammerException]::new($named, $refused.Category, $refused.Adr, $refused)
+        $wrapped = [GpoHammerException]::new($named, $refused.Category, $refused.Adr, 'import.wrapped', $refused)
 
         # Decision 572 item 5: the part the refusal names stays on it.
         if ($refused.Data.Contains($script:ImportContentPartKey)) {
@@ -275,10 +299,11 @@ $script:ImportContentKept = {
 # Refuses a domain import for what Refusal holds, if anything (project decision 540): one refusal
 # unchanged; several as one refusal listing each, its category theirs when they share one. Either
 # way the thrown exception's Data holds the list under ImportContentListKey, one entry per refusal:
-# { Id, Kind (GPO, WMI filter, or '' for a name or link order), Name, Exception, Part, At, Reason }, for
-# a caller that lists them one per row (setup's refusal file); Part, At and Reason are
+# { Id, Kind (GPO, WMI filter, or '' for a name or link order), Name, Exception, Part, At, Reason, Code },
+# for a caller that lists them one per row (setup's refusal file); Part, At and Reason are
 # ImportContentPart's for a GPO's refusal (a part of a GPO is one entry), else empty, empty and the
-# message. GpoName and FilterName map an ID to its name.
+# message; Code is the refusal's reason code for every kind of entry. GpoName and FilterName map an ID to
+# its name.
 $script:ImportContentListKey = 'GpoHammer.ImportRefusal'
 
 $script:ImportContentRefuse = {
@@ -303,6 +328,7 @@ $script:ImportContentRefuse = {
         $entry = [pscustomobject]@{
             Id = $kept.Id; Kind = $entryKind; Name = $entryName; Exception = $kept.Exception
             Part = ''; At = ''; Reason = $kept.Exception.Message
+            Code = & $script:ImportContentCode -Exception $kept.Exception
         }
 
         # Decision 572 item 5: a GPO's refusal names its part.
@@ -336,7 +362,7 @@ $script:ImportContentRefuse = {
             $category = $categories[0]
         }
 
-        $listed = [GpoHammerException]::new($text, $category, $all[0].Adr, $all[0])
+        $listed = [GpoHammerException]::new($text, $category, $all[0].Adr, 'import.wrapped', $all[0])
         $listed.Data[$script:ImportContentListKey] = $entries.ToArray()
         throw $listed
     }
@@ -353,7 +379,7 @@ $script:ImportContentFilter = {
         $refused = $_.Exception
         $text = "WMI filter '$($WmiFilter.Name)' $(& $script:ImportContentBraced -Id $WmiFilter.Id): "
         $text += $refused.Message
-        throw [GpoHammerException]::new($text, $refused.Category, $refused.Adr, $refused)
+        throw [GpoHammerException]::new($text, $refused.Category, $refused.Adr, 'import.wrapped', $refused)
     }
 }
 
@@ -439,7 +465,8 @@ $script:ImportContentNoFilter = {
 
     $text = "GPO '$($Container.DisplayName)' points at the WMI filter " +
     "$(& $script:ImportContentBraced -Id $FilterId), which the domain does not hold; clear or fix it in GPMC"
-    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0003-declaration-model.md')
+    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0003-declaration-model.md',
+        'import.wmi-filter-missing', $null)
 }
 
 # One side's certificates of a GPO, as Get-Certificate reads them; none without a Registry.pol.
@@ -537,7 +564,8 @@ $script:ImportContentCertificateName = {
             if (-not $taken.Add($file)) {
                 $text = "Import cannot name the certificate $thumbprint's file: policy/certificates/$file is " +
                 'taken; rename that file'
-                throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr,
+                    'import.certificate-file-taken', $null)
             }
 
             $nameOf[$thumbprint] = $file
@@ -591,7 +619,8 @@ $script:ImportContentScriptFile = {
     if ($extension -eq '.yaml') {
         $text = "Import cannot store the script $($Stored.File) in policy/scripts/, which reads no .yaml file " +
         '; rename it in the GPO'
-        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr,
+            'import.script-yaml', $null)
     }
 
     while ($Taken.ContainsKey($file)) {
@@ -1367,7 +1396,7 @@ $script:ImportContentTaken = {
 
     $text = "$What '$Object' ($(& $script:ImportContentBraced -Id $Id)) makes the definition name '$Name', " +
     "which $Folder/$Name.yaml already has; rename the $What in GPMC or that definition, then import it again"
-    throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+    throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr, 'import.name-clash', $null)
 }
 
 # A link order with one GPO's link as the domain has it (project decisions 81 item 3, 96 item 1 and
@@ -1465,7 +1494,8 @@ $script:ImportContentOne = {
 
     if ($container.Count -eq 0) {
         $text = "The domain holds no GPO $(& $script:ImportContentBraced -Id $Id)"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr,
+            'import.guard-no-gpo', $null)
     }
 
     $container = $container[0]
@@ -1693,7 +1723,15 @@ $script:ImportContentReferenceContent = {
             by    = $By
             on    = $On
             parts = [object[]]@(foreach ($one in $Part) {
-                    [ordered]@{ part = [string]$one.Part; at = [string]$one.At; reason = [string]$one.Reason }
+                    $written = [ordered]@{
+                        part = [string]$one.Part; at = [string]$one.At; reason = [string]$one.Reason
+                    }
+
+                    if (-not [string]::IsNullOrEmpty([string]$one.Code)) {
+                        $written['code'] = [string]$one.Code
+                    }
+
+                    $written
                 })
         }
     }
@@ -2074,7 +2112,8 @@ function ConvertTo-DeclarationSet {
                     $text += "`n  " + $line
                 }
 
-                $clash = [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr)
+                $clash = [GpoHammerException]::new($text, 'Precondition', $script:ImportContentAdr,
+                    'import.name-clash', $null)
                 $refusals.Add([pscustomobject]@{ Id = $null; Exception = $clash })
             }
 

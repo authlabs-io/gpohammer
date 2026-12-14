@@ -86,7 +86,7 @@ $script:PreferenceFileNode = {
 
     if ($tag.Contains(':')) {
         $message = "$Where has element '$tag', with a namespace prefix, which no preference file captured has"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.namespace', $null)
     }
 
     $attributes = foreach ($attribute in $Element.get_Attributes()) {
@@ -96,13 +96,13 @@ $script:PreferenceFileNode = {
         if ($attribute.get_Name() -ieq 'cpassword' -and -not $empty) {
             $message = "$Where has a cpassword in element '$tag': a stored password is never" +
             ' read or written (MS14-025)'
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.cpassword', $null)
         }
 
         if ($attribute.get_Name().Contains(':') -or $attribute.get_Name() -ceq 'xmlns') {
             $message = "$Where has attribute '$($attribute.get_Name())' in element '$tag'," +
             ' a namespace, which no preference file captured has'
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.namespace', $null)
         }
 
         [pscustomobject]@{
@@ -137,14 +137,15 @@ $script:PreferenceFileNode = {
             $null = $text.Append($child.get_Value())
         } else {
             $message = "$Where has a $kind in element '$tag', which no preference file captured has"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-construct', $null)
         }
     }
 
     if ($written -and $children.Count -gt 0) {
         $message = "$Where has text beside child elements in element '$tag', which no preference" +
         ' file captured has'
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-construct', $null)
     }
 
     # Whitespace beside child elements is layout; an element's own text is kept as written.
@@ -210,27 +211,28 @@ $script:PreferenceFileItem = {
 
     if (-not (& $script:PreferenceFileSameClsid -Written $itemClsid -Known $Kind.clsid)) {
         $message = "$At has clsid '$itemClsid', which is not the $($Child.Name) item kind's, $($Kind.clsid)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.clsid', $null)
     }
 
     $name = & $script:PreferenceFileAttribute -Node $Child -Name 'name'
 
     if ($null -eq $name) {
-        throw [GpoHammerException]::new("$At has no name", 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new(
+            "$At has no name", 'Codec', $script:PreferenceFileAdr, 'pref.no-name', $null)
     }
 
     $uid = & $script:PreferenceFileAttribute -Node $Child -Name 'uid'
 
     if (-not ($Unstamped -and $null -eq $uid) -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
         $message = "$At has uid '$uid', which is not a GUID in braces"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.uid', $null)
     }
 
     $changed = & $script:PreferenceFileAttribute -Node $Child -Name 'changed'
 
     if (-not ($Unstamped -and $null -eq $changed) -and $changed -cnotmatch $script:PreferenceFileChangedPattern) {
         $message = "$At has changed '$changed', which is not a time written yyyy-MM-dd HH:mm:ss"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.changed', $null)
     }
 
     [pscustomobject]@{
@@ -322,31 +324,33 @@ $script:PreferenceFileCollection = {
 
     if (-not (& $script:PreferenceFileSameClsid -Written $collectionClsid -Known $Type.collection.clsid)) {
         $message = "$at has clsid '$collectionClsid', which is not the Collection's, $($Type.collection.clsid)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.clsid', $null)
     }
 
     $name = & $script:PreferenceFileAttribute -Node $Child -Name 'name'
 
     if ($null -eq $name) {
-        throw [GpoHammerException]::new("$at has no name", 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new(
+            "$at has no name", 'Codec', $script:PreferenceFileAdr, 'pref.no-name', $null)
     }
 
     if ($name.Length -eq 0) {
-        throw [GpoHammerException]::new("$at has an empty name", 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new(
+            "$at has an empty name", 'Codec', $script:PreferenceFileAdr, 'pref.no-name', $null)
     }
 
     $uid = & $script:PreferenceFileAttribute -Node $Child -Name 'uid'
 
     if ($null -ne $uid -and $uid -cnotmatch $script:PreferenceFileGuidPattern) {
         $message = "$at has uid '$uid', which is not a GUID in braces"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.uid', $null)
     }
 
     $changed = & $script:PreferenceFileAttribute -Node $Child -Name 'changed'
 
     if ($null -ne $changed -and $changed -cnotmatch $script:PreferenceFileChangedPattern) {
         $message = "$at has changed '$changed', which is not a time written yyyy-MM-dd HH:mm:ss"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.changed', $null)
     }
 
     $node = [pscustomobject]@{
@@ -378,7 +382,7 @@ $script:PreferenceFileCollection = {
     foreach ($inside in $Child.Child) {
         if ($inside.Name -ceq $script:PreferenceFileComment) {
             $message = "$at has a comment inside it, which no preference file captured has"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.comment', $null)
         }
 
         $kind = @($Type.items | Where-Object -FilterScript { $_.element -ceq $inside.Name })
@@ -402,7 +406,7 @@ $script:PreferenceFileCollection = {
             $known = @($Type.items | ForEach-Object -Process { $_.element }) -join ', '
             $message = "$at has a '$($inside.Name)', which is not its first element Filters or a" +
             " $($Type.type) item kind captured ($known)"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.item-kind', $null)
         } else {
             $State.Position++
             $itemAt = "$Where item $($State.Position)"
@@ -411,7 +415,8 @@ $script:PreferenceFileCollection = {
             if ($sub -gt 0) {
                 $message = "$itemAt is an item after a registry collection in collection '$($own -join ' / ')'," +
                 ' which GPMC never writes: in GPMC, every item in a collection comes before the collections in it'
-                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                throw [GpoHammerException]::new(
+                    $message, 'Codec', $script:PreferenceFileAdr, 'pref.item-order', $null)
             }
 
             $itemArgs = @{
@@ -440,7 +445,7 @@ $script:PreferenceFileParse = {
     $where = & $script:PreferenceFileWhere -Path $Path
 
     if ($Byte.Length -eq 0) {
-        throw [GpoHammerException]::new("$where is empty", 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new("$where is empty", 'Codec', $script:PreferenceFileAdr, 'pref.empty', $null)
     }
 
     $start = 0
@@ -450,14 +455,15 @@ $script:PreferenceFileParse = {
     } elseif ($Byte.Length -ge 2 -and (($Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) -or
             ($Byte[0] -eq 0xFE -and $Byte[1] -eq 0xFF))) {
         $message = "$where starts with a UTF-16 byte order mark; every preference file captured is UTF-8"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.encoding', $null)
     }
 
     try {
         $text = $script:PreferenceFileUtf8.GetString($Byte, $start, $Byte.Length - $start)
     } catch {
         $message = "$where is not UTF-8: $($_.Exception.GetBaseException().Message)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+        throw [GpoHammerException]::new(
+            $message, 'Codec', $script:PreferenceFileAdr, 'pref.not-utf8', $_.Exception)
     }
 
     # No DTD and no resolver: a preference file has neither, and an entity could reach the network.
@@ -473,7 +479,8 @@ $script:PreferenceFileParse = {
         $document.Load($reader)
     } catch {
         $message = "$where is not well-formed XML: $($_.Exception.GetBaseException().Message)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+        throw [GpoHammerException]::new(
+            $message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-malformed', $_.Exception)
     } finally {
         $reader.Dispose()
     }
@@ -487,23 +494,26 @@ $script:PreferenceFileParse = {
         if ($kind -eq [System.Xml.XmlNodeType]::XmlDeclaration) {
             if ($node.Encoding.Length -gt 0 -and $node.Encoding -ine 'utf-8') {
                 $message = "$where declares encoding '$($node.Encoding)'; every preference file captured is UTF-8"
-                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                throw [GpoHammerException]::new(
+                    $message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-declaration', $null)
             }
 
             if ($node.Standalone.Length -gt 0) {
                 $message = "$where declares standalone, which no preference file captured does"
-                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                throw [GpoHammerException]::new(
+                    $message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-declaration', $null)
             }
         } elseif ($kind -eq [System.Xml.XmlNodeType]::Comment -and $null -eq $root) {
             $comments.Add($node.get_Value())
         } elseif ($kind -eq [System.Xml.XmlNodeType]::Comment) {
             $message = "$where has a comment after its root element, which no preference file captured has"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.comment', $null)
         } elseif ($kind -eq [System.Xml.XmlNodeType]::Element) {
             $root = $node
         } elseif ($kind -ne [System.Xml.XmlNodeType]::Whitespace) {
             $message = "$where has a $kind, which no preference file captured has"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-construct', $null)
         }
     }
 
@@ -513,7 +523,7 @@ $script:PreferenceFileParse = {
     if ($type.Count -eq 0) {
         $known = @($script:PreferenceFileData.types | ForEach-Object -Process { $_.root }) -join ', '
         $message = "$where has root element '$rootName', which is not a preference type captured ($known)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.root-type', $null)
     }
 
     $type = $type[0]
@@ -523,12 +533,12 @@ $script:PreferenceFileParse = {
     if (-not (& $script:PreferenceFileSameClsid -Written $clsid -Known $type.clsid)) {
         $message = "$where has root element '$rootName' with clsid '$clsid', which is not the" +
         " $($type.type) preference type's, $($type.clsid)"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.clsid', $null)
     }
 
     if ($null -ne $tree.Text) {
         $message = "$where has text in its root element, which no preference file captured has"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.xml-construct', $null)
     }
 
     # Items and collections in document order (collections before what they hold), numbered as read.
@@ -579,13 +589,13 @@ $script:PreferenceFileParse = {
                 $known = @($type.items | ForEach-Object -Process { $_.element }) -join ', '
                 "$at is a '$($child.Name)', which is not a $($type.type) item kind captured ($known)"
             }
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.item-kind', $null)
         }
 
         if ($topCount -gt 0) {
             $message = "$at is an item after a registry collection, which GPMC never writes: in GPMC," +
             ' every item outside a collection comes before the first collection'
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.item-order', $null)
         }
 
         $itemArgs = @{
@@ -603,7 +613,7 @@ $script:PreferenceFileParse = {
 
     if ($before.Count -gt 0) {
         $message = "$where has a comment after its last preference item, which no preference file captured has"
-        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, 'pref.comment', $null)
     }
 
     [pscustomobject]@{
@@ -901,7 +911,8 @@ function Set-PreferenceFile {
 
         if ($type.Count -eq 0) {
             $message = "Preference type '$($PreferenceFile.Type)' is not one captured"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
         }
 
         $settings = [System.Xml.XmlWriterSettings]::new()
@@ -941,7 +952,8 @@ function Set-PreferenceFile {
                 if ($paths.ContainsKey($entry.Own)) {
                     $message = "Preference file collection $($entry.Number) has path '$($entry.Shown)', which" +
                     " collection $($paths[$entry.Own]) has"
-                    throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                    throw [GpoHammerException]::new(
+                        $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
                 }
 
                 $paths[$entry.Own] = $entry.Number
@@ -951,7 +963,8 @@ function Set-PreferenceFile {
                 if ($entry.Parent.Length -gt 0 -and -not $paths.ContainsKey($entry.Parent)) {
                     $message = "Preference file collection $($entry.Number) ('$($entry.Shown)') is in collection" +
                     " '$($entry.Path -join ' / ')', which the file does not hold"
-                    throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                    throw [GpoHammerException]::new(
+                        $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
                 }
             }
 
@@ -962,7 +975,8 @@ function Set-PreferenceFile {
                     if ($inText.Length -gt 0 -and -not $paths.ContainsKey($inText)) {
                         $message = "Preference file item $($item.Position) names collection" +
                         " '$($in -join ' / ')', which the file does not hold"
-                        throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                        throw [GpoHammerException]::new(
+                            $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
                     }
 
                     [pscustomobject]@{ Item = $item; In = $inText }
@@ -984,7 +998,8 @@ function Set-PreferenceFile {
             $writer.Flush()
         } catch {
             $message = "Preference file cannot be written: $($_.Exception.GetBaseException().Message)"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr, $_.Exception)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write-io', $_.Exception)
         } finally {
             $writer.Dispose()
         }
@@ -997,7 +1012,8 @@ function Set-PreferenceFile {
         # The root is named for Type, so only Clsid can disagree with what was written.
         if ($built.Clsid -cne $PreferenceFile.Clsid) {
             $message = "Preference file's Clsid '$($PreferenceFile.Clsid)' is not its root's, '$($built.Clsid)'"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
         }
 
         # Compared in the order written: each level's items before its collections, whatever the
@@ -1006,7 +1022,8 @@ function Set-PreferenceFile {
 
         if ($built.Item.Count -ne $given.Count) {
             $message = "Preference file has $($given.Count) items, but its nodes hold $($built.Item.Count)"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
         }
 
         # Item paths first: a collection whose node reads back as another key moves its items too, and
@@ -1021,7 +1038,8 @@ function Set-PreferenceFile {
             if (-not [string]::Equals($builtInText, $heldInText, [System.StringComparison]::Ordinal)) {
                 $message = "Preference file item $($index + 1)'s collection '$($heldIn -join ' / ')' is not its" +
                 " node's, '$($builtIn -join ' / ')'"
-                throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                throw [GpoHammerException]::new(
+                    $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
             }
         }
 
@@ -1035,7 +1053,8 @@ function Set-PreferenceFile {
         if (-not [string]::Equals($builtText, $heldText, [System.StringComparison]::Ordinal)) {
             $message = "Preference file's collections '$($heldKeys -join "', '")' are not its nodes'," +
             " '$($builtKeys -join "', '")'"
-            throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+            throw [GpoHammerException]::new(
+                $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
         }
 
         for ($index = 0; $index -lt $given.Count; $index++) {
@@ -1045,7 +1064,8 @@ function Set-PreferenceFile {
                 if ($held -cne $given[$index].$name) {
                     $message = "Preference file item $($index + 1)'s $name '$($given[$index].$name)' is not its" +
                     " node's, '$held'"
-                    throw [GpoHammerException]::new($message, 'Codec', $script:PreferenceFileAdr)
+                    throw [GpoHammerException]::new(
+                        $message, 'Codec', $script:PreferenceFileAdr, 'pref.guard-write', $null)
                 }
             }
         }

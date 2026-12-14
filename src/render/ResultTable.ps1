@@ -113,7 +113,9 @@ $script:ResultTableHeader = {
     [CmdletBinding()]
     param ([string]$Verb, [string]$Path, [string]$Preposition, [object]$Result)
 
-    $where = if ([string]::IsNullOrEmpty($Result.Server)) { $Path } else { "$Path $Preposition $($Result.Server)" }
+    # A requirements or seed result has no Server: it names none.
+    $server = if ($null -eq $Result.PSObject.Properties['Server']) { $null } else { $Result.Server }
+    $where = if ([string]::IsNullOrEmpty($server)) { $Path } else { "$Path $Preposition $server" }
     $outcome = $Result.Outcome
 
     if ($null -ne $Result.Refusal) {
@@ -954,6 +956,86 @@ $script:ResultTableMirror = {
     }
 }
 
+# A requirements result's table (decision 581): the header, a count by state, then each requirement with
+# the file that names it. A refused result is its header alone.
+$script:ResultTableRequirement = {
+    [CmdletBinding()]
+    param ([object]$Result)
+
+    & $script:ResultTableHeader -Verb 'Requirements' -Path $Result.Path -Preposition 'from' -Result $Result
+
+    if ($null -eq $Result.Refusal) {
+        $items = @($Result.Requirement)
+        $present = @($items | Where-Object -Property State -CEQ -Value 'Present').Count
+        $creatable = @($items | Where-Object -Property State -CEQ -Value 'Creatable').Count
+        $missing = @($items | Where-Object -Property State -CEQ -Value 'NotCreatable').Count
+        $noun = & $script:ResultTableCount -Count $items.Count -Noun 'requirement'
+        "  ${noun}: $present present, $creatable creatable, $missing not creatable"
+
+        if ($items.Count -gt 0) {
+            ''
+        }
+
+        foreach ($item in $items) {
+            $state = & $script:ResultTableTag -Text ($item.State -creplace '(?<=[a-z])(?=[A-Z])', '-')
+            "$script:ResultTableIndent$state $($item.Kind) $($item.Name)"
+            "${script:ResultTableDetail}named by $($item.NamedBy)"
+        }
+    }
+}
+
+# A seed result's table (decision 582): the header, a count, the GPOs seeded and the files written; or, for
+# a refusal, the header and each failure.
+$script:ResultTableSeed = {
+    [CmdletBinding()]
+    param ([object]$Result)
+
+    & $script:ResultTableHeader -Verb 'Seed' -Path $Result.Path -Preposition 'from' -Result $Result
+
+    $held = @($Result.Gpo)
+    $gpos = & $script:ResultTableCount -Count $held.Count -Noun 'GPO'
+
+    if ($Result.Outcome -ceq 'Seeded') {
+        $written = @($Result.Files)
+        $files = & $script:ResultTableCount -Count $written.Count -Noun 'file'
+        "  $gpos seeded, $files written"
+    } elseif ($Result.Outcome -ceq 'AlreadySeeded') {
+        "  already seeded: $gpos"
+    }
+
+    if ($held.Count -gt 0) {
+        ''
+        'GPOs seeded'
+
+        foreach ($one in $held) {
+            "$script:ResultTableIndent$($one.Blueprint) -> $($one.Definition)"
+        }
+    }
+
+    if (@($Result.Files).Count -gt 0) {
+        ''
+        'Files written in policy/'
+
+        foreach ($file in @($Result.Files)) {
+            $relative = [System.IO.Path]::GetRelativePath($Result.Path, $file.Path) -replace '\\', '/'
+            $kind = & $script:ResultTableTag -Text ($file.Kind -creplace '(?<=[a-z])(?=[A-Z])', '-')
+            "$script:ResultTableIndent$kind $relative"
+        }
+    }
+
+    $failures = @($Result.Failures)
+
+    if ($failures.Count -gt 0) {
+        ''
+        "Failures: $($failures.Count)"
+
+        foreach ($one in $failures) {
+            $lead = if ([string]::IsNullOrEmpty($one.Entry)) { '' } else { "$($one.Entry): " }
+            "$script:ResultTableIndent$lead$($one.Reason)"
+        }
+    }
+}
+
 # A validation result's table (decision 391).
 $script:ResultTableValidation = {
     [CmdletBinding()]
@@ -1031,7 +1113,8 @@ $script:ResultTableValidation = {
 function ConvertTo-ResultTable {
     <#
         .SYNOPSIS
-            Renders a run, import, mirror or validation result as the shipped script's table.
+            Renders a run, import, mirror, requirements, seed or validation result as the shipped
+            script's table.
 
         .DESCRIPTION
             Emits the table as strings, one per line. For a run result:
@@ -1058,6 +1141,12 @@ function ConvertTo-ResultTable {
             for a git-push mirror its push outcome; each file changed, by its path in policy/; each
             GPO the account cannot read with the definition kept for it; then the notes. A refused
             result is its header alone.
+            For a requirements result: the header; a line counting the requirements by state; each
+            requirement by its state, kind and name, with the file that names it. A refused result
+            is its header alone.
+            For a seed result: the header; a line counting the GPOs seeded and the files written
+            (or the GPOs of a folder already seeded); each GPO as blueprint -> definition; each file
+            written by its kind and its path in policy/; and, for a refusal, each failure.
             For a validation result: the header; a line counting the errors and
             their files and naming the central store copy; each error compiler style,
             File:Line:Column, [RuleId] when it has one, and its message, wrapped with a 4-space
@@ -1072,6 +1161,12 @@ function ConvertTo-ResultTable {
 
         .PARAMETER MirrorResult
             A GpoHammer.MirrorResult, from Invoke-Mirror.
+
+        .PARAMETER RequirementResult
+            A GpoHammer.RequirementResult, from Get-Requirement.
+
+        .PARAMETER SeedResult
+            A GpoHammer.SeedResult, from Invoke-Seed.
 
         .PARAMETER ValidationResult
             A GpoHammer.ValidationResult, from Invoke-GpoHammer -Mode Validate.
@@ -1098,6 +1193,16 @@ function ConvertTo-ResultTable {
         [Parameter(Mandatory, ParameterSetName = 'Mirror')]
         [PSTypeName('GpoHammer.MirrorResult')]
         [object]$MirrorResult,
+
+        # A requirements result.
+        [Parameter(Mandatory, ParameterSetName = 'Requirement')]
+        [PSTypeName('GpoHammer.RequirementResult')]
+        [object]$RequirementResult,
+
+        # A seed result.
+        [Parameter(Mandatory, ParameterSetName = 'Seed')]
+        [PSTypeName('GpoHammer.SeedResult')]
+        [object]$SeedResult,
 
         # A validation result.
         [Parameter(Mandatory, ParameterSetName = 'Validate')]
@@ -1350,6 +1455,14 @@ function ConvertTo-ResultTable {
 
         if ($PSCmdlet.ParameterSetName -eq 'Mirror') {
             & $script:ResultTableMirror -Result $MirrorResult
+        }
+
+        if ($PSCmdlet.ParameterSetName -eq 'Requirement') {
+            & $script:ResultTableRequirement -Result $RequirementResult
+        }
+
+        if ($PSCmdlet.ParameterSetName -eq 'Seed') {
+            & $script:ResultTableSeed -Result $SeedResult
         }
 
         if ($PSCmdlet.ParameterSetName -eq 'Validate') {

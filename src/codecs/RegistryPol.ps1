@@ -218,14 +218,14 @@ function Set-RegistryPol {
         foreach ($item in $Record) {
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.RegistryPolRecord') {
                 $text = 'Set-RegistryPol takes Registry.pol records, not the type it received'
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.guard-write', $null)
             }
 
             if ($item.Size -ne [uint32]$item.Data.Length) {
                 $declared = $item.Size
                 $carried = $item.Data.Length
                 $text = "Registry.pol record $($item.Position) declares $declared bytes and carries $carried"
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.guard-write', $null)
             }
 
             $position = $item.Position
@@ -352,7 +352,7 @@ function Test-RegistryPolRecord {
 
             $name = "'$($Record.Key)\$($Record.Value)'"
             $text = "Registry.pol record $($Record.Position) $name is $label but $problem"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.data-size', $null)
         }
     }
 }
@@ -390,13 +390,13 @@ function Get-RegistryPolHeader {
     process {
         if ($Byte.Length -lt $script:RegistryPolHeaderLength) {
             $text = 'Registry.pol is shorter than its 8-byte header'
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.header', $null)
         }
 
         for ($offset = 0; $offset -lt 4; $offset++) {
             if ($Byte[$offset] -ne $script:RegistryPolSignature[$offset]) {
                 $text = 'Registry.pol signature is not PReg'
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.header', $null)
             }
         }
 
@@ -404,7 +404,7 @@ function Get-RegistryPolHeader {
 
         if ($version -ne $script:RegistryPolFileVersion) {
             $text = "Registry.pol version $version is not 1"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.header', $null)
         }
 
         $version
@@ -507,29 +507,29 @@ function Get-RegistryPolRecord {
             if ($null -eq $typeName) {
                 $text = "Registry.pol record $Position ('$Key\$Value') has unknown type ${Type}: " +
                 'the Group Policy service on Windows 11 stops with an error when it reads it'
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.record-type', $null)
             }
 
             if ($Key.Length -eq 0) {
                 $text = "Registry.pol record $Position has an empty key path"
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.key-path', $null)
             }
 
             if ($Key -match '^(HKLM|HKCU)\\') {
                 $text = "Registry.pol record $Position roots its key at HKLM or HKCU; the file location does that"
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.key-path', $null)
             }
 
             if ($Value.Length -gt $script:RegistryPolMaxValueLength) {
                 $bound = $script:RegistryPolMaxValueLength
                 $length = $Value.Length
                 $text = "Registry.pol record $Position has a value name of $length characters; the bound is $bound"
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.bound', $null)
             }
 
             if ($Data.Length -gt $script:RegistryPolMaxDataLength) {
                 $text = "Registry.pol record $Position declares $($Data.Length) data bytes; the bound is 65535"
-                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.bound', $null)
             }
 
             [pscustomobject]@{
@@ -552,7 +552,7 @@ function Get-RegistryPolRecord {
         # case-insensitively.
         if (-not (Test-RegistryPolBracket -Byte $Byte -Offset $offset -Opening)) {
             $text = "Registry.pol record $Position does not open with ["
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
@@ -560,7 +560,7 @@ function Get-RegistryPolRecord {
 
         if (-not (Test-RegistryPolSeparator -Byte $Byte -Offset $offset)) {
             $text = "Registry.pol record $Position has no separator after its key"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
@@ -568,14 +568,14 @@ function Get-RegistryPolRecord {
 
         if (-not (Test-RegistryPolSeparator -Byte $Byte -Offset $offset)) {
             $text = "Registry.pol record $Position has no separator after its value"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
 
         if ($offset + 4 -gt $Byte.Length) {
             $text = "Registry.pol record $Position is truncated before its type"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $typeValue = [System.BitConverter]::ToUInt32($Byte, $offset)
@@ -583,14 +583,14 @@ function Get-RegistryPolRecord {
 
         if (-not (Test-RegistryPolSeparator -Byte $Byte -Offset $offset)) {
             $text = "Registry.pol record $Position has no separator after its type"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
 
         if ($offset + 4 -gt $Byte.Length) {
             $text = "Registry.pol record $Position is truncated before its size"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $sizeValue = [System.BitConverter]::ToUInt32($Byte, $offset)
@@ -598,14 +598,14 @@ function Get-RegistryPolRecord {
 
         if (-not (Test-RegistryPolSeparator -Byte $Byte -Offset $offset)) {
             $text = "Registry.pol record $Position has no separator after its size"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
 
         if ($offset + $sizeValue -gt $Byte.Length) {
             $text = "Registry.pol record $Position declares $sizeValue bytes past the end of the file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $dataBytes = [byte[]]::new($sizeValue)
@@ -618,7 +618,7 @@ function Get-RegistryPolRecord {
 
         if (-not (Test-RegistryPolBracket -Byte $Byte -Offset $offset)) {
             $text = "Registry.pol record $Position does not close with ]"
-            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
         }
 
         $offset += 2
@@ -752,7 +752,7 @@ function Get-RegistryPolText {
         }
 
         $text = "Registry.pol $Context has an unterminated name"
-        throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr)
+        throw [GpoHammerException]::new($text, 'Codec', $script:RegistryPolAdr, 'pol.framing', $null)
     }
 }
 

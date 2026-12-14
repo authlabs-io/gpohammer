@@ -280,19 +280,22 @@ $script:RedirectedFolderCheck = {
 
             if (-not $NtAccountName.Contains($sid)) {
                 $text = "No name lookup result for $sid"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:RedirectedFolderPrincipalAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Precondition', $script:RedirectedFolderPrincipalAdr, 'fdeploy.name-lookup', $null)
             }
 
             $known = $NtAccountName[$sid]
 
             if ([string]::IsNullOrEmpty($known)) {
                 $text = "$checkWhere resolves to no account; a declared SID is never removed silently"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:RedirectedFolderPrincipalAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Precondition', $script:RedirectedFolderPrincipalAdr, 'fdeploy.guard-principal', $null)
             }
 
             if (-not [string]::Equals($known, $target.Name, [StringComparison]::OrdinalIgnoreCase)) {
                 $text = "$checkWhere is named '$known', the declaration says '$($target.Name)'"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:RedirectedFolderPrincipalAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Precondition', $script:RedirectedFolderPrincipalAdr, 'fdeploy.guard-principal', $null)
             }
         }
     }
@@ -491,7 +494,7 @@ function Get-RedirectedFolder {
             if ($null -eq $row) {
                 $text = "$iniName holds folder $($held.Id), which is not one of the thirteen folders GPMC" +
                 ' redirects'
-                throw [GpoHammerException]::new($text, 'Codec', $adr)
+                throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.folder-unknown', $null)
             }
 
             $readWhere = "$iniName folder $($row.name)"
@@ -520,7 +523,7 @@ function Get-RedirectedFolder {
                         $text = "$readWhere section $($section.Sid) has ExcludeFolders=$joined; only" +
                         " AppData(Roaming)'s with Also apply redirection policy to Windows 2000 (0x8000) and the" +
                         ' seven folders GPMC adds with it is read'
-                        throw [GpoHammerException]::new($text, 'Codec', $adr)
+                        throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.exclude-folders', $null)
                     }
                 }
 
@@ -537,14 +540,14 @@ function Get-RedirectedFolder {
                 foreach ($refused in $script:RedirectedFolderRefusedBit) {
                     if (($section.Flags -band $refused.Bit) -ne 0) {
                         $text = "$readWhere has $($refused.Name)"
-                        throw [GpoHammerException]::new($text, 'Codec', $adr)
+                        throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.flag-bits', $null)
                     }
                 }
 
                 if (($section.Flags -band (-bnot $script:RedirectedFolderKnownBits)) -ne 0) {
                     $text = "$readWhere has Flags=$($section.Flags.ToString('x')), with a bit MS-GPFR and the" +
                     ' probes do not name'
-                    throw [GpoHammerException]::new($text, 'Codec', $adr)
+                    throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.flag-bits', $null)
                 }
             }
 
@@ -571,7 +574,7 @@ function Get-RedirectedFolder {
                     $text = "$readWhere follows the Documents folder with RelativePath '$($first.RelativePath)'" +
                     " and ParentFolder '$($first.ParentFolder)'; GPMC follows only Pictures (My Pictures)," +
                     ' Music (My Music) and Videos (My Videos), under Documents'
-                    throw [GpoHammerException]::new($text, 'Codec', $adr)
+                    throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.folder-shape', $null)
                 }
 
                 $followed = @{
@@ -609,7 +612,7 @@ function Get-RedirectedFolder {
 
                 if ($null -ne $shape) {
                     $text = "$sectionWhere has Flags=$($flags.ToString('x')): $shape"
-                    throw [GpoHammerException]::new($text, 'Codec', $adr)
+                    throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.section-shape', $null)
                 }
 
                 $sid = $section.Sid.ToUpperInvariant()
@@ -637,7 +640,8 @@ function Get-RedirectedFolder {
                 if (($flags -band $bit.Advanced) -ne 0) {
                     if (-not $NtAccountName.Contains($sid)) {
                         $text = "No name lookup result for $sid"
-                        throw [GpoHammerException]::new($text, 'Precondition', $nameAdr)
+                        throw [GpoHammerException]::new(
+                            $text, 'Precondition', $nameAdr, 'fdeploy.name-lookup', $null)
                     }
 
                     # A dead group is read with no name: import and plan list it as a cleanup (decision 241).
@@ -656,7 +660,7 @@ function Get-RedirectedFolder {
                 if ($sections.Count -ne 1 -or $first.Sid -cne $everyone) {
                     $text = "$readWhere is basic (no 0x8) but holds sections for" +
                     " $(@($sections.Sid) -join ', '); a basic folder is one section for Everyone"
-                    throw [GpoHammerException]::new($text, 'Codec', $adr)
+                    throw [GpoHammerException]::new($text, 'Codec', $adr, 'fdeploy.basic-shape', $null)
                 }
 
                 $setting = 'basic'
@@ -746,19 +750,19 @@ function New-RedirectedFolder {
 
         if ($null -eq $row) {
             $text = "$newWhere is not a folder GPMC redirects: $($script:RedirectedFolderKey -join ', ')"
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
         }
 
         if ($Declaration -isnot $map) {
             $text = "$newWhere is not a mapping"
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
         }
 
         $setting = $Declaration['setting']
 
         if ($script:RedirectedFolderSetting -cnotcontains $setting) {
             $text = "$newWhere has setting '$setting', not $($script:RedirectedFolderSetting -join ', ')"
-            throw [GpoHammerException]::new($text, 'Schema', $adr)
+            throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
         }
 
         $tab = @('grantTheUserExclusiveRights', 'moveTheContentsToTheNewLocation', 'policyRemoval')
@@ -771,7 +775,7 @@ function New-RedirectedFolder {
         foreach ($key in @($Declaration.Keys)) {
             if ($allowed -cnotcontains [string]$key) {
                 $text = "$newWhere has '$key', which a $setting folder does not take"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
             }
         }
 
@@ -779,7 +783,7 @@ function New-RedirectedFolder {
             if ($null -eq $row.PSObject.Properties['followLeaf']) {
                 $text = "$newWhere follows the Documents folder: GPMC offers it for Pictures, Music and" +
                 ' Videos alone'
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
             }
 
             & $script:RedirectedFolderObject -Row $row -Setting $setting -Target @()
@@ -787,21 +791,21 @@ function New-RedirectedFolder {
             foreach ($key in $tab) {
                 if (-not $Declaration.Contains($key)) {
                     $text = "$newWhere has no $key; a $setting folder declares each Settings tab choice"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
             }
 
             foreach ($key in @('grantTheUserExclusiveRights', 'moveTheContentsToTheNewLocation')) {
                 if ($Declaration[$key] -isnot [bool]) {
                     $text = "$newWhere.$key is not true or false"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
             }
 
             if ($script:RedirectedFolderRemoval -cnotcontains $Declaration['policyRemoval']) {
                 $text = "$newWhere.policyRemoval is '$($Declaration['policyRemoval'])', not" +
                 " $($script:RedirectedFolderRemoval -join ' or ')"
-                throw [GpoHammerException]::new($text, 'Schema', $adr)
+                throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
             }
 
             # One target: its location and root path, checked against what GPMC offers this folder.
@@ -814,31 +818,31 @@ function New-RedirectedFolder {
                 if ($script:RedirectedFolderLocation -cnotcontains $location) {
                     $text = "$PlaceWhere has targetFolderLocation '$location', not" +
                     " $($script:RedirectedFolderLocation -join ', ')"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 if ($location -ceq 'redirectToTheUsersHomeDirectory' -and
                     $row.key -cne $script:RedirectedFolderData.documents) {
                     $text = "$PlaceWhere redirects to the user's home directory, which GPMC offers for Documents" +
                     ' alone'
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 $needsRoot = $location -cin $script:RedirectedFolderLocation[0, 1]
 
                 if ($needsRoot -and ($root -isnot [string] -or $root.Length -eq 0)) {
                     $text = "$PlaceWhere has no rootPath; $location needs one"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 if (-not $needsRoot -and $Place.Contains('rootPath')) {
                     $text = "$PlaceWhere has a rootPath, which $location does not take"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 if ($needsRoot -and ($root.Contains("`r") -or $root.Contains("`n"))) {
                     $text = "$PlaceWhere.rootPath holds a line break"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 $rootPath = if ($needsRoot) { $root } else { $null }
@@ -862,7 +866,7 @@ function New-RedirectedFolder {
 
                 if ($groups.Count -eq 0) {
                     $text = "$newWhere is advanced with no securityGroupMembership"
-                    throw [GpoHammerException]::new($text, 'Schema', $adr)
+                    throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                 }
 
                 for ($index = 0; $index -lt $groups.Count; $index++) {
@@ -871,13 +875,13 @@ function New-RedirectedFolder {
 
                     if ($one -isnot $map) {
                         $text = "$groupWhere is not a mapping"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                     }
 
                     foreach ($key in @($one.Keys)) {
                         if (@('group', 'targetFolderLocation', 'rootPath') -cnotcontains [string]$key) {
                             $text = "$groupWhere has '$key', which a group's target does not take"
-                            throw [GpoHammerException]::new($text, 'Schema', $adr)
+                            throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                         }
                     }
 
@@ -888,12 +892,12 @@ function New-RedirectedFolder {
                     if ($sid -isnot [string] -or $sid -notmatch '^S-1-\d+(-\d+)+$' -or $name -isnot [string] -or
                         $name.Length -eq 0) {
                         $text = "$groupWhere.group is not a principal: { sid, name }"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                     }
 
                     if (-not $seen.Add($sid)) {
                         $text = "$groupWhere repeats group $name ($sid); one target per group"
-                        throw [GpoHammerException]::new($text, 'Schema', $adr)
+                        throw [GpoHammerException]::new($text, 'Schema', $adr, 'fdeploy.guard-declare', $null)
                     }
 
                     $placeArgs = @{
@@ -963,7 +967,8 @@ function ConvertTo-FdeployIni {
         $folders = @(foreach ($one in $RedirectedFolder) {
                 if (-not $seen.Add($one.Folder)) {
                     $text = "ConvertTo-FdeployIni was given folder $($one.Folder) twice"
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:RedirectedFolderAdr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $script:RedirectedFolderAdr, 'fdeploy.guard-compare', $null)
                 }
 
                 & $script:RedirectedFolderSection -RedirectedFolder $one

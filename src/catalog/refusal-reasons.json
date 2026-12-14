@@ -1,0 +1,3425 @@
+{
+  "$schema": "../schema/refusal-reasons.schema.json",
+  "areas": {
+    "admx": {
+      "admx.class": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "admx.display": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Use the policy name the central store gives, or import the GPO again."
+      },
+      "admx.guard-conflict": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "admx.guard-duplicate": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "admx.guard-element": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "admx.guard-record-twice": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the Registry.pol in GPMC so each value is written once."
+      },
+      "admx.instruction": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "admx.policy-missing": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "environment",
+        "next": "Add the ADMX file that defines the policy to the central store, then run again."
+      },
+      "admx.reading": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "admx.shape": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "admx.unexplained": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "ambiguous",
+        "next": "Fix the policy in GPMC so its records match one whole ADMX policy, or keep the GPO as a reference."
+      },
+      "admx.value-kind": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      }
+    },
+    "applocker": {
+      "applocker.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "applocker.duplicate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      },
+      "applocker.guard-name-differs": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "applocker.guard-name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Run again; the account names were not looked up."
+      },
+      "applocker.malformed-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      },
+      "applocker.uncaptured": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "applocker.unknown-account": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "environment",
+        "next": "Remove the account that no longer exists from the rule in GPMC, then run again."
+      },
+      "applocker.xml-malformed": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      }
+    },
+    "audit": {
+      "audit.duplicate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "audit.exclusion": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.file-format": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "audit.forest-root": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.guard-compare": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "audit.guard-declare": {
+        "category": "Schema",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "audit.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "audit.machine-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "environment",
+        "next": "Check that the domain controller can resolve the account names, then run again."
+      },
+      "audit.option-row": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.row-fields": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "audit.row-shape": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "audit.sacl-entry": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.sacl-rights": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.sacl-shape": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.setting-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "audit.subcategory": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      }
+    },
+    "cert": {
+      "cert.blob-key": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "cert.duplicate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Remove the repeated certificate in GPMC."
+      },
+      "cert.efs-blob": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "cert.guard-declare": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "cert.guard-owner": {
+        "category": "Schema",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "cert.guard-x509": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "cert.not-x509": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Replace the certificate in GPMC with one that is a single valid certificate."
+      },
+      "cert.pairing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "cert.properties": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "cert.property-store": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "cert.property-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "cert.thumbprint-mismatch": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Replace the certificate in GPMC with one whose thumbprint matches its key."
+      },
+      "cert.trust-list": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "permanent",
+        "next": "Certificate trust lists are never managed; remove it in GPMC, or keep the GPO as a reference."
+      },
+      "cert.wip-agents": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      }
+    },
+    "definition": {
+      "definition.certificate-agents": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.certificate-duplicate": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Remove the repeated certificate from the definition file."
+      },
+      "definition.certificate-file": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Put the certificate file in policy/certificates/, or import the GPO again."
+      },
+      "definition.certificate-file-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Import the GPO again so the certificate file is named."
+      },
+      "definition.certificate-record": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Remove the raw registry setting that the certificates already write."
+      },
+      "definition.gpo-flags": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "malformed",
+        "next": "Set the GPO status in GPMC to one of its four states, then run again."
+      },
+      "definition.group-relation": {
+        "category": "Schema",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Give the restricted group members or memberOf in the definition file."
+      },
+      "definition.permission-custom": {
+        "category": "Schema",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.permission-principal": {
+        "category": "Schema",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.permission-shape": {
+        "category": "Schema",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.preference-collection": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.preference-targets": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "Move each target into the items it applies to, or import the GPO again."
+      },
+      "definition.scripts-file": {
+        "category": "Schema",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Put the script file in policy/scripts/, or import the GPO again."
+      },
+      "definition.scripts-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Import the GPO again so the script file is named."
+      },
+      "definition.scripts-shape": {
+        "category": "Schema",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.security-option-type": {
+        "category": "Schema",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Declare the Security Option with the type Windows keeps for it."
+      },
+      "definition.status": {
+        "category": "Schema",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "definition.template-duplicate": {
+        "category": "Schema",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Remove the repeated setting from the definition file."
+      },
+      "definition.wmi-filter-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Rename the WMI filter in GPMC, or keep the GPO as a reference."
+      },
+      "definition.wrapped": {
+        "category": "Schema",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      }
+    },
+    "drivemap": {
+      "drivemap.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.connect-as": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "Connect as is not read yet; remove the user name from the drive map in GPMC, or keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "drivemap.delete-field": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.item-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.item-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.letter": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.prop-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.prop-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.show": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "drivemap.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "fdeploy": {
+      "fdeploy.basic-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.entry-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.exclude-folders": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.file-format": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.flag-bits": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.folder-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.folder-unknown": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.guard-compare": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "fdeploy.guard-declare": {
+        "category": "Schema",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "fdeploy.guard-principal": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "fdeploy.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "fdeploy.key-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Check that the domain controller can resolve the account names, then run again."
+      },
+      "fdeploy.section-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.win2000-stub": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "permanent",
+        "next": "Windows 2000 folder redirection is never read; remove it in GPMC, or keep the GPO as a reference."
+      },
+      "fdeploy.zero-file-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.zero-flags": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fdeploy.zero-folder-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "fdeploy.zero-section": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      }
+    },
+    "filecopy": {
+      "filecopy.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.action-field": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "filecopy.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.item-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.item-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.leaf": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.properties-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.properties-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.target-path": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "filecopy.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "folder": {
+      "folder.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.action-field": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "folder.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.item-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "folder.item-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "folder.leaf": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.path": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.properties-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "folder.properties-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "folder.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "folder.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "fw": {
+      "fw.action": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.active": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.address": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.all-principals-dead": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "permanent",
+        "next": "Name a live account in the rule's authorized list in GPMC, or delete the rule."
+      },
+      "fw.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the declaration in the definition file."
+      },
+      "fw.declared-sid-dead": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Name an account that exists in the domain, or remove the SID from the declaration."
+      },
+      "fw.declared-sid-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Run again; the directory gave no answer for the SID."
+      },
+      "fw.declared-sid-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Make the declared name the account's name in the directory."
+      },
+      "fw.direction": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.edge": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.field-empty": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.field-missing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.field-twice": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.field-unknown": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.guard-field-text": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the field value in the definition file."
+      },
+      "fw.guard-name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "Run again; the directory gave no answer for the SID."
+      },
+      "fw.guard-version-text": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the rule string version in the definition file."
+      },
+      "fw.held-twice": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.icmp": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.instruction": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.not-dword": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.not-reg-sz": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.number-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.package": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.port": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.principal-form": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.profile-or-interface": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.profile-setting": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.protocol": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.security": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.setting-unknown": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "fw.string-end": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.string-pair": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.string-version": {
+        "category": "Codec",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "fw.version-newer": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Use a release that reads this newer firewall version, or keep the GPO as a reference."
+      }
+    },
+    "gpt": {
+      "gpt.acl-unreadable": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Give the account running this tool read rights on the GPO's SYSVOL folder, then run again."
+      },
+      "gpt.comment-format": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This comment shape is not read yet; keep the GPO as a reference until a release reads it, or retype the comment in GPMC."
+      },
+      "gpt.comment-odd-bytes": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Retype the GPO's comment in GPMC so it writes the file again."
+      },
+      "gpt.extension-names": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO in GPMC, or delete and recreate it."
+      },
+      "gpt.file-unreadable": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Check your rights on the GPO's SYSVOL folder and that its files can be read, then run again."
+      },
+      "gpt.guard-comment-cr": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Remove the carriage return from the comment."
+      },
+      "gpt.guard-extension-twice": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Report this: the tool built an extension list that names one extension twice."
+      },
+      "gpt.guard-extension-type": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Report this: the tool met a preference type its extension list does not know."
+      },
+      "gpt.guard-ini-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Report this: the tool passed gpt.ini the wrong kind of line."
+      },
+      "gpt.guard-read-back": {
+        "category": "Sysvol",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Run the apply again; if the file still reads back wrong, check the disk and replication on the domain controller."
+      },
+      "gpt.guard-write-scope": {
+        "category": "Sysvol",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Report this: the tool tried to write a path it must not write."
+      },
+      "gpt.ini-bom": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the GPO."
+      },
+      "gpt.ini-crlf": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the GPO."
+      },
+      "gpt.ini-general": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the GPO."
+      },
+      "gpt.ini-line": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the GPO."
+      },
+      "gpt.ini-structure": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the GPO."
+      },
+      "gpt.no-gpt-folder": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "The GPO has no folder in SYSVOL; restore it from a backup in GPMC or delete the GPO."
+      },
+      "gpt.no-gpt-ini": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "The GPO's folder has no gpt.ini; restore it from a backup in GPMC or delete the GPO."
+      },
+      "gpt.not-writable": {
+        "category": "Sysvol",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Check your rights on the GPO's SYSVOL folder and that the share takes new files, then run again."
+      },
+      "gpt.path-shape": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Point the GPO at its standard SYSVOL policies folder, or delete and recreate it."
+      },
+      "gpt.scripts-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "gpt.scripts-folder": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "gpt.scripts-nested": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "gpt.smb-unreachable": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Open TCP 445 to the domain controller, check SYSVOL is shared there, then run again."
+      },
+      "gpt.sysvol-unreachable": {
+        "category": "Sysvol",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Check the domain controller's SYSVOL share and your rights on it, then run again."
+      },
+      "gpt.wrapped": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      },
+      "gpt.write-failed": {
+        "category": "Sysvol",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "environment",
+        "next": "Check the domain controller's disk, rights and SYSVOL share, then run again."
+      }
+    },
+    "group": {
+      "group.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.current-user": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "group.element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.group-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.group-sid": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.member-action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.member-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.member-sid": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.members-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.members-delete": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.members-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.name-mismatch": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Correct the member name in the declaration to the account name the directory holds for that SID."
+      },
+      "group.no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.no-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "This check should not fire; run the command again, and report it if it persists."
+      },
+      "group.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.remove-accounts": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "group.sid-no-account": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Remove the member from the declaration, or restore the account it names in the directory."
+      },
+      "group.user-action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "group.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "import": {
+      "import.certificate-file-taken": {
+        "category": "Precondition",
+        "adr": "docs/adr/0004-gpo-identity.md",
+        "disposition": "ambiguous",
+        "next": "Rename the file in the policy certificates folder that already has that name, then import again."
+      },
+      "import.guard-no-gpo": {
+        "category": "Precondition",
+        "adr": "docs/adr/0004-gpo-identity.md",
+        "disposition": "guard",
+        "next": "Run the import again; the GPO was deleted while it ran."
+      },
+      "import.name-clash": {
+        "category": "Precondition",
+        "adr": "docs/adr/0004-gpo-identity.md",
+        "disposition": "ambiguous",
+        "next": "Rename one of the objects that make the same definition name in GPMC, then import again."
+      },
+      "import.script-yaml": {
+        "category": "Precondition",
+        "adr": "docs/adr/0004-gpo-identity.md",
+        "disposition": "permanent",
+        "next": "Rename the script in the GPO so its name does not end in .yaml."
+      },
+      "import.software-install": {
+        "category": "Precondition",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "permanent",
+        "next": "Remove the Software Installation packages in GPMC, or keep the GPO as a reference."
+      },
+      "import.wmi-filter-missing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "environment",
+        "next": "Clear the GPO's WMI filter in GPMC or recreate the filter, then import again."
+      },
+      "import.wrapped": {
+        "category": "Precondition",
+        "adr": "docs/adr/0004-gpo-identity.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      }
+    },
+    "ipsec": {
+      "ipsec.declared-address": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.declared-combination": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.declared-list": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.declared-rule": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.declared-shape": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.declared-word": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the definition file, or import the GPO again to rewrite it."
+      },
+      "ipsec.duplicate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      },
+      "ipsec.guard-domain-alias": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Run again from a session that can read the domain SID."
+      },
+      "ipsec.guard-name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Run again; the account names were not looked up."
+      },
+      "ipsec.malformed-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      },
+      "ipsec.newer-version": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Use a GPOHammer release that reads this version, or keep the GPO as a reference."
+      },
+      "ipsec.preshared-key": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "permanent",
+        "next": "Remove the preshared key in GPMC and use Kerberos or a certificate instead."
+      },
+      "ipsec.structure": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the setting in GPMC, or delete and recreate it."
+      },
+      "ipsec.uncaptured": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "ipsec.unknown-account": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "environment",
+        "next": "Remove the account that no longer exists from the list in GPMC, then run again."
+      }
+    },
+    "localuser": {
+      "localuser.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.cpassword": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Remove the password from the item in GPMC and set it another way."
+      },
+      "localuser.create-replace": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Change the item to update or delete in GPMC; GPOHammer never reads or writes a local user password."
+      },
+      "localuser.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "localuser.delete-builtin": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.expires": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.password-flags": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.properties-content": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.sub-authority": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "localuser.user-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "localuser.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "perm": {
+      "perm.alias": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "ambiguous",
+        "next": "Replace the alias in the GPO's permissions with the account itself in GPMC."
+      },
+      "perm.dacl-form": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Reset the GPO's permissions in GPMC so the access list is protected."
+      },
+      "perm.entry-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "perm.entry-unclosed": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "perm.guard-name-mismatch": {
+        "category": "Precondition",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "guard",
+        "next": "Use the account name the domain gives the SID, or check the trust to its domain is up."
+      },
+      "perm.guard-no-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "guard",
+        "next": "Report this: the name lookup returned nothing for an account."
+      },
+      "perm.sddl-fields": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-flags": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-letters": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-object-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-rights": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-section": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the GPO's permissions in GPMC, or delete and recreate the GPO."
+      },
+      "perm.sddl-trustee": {
+        "category": "Codec",
+        "adr": "docs/adr/0010-gpo-permissions.md",
+        "disposition": "malformed",
+        "next": "Fix the account in the GPO's permissions in GPMC, or delete and recreate the GPO."
+      }
+    },
+    "pol": {
+      "pol.bound": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the setting."
+      },
+      "pol.data-size": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the setting."
+      },
+      "pol.delete-order": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Delete the key first in GPMC, then add the values; GPMC writes the delete first."
+      },
+      "pol.framing": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the setting."
+      },
+      "pol.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "Pass Registry.pol records to the command."
+      },
+      "pol.header": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Restore Registry.pol from a good copy, or delete it and set the policies again in GPMC."
+      },
+      "pol.key-path": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the setting."
+      },
+      "pol.record-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the setting."
+      }
+    },
+    "pref": {
+      "pref.changed": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's changed time in GPMC, or delete and recreate the item."
+      },
+      "pref.clsid": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "pref.comment": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.common-flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's Common tab setting in GPMC, or delete and recreate the item."
+      },
+      "pref.common-hidden-target": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.common-remove-policy": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Change the item's Common tab in GPMC so Remove this item is used with Replace alone and without apply once."
+      },
+      "pref.cpassword": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Remove the password from the item in GPMC and set it another way."
+      },
+      "pref.empty": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Delete the empty preference file's items in GPMC, or recreate them."
+      },
+      "pref.encoding": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "pref.guard-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      },
+      "pref.guard-sid-name": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      },
+      "pref.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      },
+      "pref.guard-write-io": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "Check the preference file can be written, and try again."
+      },
+      "pref.item-kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.item-order": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the items."
+      },
+      "pref.namespace": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.no-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "pref.not-utf8": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "pref.root-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.scope-missing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "environment",
+        "next": "Create the organizational unit or site the item targets, or remove that target in GPMC."
+      },
+      "pref.sid-unresolved": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Restore the account the item targets, or remove that target in GPMC."
+      },
+      "pref.target-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-code": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Change the target in GPMC to a value GPMC offers, or keep the GPO as a reference."
+      },
+      "pref.target-collection": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "See the inner reason."
+      },
+      "pref.target-file-match": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-filters": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-fixed": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-group-local": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.target-group-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-hidden": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.target-ip-address": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-join": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-join-unmeasured": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "Remove the mixed or leading OR join from the item's targeting in GPMC, or keep the GPO as a reference."
+      },
+      "pref.target-kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.target-language": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-mac-range": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-mode": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-not": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-os-class": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-os-version": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Remove the target from the item in GPMC; no supported Windows needs it."
+      },
+      "pref.target-pcmcia": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Remove the PC Card target from the item in GPMC; PC Card slots are obsolete."
+      },
+      "pref.target-portable": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-reg-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-reg-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-run-once": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's apply once setting in GPMC, or delete and recreate the item."
+      },
+      "pref.target-session": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-sid": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-subtype": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-version-range": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-wmi": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.uid": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's uid in GPMC, or delete and recreate the item."
+      },
+      "pref.xml-construct": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.xml-declaration": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "pref.xml-malformed": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      }
+    },
+    "printer": {
+      "printer.ad-object": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "environment",
+        "next": "Fix the printer connection object in Active Directory (its place, class, uNCName, serverName or printerName), or remove the duplicate."
+      },
+      "printer.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "printer.print-attributes": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "Only printAttributes 0 is read; set it on the printer connection object in Active Directory, or keep the GPO as a reference until a release reads it."
+      }
+    },
+    "raw": {
+      "raw.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "guard",
+        "next": "Fix the raw registry setting in the definition file."
+      },
+      "raw.default-delete": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Remove the delete of the key's default value, or keep the GPO as a reference until a capture shows what a client does with it."
+      },
+      "raw.default-named-value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "permanent",
+        "next": "Rename the value in GPMC, or keep the GPO as a reference: a value named (Default) cannot be told from the key's default value."
+      },
+      "raw.delete-keys-data": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Fix the subkey delete so its data is REG_SZ subkey names separated by ';', or remove it."
+      },
+      "raw.delete-keys-path": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Name only direct subkeys in the subkey delete, or keep the GPO as a reference until a capture shows what a client does with a path."
+      },
+      "raw.dword-empty": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Remove the record or give it 4 bytes of data: Windows stops reading the GPO's Registry.pol at it."
+      },
+      "raw.dword-size": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Rewrite the value with 4 bytes of data, or remove it."
+      },
+      "raw.instruction": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Keep the GPO as a reference until a release reads this Registry.pol instruction as a raw setting."
+      },
+      "raw.multi-sz-shape": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Rewrite the multi-string value as non-empty null-terminated lines and a final null, or remove it."
+      },
+      "raw.none-type": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "Keep the GPO as a reference until a release reads REG_NONE and big-endian REG_DWORD records."
+      },
+      "raw.qword-size": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Rewrite the value with 8 bytes of data, or remove it."
+      },
+      "raw.text-nulls": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Rewrite the text value as one null-terminated string, or remove it."
+      },
+      "raw.text-odd-length": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Rewrite the text value so it is UTF-16 text, or remove it."
+      },
+      "raw.type-unsafe": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "malformed",
+        "next": "Remove the record or change its type: the Group Policy service stops on it."
+      }
+    },
+    "regcollection": {
+      "regcollection.apply-once": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regcollection.attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regcollection.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "regcollection.disabled": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regcollection.user-context": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regcollection.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "regitem": {
+      "regitem.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.binary": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "regitem.default-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.hive": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.key": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.key-only": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.number": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "regitem.value-default": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "regitem.values": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "regitem.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "script": {
+      "script.entry-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "script.file-format": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "script.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "script.section": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      }
+    },
+    "sec": {
+      "sec.duplicate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "sec.empty-access-list": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.entry-shape": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "sec.file-format": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "sec.guard-compare": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "sec.guard-declare": {
+        "category": "Schema",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "sec.guard-write": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "guard",
+        "next": "This check cannot fire on import; if it does, report it as a fault."
+      },
+      "sec.integer-key": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.line-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0005-sysvol-write-model.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      },
+      "sec.name-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "environment",
+        "next": "Check that the domain controller can resolve the account names, then run again."
+      },
+      "sec.registry-path": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.registry-type": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.section": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.user-right": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "sec.value-range": {
+        "category": "Precondition",
+        "adr": "docs/adr/0009-security-template-settings.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete the setting and recreate it there."
+      }
+    },
+    "setting": {
+      "setting.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.condition-extra": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.condition-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "setting.delete-builtin": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "GPMC cannot delete the built-in plans; leave the item out of the definition."
+      },
+      "setting.delete-extra": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.delete-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.delete-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.fixed-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.group-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.group-incomplete": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.hidden-targets": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-attributes": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-empty": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-field-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.list-item": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.missing-property": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.name-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.no-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.node": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "setting.not-captured": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.not-flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.not-number": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.not-whole-unit": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.out-of-range": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.properties-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.unknown-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.unknown-element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.unknown-kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "setting.unknown-property": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.unknown-type": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "setting.written-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the property's value in GPMC or the definition to one its kind holds; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "setting.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "shortcut": {
+      "shortcut.action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "shortcut.icon-index": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.item-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.item-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.key": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shortcut key is not read yet; set another key in GPMC, or keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.leaf": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.path": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.pidl": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.properties-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.properties-child": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.properties-missing": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.shell-object": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Replace the Shell Object shortcut with a file or URL shortcut in GPMC; a shell item ID cannot be checked."
+      },
+      "shortcut.target-field": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.target-path": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.target-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.window": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "shortcut.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      }
+    },
+    "snapshot": {
+      "snapshot.misplaced": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the object's place in Active Directory, or delete and recreate the policy in GPMC."
+      },
+      "snapshot.no-data": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Delete and recreate the policy in GPMC."
+      },
+      "snapshot.object-unreadable": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "environment",
+        "next": "Give the account running GPOHammer Read on every object below CN=Policies,CN=System."
+      },
+      "snapshot.printer-class": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Move the object out of the deployed printers container, or delete it."
+      },
+      "snapshot.printer-misplaced": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the deployed printer's place in Active Directory, or delete and recreate it in GPMC."
+      },
+      "snapshot.rdn-escaping": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "snapshot.two-objects": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Delete the extra policy object in GPMC."
+      },
+      "snapshot.two-printers": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Delete the duplicate deployed printer in GPMC."
+      },
+      "snapshot.unreadable": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "environment",
+        "next": "Check that Active Directory Web Services (TCP 9389) is reachable on the domain controller, then run again."
+      },
+      "snapshot.xp-wireless": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "permanent",
+        "next": "Delete the Windows XP wireless policy in GPMC."
+      }
+    },
+    "task": {
+      "task.account-no-sid": {
+        "category": "Precondition",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "environment",
+        "next": "Name an account the directory holds in the task, or restore the account it names."
+      },
+      "task.action-code": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.action-kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.actions-context": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.bad-account": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.bad-duration": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.bad-number-list": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.bad-time": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check runs on a declared definition, not on an import; correct the definition."
+      },
+      "task.empty-command": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.empty-list": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.empty-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.empty-subscription": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.end-without-start": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.immediate-action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.immediate-settings": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.immediate-trigger": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.instances-policy": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.logon-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "GPOHammer never manages a stored task password; recreate the task to run as a logged-on user or S4U, or keep the GPO as a reference."
+      },
+      "task.missing-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.missing-element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.name-mismatch": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.no-action": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.no-lookup": {
+        "category": "Precondition",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire; run the command again, and report it if it persists."
+      },
+      "task.not-boolean": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.not-number": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.principal-group-mix": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.principal-id": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.principal-mismatch": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.priority": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.properties-content": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.repeated-element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.run-level": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.state-change": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.trigger-kind": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.trigger-no-schedule": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.trigger-value-queries": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.unexpected-shape": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.unexpected-text": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.unknown-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.unknown-element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.version": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "task.wrong-file": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "guard",
+        "next": "This check should not fire on an import; keep the GPO as a reference and report the file."
+      },
+      "task.xp-action-code": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-bad-date": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-day-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-delete": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Delete it in GPMC, or recreate it as a Windows 7 Delete."
+      },
+      "task.xp-immediate-properties": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-max-run-time": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-missing-field": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-name-mismatch": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-needs-side": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "environment",
+        "next": "Read the GPO again with the side the item is on."
+      },
+      "task.xp-no-app": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-no-image": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-no-name": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-not-flag": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-not-number": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-properties-count": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-repeat-unit": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-repeat-value": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-run-as": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "permanent",
+        "next": "Recreate the item as a Windows 7 task; a Windows XP item with its own account is never converted."
+      },
+      "task.xp-schedule-type": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-unknown-attribute": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-unknown-element": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      },
+      "task.xp-week": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item in GPMC, or delete and recreate it; if GPMC wrote it that way, keep the GPO as a reference until a release reads it."
+      }
+    },
+    "wired": {
+      "wired.attribute": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.certificate": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "guard",
+        "next": "Fix the declaration in the definition file."
+      },
+      "wired.element-extra": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.element-missing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wired.fixed": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.line-break": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Remove the line break from the description in GPMC."
+      },
+      "wired.method": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.onex": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.peap": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.peap-inner": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.root": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wired.text": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wired.thumbprint": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wired.value": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wired.xml-malformed": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      }
+    },
+    "wireless": {
+      "wireless.auth-pair": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.connection-mode": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.connection-type": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.declared": {
+        "category": "Schema",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "guard",
+        "next": "Fix the declaration in the definition file."
+      },
+      "wireless.fips": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.line-break": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Remove the line break from the description in GPMC."
+      },
+      "wireless.network-type": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.onex": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.pmk": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.preauth": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
+      "wireless.profile-twice": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Delete or rename one of the two profiles in GPMC."
+      },
+      "wireless.root": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wireless.ssid": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wireless.ssid-missing": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      },
+      "wireless.xml-malformed": {
+        "category": "Precondition",
+        "adr": "docs/adr/0022-gpo-content-as-ad-objects.md",
+        "disposition": "malformed",
+        "next": "Fix the file in GPMC, or delete and recreate the item."
+      }
+    }
+  }
+}

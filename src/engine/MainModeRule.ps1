@@ -106,9 +106,9 @@ function New-MainModeRule {
         } else {
             'A main mode rule'
         }
-        $refuse = {
+        $reject = {
             param ([string]$Problem)
-            & $script:IpsecRefuse -Text "$named $Problem" -Category 'Schema'
+            & $script:IpsecRefuse -Text "$named $Problem" -Category 'Schema' -Code 'ipsec.declared-rule'
         }
         $shapeArgs = @{
             Value      = $Declaration
@@ -136,7 +136,7 @@ function New-MainModeRule {
         }
 
         if ($Declaration['enabled'] -isnot [bool]) {
-            & $refuse 'has enabled other than true or false'
+            & $reject 'has enabled other than true or false'
         }
 
         $rule.enabled = $Declaration['enabled']
@@ -150,7 +150,7 @@ function New-MainModeRule {
             if ($Declaration['profiles'] -isnot [System.Collections.IList] -or $given.Count -eq 0 -or
                 $unique.Count -ne $given.Count -or
                 @($given | Where-Object -FilterScript { $known -cnotcontains $_ }).Count -gt 0) {
-                & $refuse "has profiles other than a list of $($known -join ', '), each once"
+                & $reject "has profiles other than a list of $($known -join ', '), each once"
             }
 
             $givenRows = @($script:FirewallRuleData.profiles | Where-Object -FilterScript {
@@ -201,7 +201,7 @@ function New-MainModeRule {
                 $rule.authentication = $authentication.Word
                 $authenticationMeaning = $authentication.Meaning
             } else {
-                & $refuse 'authentication is not default or a list of methods'
+                & $reject 'authentication is not default or a list of methods'
             }
         }
 
@@ -219,7 +219,7 @@ function New-MainModeRule {
                 $rule.keyExchange = $keyExchange.Word
                 $keyExchangeMeaning = $keyExchange.Meaning
             } else {
-                & $refuse 'keyExchange is not default or a mapping'
+                & $reject 'keyExchange is not default or a mapping'
             }
         }
 
@@ -303,8 +303,9 @@ $script:MainModeRuleWords = {
 
     $mainModeWhere = $WordsWhere
     $refuseHeld = {
-        param ([string]$Problem)
-        & $script:IpsecRefuse -Text "$mainModeWhere $Problem" -Category 'Precondition'
+        param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+        $held = "$mainModeWhere $Problem"
+        throw [GpoHammerException]::new($held, 'Precondition', $script:IpsecAdr, $Code, $null)
     }
     $value = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $many = [HashSet[string]]::new([string[]]@('Profile', 'EP1_4', 'EP1_6', 'EP2_4', 'EP2_6'),
@@ -324,7 +325,7 @@ $script:MainModeRuleWords = {
 
             $list[$one.Name].Add($one.Value)
         } elseif ($value.ContainsKey($one.Name)) {
-            & $refuseHeld "holds $($one.Name) twice, which no probe captured"
+            & $refuseHeld "holds $($one.Name) twice, which no probe captured" -Code 'ipsec.duplicate'
         } else {
             $value[$one.Name] = $one.Value
         }
@@ -332,7 +333,7 @@ $script:MainModeRuleWords = {
 
     foreach ($name in 'Name', 'Active', 'Auth1Set', 'Crypto1Set') {
         if (-not $value.ContainsKey($name)) {
-            & $refuseHeld "has no $name field"
+            & $refuseHeld "has no $name field" -Code 'ipsec.structure'
         }
     }
 
@@ -350,7 +351,7 @@ $script:MainModeRuleWords = {
     switch -CaseSensitive ($value['Active']) {
         'TRUE' { $rule.enabled = $true }
         'FALSE' { $rule.enabled = $false }
-        default { & $refuseHeld "has Active=$($value['Active']), not TRUE or FALSE" }
+        default { & $refuseHeld "has Active=$($value['Active']), not TRUE or FALSE" -Code 'ipsec.malformed-value' }
     }
 
     if ($list.ContainsKey('Profile')) {
@@ -358,7 +359,7 @@ $script:MainModeRuleWords = {
                 $row = @($script:FirewallRuleData.profiles | Where-Object -Property stored -CEQ -Value $stored)
 
                 if ($row.Count -ne 1) {
-                    & $refuseHeld "holds Profile=$stored, which no probe captured"
+                    & $refuseHeld "holds Profile=$stored, which no probe captured" -Code 'ipsec.uncaptured'
                 }
 
                 $row[0].word
@@ -381,7 +382,8 @@ $script:MainModeRuleWords = {
                 }
 
                 if ($null -eq $word) {
-                    & $refuseHeld "holds EP${side}_$number=$stored, which no probe captured"
+                    $shown = "holds EP${side}_$number=$stored, which no probe captured"
+                    & $refuseHeld $shown -Code 'ipsec.uncaptured'
                 }
 
                 if (-not $words.Contains($word)) {
@@ -413,11 +415,12 @@ $script:MainModeRuleWords = {
             $held = $null
 
             if ($null -ne $defaultSet -and $defaultSet.Subkey -ieq $subkey) {
-                & $refuseHeld "names the $kind default's own set $subkey, which no probe captured"
+                $shown = "names the $kind default's own set $subkey, which no probe captured"
+                & $refuseHeld $shown -Code 'ipsec.uncaptured'
             }
 
             if (-not $IpsecSettings.Set[$kind].TryGetValue($subkey, [ref]$held)) {
-                & $refuseHeld "names $kind set $subkey, which the GPO does not hold"
+                & $refuseHeld "names $kind set $subkey, which the GPO does not hold" -Code 'ipsec.structure'
             }
 
             $refs.Add([pscustomobject]@{ Kind = $kind; Subkey = $held.Subkey })
@@ -495,7 +498,8 @@ function Get-MainModeRule {
             $text = & $script:MainModeRuleText -Item $item
 
             if ($null -eq $text) {
-                & $script:IpsecRefuse -Text "$named is not one REG_SZ string" -Category 'Precondition'
+                $shown = "$named is not one REG_SZ string"
+                & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             $parsed = Get-FirewallRuleString -Text $text -Kind MainModeRule
@@ -503,7 +507,7 @@ function Get-MainModeRule {
             if ([version]$parsed.Version.Substring(1) -gt $script:IpsecNewest) {
                 $newestText = "$named is $($parsed.Version), above $($script:MainModeRuleData.ruleVersion), " +
                 'the newest a probe captured'
-                & $script:IpsecRefuse -Text $newestText -Category 'Precondition'
+                & $script:IpsecRefuse -Text $newestText -Category 'Precondition' -Code 'ipsec.newer-version'
             }
 
             $wordsArgs = @{ Field = @($parsed.Field); IpsecSettings = $IpsecSettings; WordsWhere = $named }
@@ -518,7 +522,7 @@ function Get-MainModeRule {
             if ($heldMeaning -cne $builtMeaning) {
                 $meaningText = "$named holds '$heldMeaning', not what its words write ('$builtMeaning'), " +
                 'which no probe captured'
-                & $script:IpsecRefuse -Text $meaningText -Category 'Precondition'
+                & $script:IpsecRefuse -Text $meaningText -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             $built.Id = $item.Value

@@ -51,6 +51,20 @@ class GpoHammerException : System.Exception {
         $this.Adr = $Adr
     }
 
+    # A refusal on the import read path carries its reason code (decision 579) as RuleId; Path, Given
+    # and Allowed stay null.
+    GpoHammerException(
+        [string]$Message,
+        [string]$Category,
+        [string]$Adr,
+        [string]$RuleId,
+        [System.Exception]$InnerException
+    ) : base($Message, $InnerException) {
+        $this.Category = $Category
+        $this.Adr = $Adr
+        $this.RuleId = $RuleId
+    }
+
     GpoHammerException(
         [string]$Message,
         [string]$Category,

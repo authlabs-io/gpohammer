@@ -64,7 +64,8 @@ $script:SecurityDescriptorTrustee = {
         }
     } elseif (@($data.rootAliases) + @($data.machineAliases) -cnotcontains $Text) {
         $message = "Access list alias '$Text' is not one documented in MS-DTYP 2.5.1.1, nor a SID"
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-trustee', $null)
     }
 
     [pscustomobject]@{ Trustee = $Text; Sid = $sid; DomainRid = $rid }
@@ -77,7 +78,8 @@ $script:SecurityDescriptorCode = {
 
     if ($Text.Length % 2 -ne 0) {
         $message = "Access list entry '$Entry' has $What '$Text', which is not two-letter codes"
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-letters', $null)
     }
 
     $seen = [System.Collections.Generic.List[string]]::new()
@@ -88,12 +90,14 @@ $script:SecurityDescriptorCode = {
         if ($Known -cnotcontains $code) {
             $message = "Access list entry '$Entry' has $What '$code', which is not one documented in MS-DTYP" +
             ' 2.5.1.1'
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-letters', $null)
         }
 
         if ($seen.Contains($code)) {
             $message = "Access list entry '$Entry' has $What '$code' twice"
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-letters', $null)
         }
 
         $seen.Add($code)
@@ -112,7 +116,8 @@ $script:SecurityDescriptorEntry = {
 
     if ($fields.Count -ne 6) {
         $message = "Access list entry '$Text' does not have six fields"
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-fields', $null)
     }
 
     $type = $fields[0]
@@ -128,7 +133,7 @@ $script:SecurityDescriptorEntry = {
         } else {
             "Access list entry '$Text' is of type '$type', which is not an SDDL entry type"
         }
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr, 'perm.entry-type', $null)
     }
 
     $flagNames = @($data.entryFlags.PSObject.Properties.Name)
@@ -147,10 +152,12 @@ $script:SecurityDescriptorEntry = {
     } elseif ($rights -match '^[0-9]') {
         $message = "Access list entry '$Text' has rights '$rights'; only letter codes and 0x with 1 to 8 hex" +
         ' digits are supported'
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-rights', $null)
     } elseif ($rights.Length -eq 0) {
         $message = "Access list entry '$Text' has no rights"
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-rights', $null)
     } else {
         $rightNames = @($data.rights.PSObject.Properties.Name)
 
@@ -168,10 +175,12 @@ $script:SecurityDescriptorEntry = {
             , $null
         } elseif ($script:SecurityDescriptorObjectType -cnotcontains $type) {
             $message = "Access list entry '$Text' has an object type, which only OA, OD and OU entries carry"
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-object-type', $null)
         } elseif ($guid -notmatch $script:SecurityDescriptorGuidPattern) {
             $message = "Access list entry '$Text' has object type '$guid', which is not a GUID"
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-object-type', $null)
         } else {
             [guid]$guid
         }
@@ -179,7 +188,8 @@ $script:SecurityDescriptorEntry = {
 
     if ($fields[5].Length -eq 0) {
         $message = "Access list entry '$Text' has no trustee"
-        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+        throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+            'perm.sddl-trustee', $null)
     }
 
     $trustee = & $script:SecurityDescriptorTrustee -Text $fields[5] -DomainSid $DomainSid
@@ -215,7 +225,8 @@ $script:SecurityDescriptorParse = {
         if (-not $section.Success) {
             $message = "Security descriptor '$Text' has '$($Text.Substring($at))' where a section (O:, G:, D:" +
             ' or S:) or an entry must start'
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-section', $null)
         }
 
         $name = $section.Groups[1].Value
@@ -224,7 +235,8 @@ $script:SecurityDescriptorParse = {
         if ($index -le $last) {
             $message = "Security descriptor '$Text' has section ${name}: repeated or out of order; the order is" +
             ' O:, G:, D:, S:'
-            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                'perm.sddl-section', $null)
         }
 
         $last = $index
@@ -236,7 +248,8 @@ $script:SecurityDescriptorParse = {
 
             if (-not $who.Success) {
                 $message = "Security descriptor '$Text' has no trustee after ${name}:"
-                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                    'perm.sddl-trustee', $null)
             }
 
             $trustee = & $script:SecurityDescriptorTrustee -Text $who.Value -DomainSid $DomainSid
@@ -256,7 +269,8 @@ $script:SecurityDescriptorParse = {
         foreach ($one in [regex]::Matches($flags.Value, 'P|AR|AI')) {
             if ($flag.Contains($one.Value)) {
                 $message = "Security descriptor '$Text' has list flag '$($one.Value)' twice in ${name}:"
-                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                    'perm.sddl-flags', $null)
             }
 
             $flag.Add($one.Value)
@@ -271,7 +285,8 @@ $script:SecurityDescriptorParse = {
             if (-not $entry.Success) {
                 $message = "Security descriptor '$Text' has an entry at '$($Text.Substring($at))' that is not" +
                 ' closed, or holds a parenthesis (a conditional or resource attribute entry, not supported)'
-                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr)
+                throw [GpoHammerException]::new($message, 'Codec', $script:SecurityDescriptorAdr,
+                    'perm.entry-unclosed', $null)
             }
 
             $entryArgs = @{ Text = $entry.Groups[1].Value; List = $name; DomainSid = $DomainSid }

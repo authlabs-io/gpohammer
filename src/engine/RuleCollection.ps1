@@ -44,7 +44,7 @@ $script:RuleCollectionRefuse = {
     [CmdletBinding()]
     param ([string]$Text, [string]$Category)
 
-    throw [GpoHammerException]::new($Text, $Category, $script:RuleCollectionAdr)
+    throw [GpoHammerException]::new($Text, $Category, $script:RuleCollectionAdr, 'applocker.declared', $null)
 }
 
 # The records of a Machine Registry.pol AppLocker owns (ADR-0008 rule 20): Claimed, under the SrpV2
@@ -338,17 +338,20 @@ function Get-RuleCollection {
             $parts = @(if ($rest.Length -gt 0) { $rest.Split('\') })
             $named = "AppLocker setting '$($item.Key)\$($item.Value)'"
             $refuseHeld = {
-                param ([string]$Problem)
-                & $script:RuleCollectionRefuse -Text "$named $Problem" -Category 'Precondition'
+                param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+                $held = "$named $Problem"
+                throw [GpoHammerException]::new($held, 'Precondition', $script:RuleCollectionAdr, $Code, $null)
             }
 
             if ($item.Value.StartsWith('**')) {
-                & $refuseHeld 'is a Registry.pol instruction, which no AppLocker probe captured'
+                $shown = 'is a Registry.pol instruction, which no AppLocker probe captured'
+                & $refuseHeld $shown -Code 'applocker.uncaptured'
             }
 
             if ($parts.Count -eq 0) {
                 if ($item.Value.Length -gt 0) {
-                    & $refuseHeld 'is a value on the SrpV2 key, which no probe captured'
+                    $shown = 'is a value on the SrpV2 key, which no probe captured'
+                    & $refuseHeld $shown -Code 'applocker.uncaptured'
                 }
 
                 continue
@@ -358,7 +361,7 @@ function Get-RuleCollection {
 
             if ($null -eq $word) {
                 & $refuseHeld ("is under '$($parts[0])', a rule collection no probe captured; GPOHammer knows " +
-                    "$(@($script:RuleCollectionStored.Values) -join ', ')")
+                    "$(@($script:RuleCollectionStored.Values) -join ', ')") -Code 'applocker.uncaptured'
             }
 
             $one = $state[$word]
@@ -370,7 +373,7 @@ function Get-RuleCollection {
                     '' { }
                     'EnforcementMode' {
                         if ($number -ne 0 -and $number -ne 1) {
-                            & $refuseHeld 'is not DWORD 0 (audit) or 1 (enforce)'
+                            & $refuseHeld 'is not DWORD 0 (audit) or 1 (enforce)' -Code 'applocker.malformed-value'
                         }
 
                         $one.Enforcement = if ($number -eq 1) { 'enforce' } else { 'audit' }
@@ -380,30 +383,35 @@ function Get-RuleCollection {
                             $one.SystemApps = 'allow'
                         } elseif ($number -ne 0) {
                             & $refuseHeld ('is not DWORD 0, or 1 on Exe, the values a probe captured (decision ' +
-                                '297 item 5)')
+                                '297 item 5)') -Code 'applocker.uncaptured'
                         }
                     }
                     'ServiceEnforcementMode' {
                         if ($number -ne 1 -or $word -cne 'executable') {
-                            & $refuseHeld ('is not DWORD 1 on Exe, the only value GPMC was seen to write')
+                            $shown = ('is not DWORD 1 on Exe, the only value GPMC was seen to write')
+                            & $refuseHeld $shown -Code 'applocker.uncaptured'
                         }
 
                         $one.Services = 'enforce'
                     }
-                    default { & $refuseHeld 'is a rule collection value no probe captured' }
+                    default {
+                        $shown = 'is a rule collection value no probe captured'
+                        & $refuseHeld $shown -Code 'applocker.uncaptured'
+                    }
                 }
 
                 continue
             }
 
             if ($parts.Count -gt 2 -or $item.Value -ine 'Value') {
-                & $refuseHeld 'is not a rule''s one value, Value, which is all a probe captured under a rule key'
+                $shown = 'is not a rule''s one value, Value, which is all a probe captured under a rule key'
+                & $refuseHeld $shown -Code 'applocker.uncaptured'
             }
 
             $rule = Get-AppLockerRule -Collection $word -Record $item -NtAccountName $NtAccountName
 
             if (-not $seen.Add($rule.Id)) {
-                & $refuseHeld "holds rule $($rule.Id) a second time"
+                & $refuseHeld "holds rule $($rule.Id) a second time" -Code 'applocker.duplicate'
             }
 
             $one.Rule.Add($rule)
@@ -763,7 +771,8 @@ $script:RuleCollectionContent = {
                     $text = "$($script:RuleCollectionWhere).$($one.Collection) rule $($rule.Id) '$($rule.Name)' " +
                     "user $($rule.Sid) resolves to no account; a SID is never removed silently"
                     $adr = 'docs/adr/0009-security-template-settings.md'
-                    throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                    throw [GpoHammerException]::new(
+                        $text, 'Precondition', $adr, 'applocker.unknown-account', $null)
                 }
             }
         }
@@ -800,19 +809,20 @@ $script:RuleCollectionCompare = {
             $checkWhere = "GPO $Gpo $($script:RuleCollectionWhere).$($one.Collection) rule $($rule.Id) user ($sid)"
 
             if (-not $NtAccountName.Contains($sid)) {
-                throw [GpoHammerException]::new("No name lookup result for $sid", 'Precondition', $adr)
+                throw [GpoHammerException]::new(
+                    "No name lookup result for $sid", 'Precondition', $adr, 'applocker.guard-name-lookup', $null)
             }
 
             $known = $NtAccountName[$sid]
 
             if ([string]::IsNullOrEmpty($known)) {
                 $text = "$checkWhere resolves to no account; a declared SID is never removed silently"
-                throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'applocker.unknown-account', $null)
             }
 
             if (-not [string]::Equals($known, $rule.Rule.user.name, [StringComparison]::OrdinalIgnoreCase)) {
                 $text = "$checkWhere is named '$known', the declaration says '$($rule.Rule.user.name)'"
-                throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'applocker.guard-name-differs', $null)
             }
         }
     }

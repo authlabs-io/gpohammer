@@ -47,9 +47,9 @@ $script:FirewallRuleKeyOnlyReason = 'is a key-only record, which GPMC leaves whe
 # Throws a firewall profile refusal.
 $script:FirewallProfileRefuse = {
     [CmdletBinding()]
-    param ([string]$Text, [string]$Category)
+    param ([Parameter(Mandatory)][string]$Code, [string]$Text, [string]$Category)
 
-    throw [GpoHammerException]::new($Text, $Category, $script:FirewallProfileAdr)
+    throw [GpoHammerException]::new($Text, $Category, $script:FirewallProfileAdr, $Code, $null)
 }
 
 # True for a key of the XP-era template the modern editor never writes (decision 557 item 1): any key
@@ -153,20 +153,21 @@ $script:FirewallRead = {
 
         if ($item.Value.StartsWith('**') -or ($item.Value.Length -eq 0 -and -not $keyAlone)) {
             $text = "$named is a Registry.pol instruction or a key alone, which no firewall probe captured"
-            & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+            & $script:FirewallProfileRefuse -Code 'fw.instruction' -Text $text -Category 'Precondition'
         }
 
         if ($parts.Count -eq 0 -and $item.Value -ieq $script:FirewallProfileVersionValue) {
             $version = & $script:FirewallProfileNumber -Record $item
 
             if ($null -eq $version -or $null -ne $versionRecord) {
-                & $script:FirewallProfileRefuse -Text "$named is not one DWORD" -Category 'Precondition'
+                $text = "$named is not one DWORD"
+                & $script:FirewallProfileRefuse -Code 'fw.not-dword' -Text $text -Category 'Precondition'
             }
 
             if ($version -gt $script:FirewallProfileVersion) {
                 $text = "$named is $version, above $($script:FirewallProfileVersion), the newest a probe " +
                 'captured'
-                & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                & $script:FirewallProfileRefuse -Code 'fw.version-newer' -Text $text -Category 'Precondition'
             }
 
             $versionRecord = $item
@@ -185,7 +186,7 @@ $script:FirewallRead = {
             $ipsecRecords.Add($item)
         } else {
             $text = "$named is a firewall setting no probe captured"
-            & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+            & $script:FirewallProfileRefuse -Code 'fw.setting-unknown' -Text $text -Category 'Precondition'
         }
     }
 
@@ -331,29 +332,29 @@ function New-FirewallProfile {
 
     process {
         $profileWhere = "computer.firewall.profiles.$Name"
-        $refuse = {
+        $refuseNew = {
             param ([string]$Problem)
-            & $script:FirewallProfileRefuse -Text "$profileWhere $Problem" -Category 'Schema'
+            & $script:FirewallProfileRefuse -Code 'fw.declared' -Text "$profileWhere $Problem" -Category 'Schema'
         }
         $row = @($script:FirewallProfileData.profiles | Where-Object -Property word -CEQ -Value $Name)
 
         if ($row.Count -ne 1) {
             $words = @($script:FirewallProfileData.profiles.word) -join ', '
             $text = "computer.firewall.profiles has '$Name', not $words"
-            & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+            & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         $map = [System.Collections.IDictionary]
 
         if ($Declaration -isnot $map -or $Declaration.Count -eq 0) {
-            & $refuse 'is not a mapping of settings; leave out a profile with none'
+            & $refuseNew 'is not a mapping of settings; leave out a profile with none'
         }
 
         $known = @($script:FirewallProfileData.profileSettings.word) + 'logging'
 
         foreach ($key in @($Declaration.Keys)) {
             if ($known -cnotcontains [string]$key) {
-                & $refuse "has '$key', which the profile's Properties tab does not have"
+                & $refuseNew "has '$key', which the profile's Properties tab does not have"
             }
         }
 
@@ -372,11 +373,11 @@ function New-FirewallProfile {
             }
 
             if ($null -ne $choices -and ($given -isnot [string] -or $choices -cnotcontains $given)) {
-                & $refuse "has $($settingRow.word) '$given', not $($choices -join ', ')"
+                & $refuseNew "has $($settingRow.word) '$given', not $($choices -join ', ')"
             }
 
             if ($null -eq $choices -and $given -isnot [bool]) {
-                & $refuse "has $($settingRow.word) other than true or false"
+                & $refuseNew "has $($settingRow.word) other than true or false"
             }
 
             $setting[$settingRow.word] = $given
@@ -388,7 +389,7 @@ function New-FirewallProfile {
 
             if ($logging -isnot $map -or $logging.Count -eq 0 -or
                 @($logging.Keys | Where-Object -FilterScript { $loggingWords -cnotcontains $_ }).Count -gt 0) {
-                & $refuse "has logging other than a mapping of $($loggingWords -join ', ')"
+                & $refuseNew "has logging other than a mapping of $($loggingWords -join ', ')"
             }
 
             $setting.logging = [ordered]@{}
@@ -416,7 +417,7 @@ function New-FirewallProfile {
                         'REG_DWORD' { "a size from 1 to $($script:FirewallProfileSizeLimit) KB" }
                         default { 'true or false' }
                     }
-                    & $refuse "has logging.$($loggingRow.word) '$given', not $what"
+                    & $refuseNew "has logging.$($loggingRow.word) '$given', not $what"
                 }
 
                 $setting.logging[$loggingRow.word] = $given
@@ -495,11 +496,12 @@ function Get-FirewallProfile {
 
                 if ($rows.Count -ne 1 -and -not $isBlockAll) {
                     $text = "$readWhere is not a setting of the profile's Properties tab that a probe captured"
-                    & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                    & $script:FirewallProfileRefuse -Code 'fw.profile-setting' -Text $text -Category 'Precondition'
                 }
 
                 if ($numbers.ContainsKey($name) -or $texts.ContainsKey($name)) {
-                    & $script:FirewallProfileRefuse -Text "$readWhere is held twice" -Category 'Precondition'
+                    $text = "$readWhere is held twice"
+                    & $script:FirewallProfileRefuse -Code 'fw.held-twice' -Text $text -Category 'Precondition'
                 }
 
                 if ($isText) {
@@ -507,7 +509,7 @@ function Get-FirewallProfile {
 
                     if ($item.Type -ne 1 -or [string]::IsNullOrEmpty($text)) {
                         $text = "$readWhere is not one REG_SZ string"
-                        & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                        & $script:FirewallProfileRefuse -Code 'fw.not-reg-sz' -Text $text -Category 'Precondition'
                     }
 
                     $texts[$name] = $text
@@ -516,7 +518,7 @@ function Get-FirewallProfile {
 
                     if ($null -eq $number) {
                         $text = "$readWhere is not one DWORD"
-                        & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                        & $script:FirewallProfileRefuse -Code 'fw.not-dword' -Text $text -Category 'Precondition'
                     }
 
                     $numbers[$name] = $number
@@ -532,7 +534,7 @@ function Get-FirewallProfile {
             $refuseNumber = {
                 param ([string]$Value, [uint32]$Number)
                 $text = "$profileWhere holds $Value $Number, which no probe captured"
-                & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                & $script:FirewallProfileRefuse -Code 'fw.number-value' -Text $text -Category 'Precondition'
             }
 
             foreach ($settingRow in $script:FirewallProfileData.profileSettings) {
@@ -565,7 +567,7 @@ function Get-FirewallProfile {
                 if ($blockAll -ne 1 -or $words['inboundConnections'] -cne 'block') {
                     $text = "$profileWhere holds $($script:FirewallProfileData.blockAllValue) $blockAll beside " +
                     "inbound connections '$($words['inboundConnections'])', which no probe captured"
-                    & $script:FirewallProfileRefuse -Text $text -Category 'Precondition'
+                    & $script:FirewallProfileRefuse -Code 'fw.number-value' -Text $text -Category 'Precondition'
                 }
 
                 $words.inboundConnections = 'blockAllConnections'
@@ -1035,7 +1037,7 @@ $script:FirewallDeclaredOther = {
     foreach ($item in (& $script:FirewallClaim -Record $Record).Claimed) {
         $text = "Machine Registry.pol setting '$($item.Key)\$($item.Value)' is under the WindowsFirewall " +
         'key, which computer.firewall owns; declare the profile or rule there'
-        & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+        & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
     }
 }
 
@@ -1142,19 +1144,20 @@ $script:FirewallCheck = {
                 $checkWhere = "$($one.Where).$part ($sid)"
 
                 if (-not $NtAccountName.Contains($sid)) {
-                    throw [GpoHammerException]::new("No name lookup result for $sid", 'Precondition', $adr)
+                    throw [GpoHammerException]::new("No name lookup result for $sid", 'Precondition', $adr,
+                        'fw.declared-sid-lookup', $null)
                 }
 
                 $known = $NtAccountName[$sid]
 
                 if ([string]::IsNullOrEmpty($known)) {
                     $text = "$checkWhere resolves to no account; a declared SID is never removed silently"
-                    throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $adr, 'fw.declared-sid-dead', $null)
                 }
 
                 if (-not [string]::Equals($known, $declaredName, [StringComparison]::OrdinalIgnoreCase)) {
                     $text = "$checkWhere is named '$known', the declaration says '$declaredName'"
-                    throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $adr, 'fw.declared-sid-name', $null)
                 }
             }
         }
@@ -1196,7 +1199,7 @@ $script:FirewallDeclared = {
         if ($block -isnot $map -or $block.Count -eq 0 -or
             @($block.Keys | Where-Object -FilterScript { $known -cnotcontains $_ }).Count -gt 0) {
             $text = "computer.firewall is not a mapping of $($known -join ', '); leave out an empty one"
-            & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+            & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
 
         if ($block.Contains('profiles')) {
@@ -1204,7 +1207,7 @@ $script:FirewallDeclared = {
 
             if ($declaredProfiles -isnot $map -or $declaredProfiles.Count -eq 0) {
                 $text = 'computer.firewall.profiles is not a mapping of profiles; leave out an empty one'
-                & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             $words = @($script:FirewallProfileData.profiles.word)
@@ -1233,7 +1236,7 @@ $script:FirewallDeclared = {
 
             if ($declaredRules -isnot [System.Collections.IList] -or $declaredRules.Count -eq 0) {
                 $text = "computer.firewall.$listName is not a list of rules; leave out an empty one"
-                & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             foreach ($entry in $declaredRules) {
@@ -1245,7 +1248,7 @@ $script:FirewallDeclared = {
                 if ($twice.Count -gt 0) {
                     $text = "computer.firewall.$listName lists rule '$($one.Name)' twice; GPOHammer " +
                     'matches a rule by its content'
-                    & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                    & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
                 }
 
                 $rules.Add($one)
@@ -1262,7 +1265,7 @@ $script:FirewallDeclared = {
             if ($declaredConsec -isnot [System.Collections.IList] -or $declaredConsec.Count -eq 0) {
                 $text = 'computer.firewall.connectionSecurityRules is not a list of rules; ' +
                 'leave out an empty one'
-                & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             foreach ($entry in $declaredConsec) {
@@ -1273,7 +1276,7 @@ $script:FirewallDeclared = {
                     $text = "computer.firewall.connectionSecurityRules lists rule '$($one.Name)' twice; " +
                     'GPOHammer ' +
                     'matches a rule by its content'
-                    & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                    & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
                 }
 
                 $consec.Add($one)
@@ -1285,7 +1288,7 @@ $script:FirewallDeclared = {
 
             if ($declaredMainMode -isnot [System.Collections.IList] -or $declaredMainMode.Count -eq 0) {
                 $text = 'computer.firewall.mainModeRules is not a list of rules; leave out an empty one'
-                & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
             }
 
             foreach ($entry in $declaredMainMode) {
@@ -1294,7 +1297,7 @@ $script:FirewallDeclared = {
                 if (@($mainMode | Where-Object -FilterScript { $_.Meaning -ceq $one.Meaning }).Count -gt 0) {
                     $text = "computer.firewall.mainModeRules lists rule '$($one.Name)' twice; GPOHammer " +
                     'matches a rule by its content'
-                    & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+                    & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
                 }
 
                 $mainMode.Add($one)
@@ -1315,7 +1318,7 @@ $script:FirewallDeclared = {
             $text = 'computer.firewall.ipsecSettings.defaults.dataProtection holds nullEncapsulation and rule ' +
             "'$($tunnelRule[0].Name)' is a tunnel; GPMC warns Null encapsulation does not work in tunnel mode " +
             '(probe-ipsec-08)'
-            & $script:FirewallProfileRefuse -Text $text -Category 'Schema'
+            & $script:FirewallProfileRefuse -Code 'fw.declared' -Text $text -Category 'Schema'
         }
     }
 

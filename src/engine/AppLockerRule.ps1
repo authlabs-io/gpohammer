@@ -165,7 +165,8 @@ $script:AppLockerRuleBuild = {
     $ruleCategory = $Category
     $refuseRule = {
         param ([string]$Problem)
-        throw [GpoHammerException]::new("$ruleWhere $Problem", $ruleCategory, $script:AppLockerRuleAdr)
+        throw [GpoHammerException]::new(
+            "$ruleWhere $Problem", $ruleCategory, $script:AppLockerRuleAdr, 'applocker.declared', $null)
     }
     $isText = { param ([object]$Text, [bool]$Empty) $Text -is [string] -and ($Empty -or $Text.Length -gt 0) }
 
@@ -517,13 +518,14 @@ function Get-AppLockerRule {
     process {
         $recordWhere = "AppLocker rule '$($Record.Key)\$($Record.Value)'"
         $refuseRecord = {
-            param ([string]$Problem)
-            throw [GpoHammerException]::new("$recordWhere $Problem", 'Precondition', $script:AppLockerRuleAdr)
+            param ([string]$Problem, [Parameter(Mandatory)][string]$Code)
+            $held = "$recordWhere $Problem"
+            throw [GpoHammerException]::new($held, 'Precondition', $script:AppLockerRuleAdr, $Code, $null)
         }
         $text = if ($Record.Type -eq 1) { & $script:AdmxDataString -Data ([byte[]]$Record.Data) } else { $null }
 
         if ($null -eq $text) {
-            & $refuseRecord 'is not one REG_SZ string'
+            & $refuseRecord 'is not one REG_SZ string' -Code 'applocker.malformed-value'
         }
 
         $body = if ($text.EndsWith("`r`n")) { $text.Substring(0, $text.Length - 2) } else { $text }
@@ -540,7 +542,8 @@ function Get-AppLockerRule {
             $document.Load($reader)
         } catch [System.Xml.XmlException] {
             $message = "$recordWhere is not well-formed XML: $($_.Exception.Message)"
-            throw [GpoHammerException]::new($message, 'Precondition', $script:AppLockerRuleAdr, $_.Exception)
+            throw [GpoHammerException]::new(
+                $message, 'Precondition', $script:AppLockerRuleAdr, 'applocker.xml-malformed', $_.Exception)
         } finally {
             $reader.Dispose()
         }
@@ -554,7 +557,7 @@ function Get-AppLockerRule {
             foreach ($one in $Element.get_Attributes()) {
                 if ($Name -cnotcontains $one.get_Name()) {
                     & $refuseRecord ("has attribute $($one.get_Name()) on $($Element.get_Name()), which no " +
-                        'probe captured')
+                        'probe captured') -Code 'applocker.uncaptured'
                 }
 
                 $found[$one.get_Name()] = $one.get_Value()
@@ -562,7 +565,8 @@ function Get-AppLockerRule {
 
             foreach ($one in $Name) {
                 if (-not $found.Contains($one)) {
-                    & $refuseRecord "has no attribute $one on $($Element.get_Name())"
+                    $shown = "has no attribute $one on $($Element.get_Name())"
+                    & $refuseRecord $shown -Code 'applocker.malformed-value'
                 }
             }
 
@@ -577,7 +581,8 @@ function Get-AppLockerRule {
                 if ($kind -eq [System.Xml.XmlNodeType]::Element) {
                     $child
                 } elseif ($kind -ne [System.Xml.XmlNodeType]::Whitespace) {
-                    & $refuseRecord "holds a $kind node in $($Node.get_Name()), which no probe captured"
+                    $shown = "holds a $kind node in $($Node.get_Name()), which no probe captured"
+                    & $refuseRecord $shown -Code 'applocker.uncaptured'
                 }
             }
         }
@@ -589,7 +594,8 @@ function Get-AppLockerRule {
 
             if ($range.Count -ne 1 -or $range[0].get_Name() -cne 'BinaryVersionRange' -or
                 @(& $childrenOf -Node $range[0]).Count -gt 0) {
-                & $refuseRecord 'has a publisher condition without exactly one BinaryVersionRange'
+                $shown = 'has a publisher condition without exactly one BinaryVersionRange'
+                & $refuseRecord $shown -Code 'applocker.malformed-value'
             }
 
             $section = & $attributesOf -Element $range[0] -Name $script:AppLockerRuleRangeAttribute
@@ -606,19 +612,22 @@ function Get-AppLockerRule {
 
             foreach ($file in @(& $childrenOf -Node $Element)) {
                 if ($file.get_Name() -cne 'FileHash' -or @(& $childrenOf -Node $file).Count -gt 0) {
-                    & $refuseRecord "has $($file.get_Name()) in a hash condition, which no probe captured"
+                    $shown = "has $($file.get_Name()) in a hash condition, which no probe captured"
+                    & $refuseRecord $shown -Code 'applocker.uncaptured'
                 }
 
                 $hash = & $attributesOf -Element $file -Name $script:AppLockerRuleHashAttribute
 
                 if ($hash['Type'] -cne $script:AppLockerRuleHashType) {
-                    & $refuseRecord ("has hash type '$($hash['Type'])'; only SHA256 was captured")
+                    $shown = ("has hash type '$($hash['Type'])'; only SHA256 was captured")
+                    & $refuseRecord $shown -Code 'applocker.uncaptured'
                 }
 
                 $length = [long]0
 
                 if (-not [long]::TryParse($hash['SourceFileLength'], [ref]$length)) {
-                    & $refuseRecord "has SourceFileLength '$($hash['SourceFileLength'])', not a number"
+                    $shown = "has SourceFileLength '$($hash['SourceFileLength'])', not a number"
+                    & $refuseRecord $shown -Code 'applocker.malformed-value'
                 }
 
                 [ordered]@{
@@ -632,7 +641,8 @@ function Get-AppLockerRule {
             param ([System.Xml.XmlElement]$Element)
 
             if (@(& $childrenOf -Node $Element).Count -gt 0) {
-                & $refuseRecord 'has a path condition holding elements, which no probe captured'
+                $shown = 'has a path condition holding elements, which no probe captured'
+                & $refuseRecord $shown -Code 'applocker.uncaptured'
             }
 
             (& $attributesOf -Element $Element -Name @('Path'))['Path']
@@ -644,7 +654,7 @@ function Get-AppLockerRule {
 
         if ($condition.Count -ne 1) {
             $elements = @($script:AppLockerRuleElement.Values) -join ', '
-            & $refuseRecord "is a $($root.get_Name()) element, not one of $elements"
+            & $refuseRecord "is a $($root.get_Name()) element, not one of $elements" -Code 'applocker.uncaptured'
         }
 
         $condition = $condition[0]
@@ -657,7 +667,7 @@ function Get-AppLockerRule {
 
         if (-not $shapeOk) {
             & $refuseRecord ("holds $($names -join ', '), not Conditions and, beside a path or publisher, " +
-                'Exceptions')
+                'Exceptions') -Code 'applocker.malformed-value'
         }
 
         $conditionElement = @(& $childrenOf -Node $parts[0])
@@ -668,20 +678,22 @@ function Get-AppLockerRule {
         }
 
         if ($conditionElement.Count -ne 1 -or $conditionElement[0].get_Name() -cne $wanted[$condition]) {
-            & $refuseRecord "has conditions other than one $($wanted[$condition])"
+            $shown = "has conditions other than one $($wanted[$condition])"
+            & $refuseRecord $shown -Code 'applocker.malformed-value'
         }
 
         $actionWord = @($script:AppLockerRuleAction.Keys |
                 Where-Object -FilterScript { $script:AppLockerRuleAction[$_] -ceq $attribute['Action'] })
 
         if ($actionWord.Count -ne 1) {
-            & $refuseRecord "has Action '$($attribute['Action'])', not Allow or Deny"
+            $shown = "has Action '$($attribute['Action'])', not Allow or Deny"
+            & $refuseRecord $shown -Code 'applocker.malformed-value'
         }
 
         $keyId = $Record.Key.Substring($Record.Key.LastIndexOf('\') + 1)
 
         if (-not [string]::Equals($keyId, $attribute['Id'], [StringComparison]::OrdinalIgnoreCase)) {
-            & $refuseRecord "has Id '$($attribute['Id'])', not its key's"
+            & $refuseRecord "has Id '$($attribute['Id'])', not its key's" -Code 'applocker.malformed-value'
         }
 
         $sid = $attribute['UserOrGroupSid'].ToUpperInvariant()
@@ -718,7 +730,10 @@ function Get-AppLockerRule {
                             $exceptionHashes.Add($hash)
                         }
                     }
-                    default { & $refuseRecord "has exception $($one.get_Name()), which no probe captured" }
+                    default {
+                        $shown = "has exception $($one.get_Name()), which no probe captured"
+                        & $refuseRecord $shown -Code 'applocker.uncaptured'
+                    }
                 }
             }
 

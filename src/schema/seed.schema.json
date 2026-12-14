@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gpohammer:schema:seed:1",
+  "title": "GPOHammer seed file",
+  "description": "The file a seed is made from (kind: seed, project decision 583): gpos, GPO blueprint import requests, and linkOrders, link orders on OUs. This schema checks the outer shape only. Get-SeedFile checks each entry against the schema of the file it becomes: a gpos entry against gpo-blueprint-import.schema.json, a linkOrders entry against gpohammer.schema.json, each with its kind added (decision 584 item 7).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "gpos"],
+  "properties": {
+    "kind": {
+      "description": "Marks the file as a seed file.",
+      "const": "seed"
+    },
+    "gpos": {
+      "description": "The GPOs to make: each entry is a GPO blueprint import request without its kind.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "object" }
+    },
+    "linkOrders": {
+      "description": "Where the GPOs are linked: each entry is a link order without its kind, on an OU.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scope"],
+        "properties": {
+          "scope": {
+            "description": "an OU's distinguished name (a seed links only OUs: the domain root and a site are linked after seeding)",
+            "type": "string",
+            "pattern": "^[Oo][Uu]="
+          }
+        }
+      }
+    }
+  }
+}

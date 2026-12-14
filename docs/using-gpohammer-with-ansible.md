@@ -25,7 +25,9 @@ On the Ansible controller:
 
 - The `ansible.windows` collection: `ansible-galaxy collection install ansible.windows`.
 - A clone of this repository. It carries everything GPOHammer needs, `powershell-yaml` 0.4.12
-  included, so nothing comes from the PowerShell Gallery.
+  included, so nothing comes from the PowerShell Gallery. [Seed a new domain](#seed-a-new-domain)
+  needs a version after 0.9.12: release 0.9.12 has no `Requirements` or `Seed` mode. Until a
+  later release, use a clone of `main`.
 - A policy folder for the target domain. Make it by importing that domain, or by importing
   blueprints into it (see [GPO blueprints](blueprints.md)).
 
@@ -221,9 +223,9 @@ repository, so apply's clean-tree gate does not apply. If the folder's settings 
   not see the new `PATH`.
 - **Always `pwsh -File`, never `pwsh -Command`,** for plan and apply. `-Command` turns every exit
   code into 0 or 1, so drift looks like a failure and a refusal looks like success.
-- **Groups first, blueprints second.** If you built your policy folder from blueprints, the groups
-  their placeholders name must exist in the domain before apply. Create them with the
-  `microsoft.ad.group` module earlier in the play.
+- **The domain must hold what the policy names.** The OUs of the link orders and the groups of the
+  blueprints' placeholders must exist before apply. Do not keep a list of them by hand. Ask
+  `-Mode Requirements` what is missing. See [Seed a new domain](#seed-a-new-domain).
 - **`installer/install.ps1` is not for this.** It installs from an extracted release zip (with the
   Studio and a Start menu shortcut), not from a copy of the repository.
 
@@ -279,6 +281,227 @@ site by distinguished name, parents before children. `Import-ScopesFile` writes 
 - **An OU name with an escaped comma** (`OU=Sales\, EMEA`) breaks the split. Make that OU with
   its own task.
 - **`state: present` changes nothing** for an OU that already exists, so a re-run is safe.
+
+## Seed a new domain
+
+A lab you rebuild from nothing starts with an empty policy folder. You can seed that folder from
+blueprints and link orders in one run. You keep no list of OUs and groups by hand.
+GPOHammer never makes an OU, group, user or computer. It tells you which are missing, and your
+play makes them.
+
+The pipeline has two parts. Git holds the blueprints and a seed file template. The lab's domain
+controller holds the policy folder.
+
+### Write the seed file
+
+You do not write the seed file by hand. Run `New-SeedFile` once on a folder of blueprints. It
+writes a starter seed file with one `gpos:` entry for each blueprint.
+
+```powershell
+New-SeedFile -BlueprintPath .\blueprints -Destination .\lab\seed.yaml
+```
+
+Rename the result to `seed.yaml.j2` and commit it. The play renders it on each run. Do not run
+`New-SeedFile` in the pipeline. It has no CLI mode.
+
+`New-SeedFile` reads the `*.yaml` files in the folder, not its subfolders. The folder name and each
+file name may hold only letters, digits, `.`, `_` and `-`. Otherwise it refuses and lists each
+fault. It never overwrites `-Destination`. Under `-WhatIf` it writes nothing. Keep the blueprints
+folder beside `policy/`, because each `blueprint:` path starts with the folder name.
+
+Above each placeholder, comments copy the blueprint's header: its value, its description and
+where it appears. A placeholder becomes one of these:
+
+| The header holds | The starter file holds |
+|---|---|
+| A group, user or computer name with no domain | The name, copied as it is |
+| A name with another domain in front | `{{ }}` variable, shared by each blueprint that names it |
+| A redacted hint such as `<group>` | `{{ }}` variable of that blueprint |
+| A value | `{{ }}` variable of that blueprint |
+| A certificate | Two `{{ }}` variables, `_file` and `_thumbprint` |
+
+A bare name means the domain that the seed runs in. One file therefore serves any number of
+domains. If a blueprint name holds `${value01}`, `New-SeedFile` puts that value's variable in its
+place.
+
+Values are not shared between blueprints. Equal values are often chance, such as `03:00`.
+
+```yaml
+kind: seed
+gpos:
+  - blueprint: 'blueprints/workstation-baseline.yaml'
+    name: 'Workstation Baseline'
+    placeholders:
+      # Header: Workstation-Admins
+      group01: 'Workstation-Admins'
+      # Header: FABRIKAM\Domain Admins
+      group02: '{{ group_fabrikam_domain_admins }}'
+      # Header: <group>
+      group03: '{{ workstation_baseline_group03 }}'
+      # Header: pool.ntp.org
+      value01: '{{ workstation_baseline_value01 }}'
+linkOrders: []
+```
+
+Give each `{{ }}` variable a value in the inventory. You can also write a literal in its place,
+such as `value01: 'pool.ntp.org'`. Seed refuses a file that still holds `{{`, so an unfilled
+variable fails the run.
+
+The file ends with `linkOrders: []` and a commented example. Edit it when the GPOs are right.
+
+### The seed file
+
+The seed file lists the GPOs to import and the link orders to write. It has `kind: seed` and two
+lists:
+
+```yaml
+kind: seed
+gpos:
+  - blueprint: blueprints/workstation-baseline.yaml
+    name: Workstation Baseline
+    placeholders:
+      group01: LAB\lab-Workstation-Admins
+linkOrders:
+  - scope: OU=Workstations,${domainDn}
+    blockInheritance: false
+    links:
+      - { gpo: workstation-baseline, enabled: true, noOverride: false }
+```
+
+- Each `gpos:` entry is a [blueprint import request](blueprints.md#requests-blueprints-through-a-pull-request).
+  The `blueprint:` path is relative to the folder that holds `policy/`.
+- Each `linkOrders:` entry is a link order. Its scope must be an OU. Seed refuses a domain root
+  or a site. You link those GPOs after seeding, by the usual means.
+- Each `gpo:` in a link must be the definition name of a GPO that this seed makes.
+- Every placeholder that a blueprint uses needs a value in the seed file. GPOHammer does not use
+  the blueprint's header. The three reserved names (`domainNetBios`, `domainDns` and `domainDn`)
+  come from the domain.
+- A seed file may use the three reserved names, such as `${domainDn}`. Requirements and Seed fill
+  them in each scope and each text value. They use the domain that Seed runs in.
+- GPOHammer refuses a value that still holds `{{` or an unknown `${...}`. Render the file first.
+
+### The play
+
+Use an Ansible `template` task to make the seed file from your inventory variables. Then run
+these steps in order:
+
+1. `-Mode Requirements` lists what the domain lacks. It exits 2 if only creatable items are
+   missing.
+2. `microsoft.ad.ou` and `microsoft.ad.group` make those items.
+3. `-Mode Requirements` runs again and exits 0.
+4. `-Mode Seed` writes the definitions and link orders.
+5. Plan exits 2, apply exits 0, and a second plan exits 0.
+
+```yaml
+    - name: Render the seed file
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/lab/seed.yaml.j2"
+        dest: 'C:\GPOHammer-lab\seed.yaml'
+
+    - name: What does the domain lack?
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Requirements -Path "{{ policy_path }}" -SeedFile 'C:\GPOHammer-lab\seed.yaml' -Output Json
+      register: needs
+      failed_when: needs.rc not in [0, 2]
+      changed_when: false
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
+
+    - name: Make each missing OU
+      microsoft.ad.ou:
+        name: "{{ item.Name.split(',')[0][3:] }}"
+        path: "{{ item.Name.split(',', 1)[1] }}"
+        state: present
+      loop: >-
+        {{ (needs.stdout | from_json).Requirement
+           | selectattr('State', 'eq', 'Creatable')
+           | selectattr('Kind', 'eq', 'OrganizationalUnit') | list }}
+
+    - name: Make each missing group
+      microsoft.ad.group:
+        name: "{{ item.Name.split('\\')[1] }}"
+        scope: global
+        path: "{{ lab_group_ou }}"
+        state: present
+      loop: >-
+        {{ (needs.stdout | from_json).Requirement
+           | selectattr('State', 'eq', 'Creatable')
+           | selectattr('Kind', 'eq', 'Group') | list }}
+
+    - name: Check again. Nothing may be missing now.
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Requirements -Path "{{ policy_path }}" -SeedFile 'C:\GPOHammer-lab\seed.yaml' -Output Json
+      changed_when: false
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
+
+    - name: Seed the policy folder
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Seed -Path "{{ policy_path }}" -SeedFile 'C:\GPOHammer-lab\seed.yaml' -Output Json
+      register: seed
+      changed_when: (seed.stdout | from_json).Outcome == 'Seeded'
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
+```
+
+Two labs can use one template. Each lab needs only its own names in the inventory. The bare names
+and `${domainDn}` follow the domain that Seed runs in. You need no file for each lab.
+
+Put these tasks in place of the task "Copy the policy folder". Then keep the Plan, Apply and
+second Plan tasks.
+
+- **Keep the list's order.** The `microsoft.ad` tasks make an OU only if its parent exists.
+  Requirements also lists each missing parent of an OU that it lists, and it puts each parent
+  before its children. A seed file scope `OU=Laptops,OU=Workstations,${domainDn}` in a new
+  domain gives two items: first `OU=Workstations`, then `OU=Laptops`. A parent that exists is
+  not in the list.
+- **A missing parent has the `NamedBy` of its child**, unless something names the parent too.
+- **An OU name with an escaped comma** (`OU=Sales\, EMEA`) breaks the split in the task "Make
+  each missing OU". Requirements reads it correctly. Make that OU with its own task.
+- **`state: present` changes nothing** for an OU that already exists, so a re-run is safe.
+
+The `Requirement` list in the JSON holds `Kind`, `Name`, `NamedBy` and `State` for each item.
+`State` is `Present`, `Creatable` or `NotCreatable`. The play makes only the `Creatable` items.
+Requirements marks only two kinds as creatable:
+
+- An OU under this domain's own head, and each missing parent OU of it.
+- A group of this domain that a placeholder names.
+
+A missing user, computer, site or domain-head scope is `NotCreatable`. So are a group and an OU of
+another domain. Requirements exits 4 for each of these. It lists no parent of an OU in another
+domain, and no parent that is a container (`CN=Computers`): a domain has its containers already.
+
+### Where the folder lives
+
+The policy folder lives on a domain controller of the lab domain, in `folder` working mode. Do
+not copy it from git. Git holds the blueprints and the seed file template only. It never holds
+`bindings.yaml` or the seed record, so a rebuilt lab starts from an empty folder and no binding
+names a GPO that is gone.
+
+### A re-run
+
+Seed writes only into a folder that holds no GPO definition. It also writes the seed record,
+`policy/blueprint-seed.yaml`, with the definitions. A second run finds the record and changes
+nothing. It exits 0 with the outcome `AlreadySeeded`, and lists what the record holds. A changed
+blueprint or seed file has no effect on a seeded folder.
+
+Seed refuses (exit 4) in these cases:
+
+- The folder holds definitions and no seed record. To add one blueprint to such a folder, use
+  `Import-GpoBlueprint`. See [Import a blueprint](blueprints.md#import-a-blueprint).
+- The seed record names another domain's SID. The folder outlived its domain. Clear the folder
+  yourself. GPOHammer never clears a folder.
+- Any entry of the seed file fails. Seed lists every failure and writes nothing.
+
+After seeding, the folder is an ordinary policy folder. You change it with the Studio, with edits
+to a definition, or with plan and apply. Those changes never go back into the blueprints. For a
+new seed, update the blueprints and rebuild the domain.
 
 ## Offline hosts
 

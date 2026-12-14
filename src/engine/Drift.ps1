@@ -901,9 +901,9 @@ function Get-ReferenceGpo {
         .DESCRIPTION
             Emits one GpoHammer.ReferenceGpo per GPO definition with a reference block (decision 572),
             by definition name, ordinally: Definition, Name (the display name as found), Kind (refused
-            or chosen), Note (the declared note, or null), Part (a refused one's parts: Part, At and
-            Reason), Computer and User (the declared version halves), Date and By (when and by which
-            version a refused one was refused, else null) and Notice, each a Code and its Text:
+            or chosen), Note (the declared note, or null), Part (a refused one's parts: Part, At,
+            Reason and Code), Computer and User (the declared version halves), Date and By (when and by
+            which version a refused one was refused, else null) and Notice, each a Code and its Text:
               ChangedSinceReferenced  the GPO's version in the domain differs from the declared one;
               NewerVersionMayRead     a refused one, and the module's version is newer than By;
               WmiFilterChanged        the filter the GPO points at differs from the declared one;
@@ -1010,6 +1010,7 @@ function Get-ReferenceGpo {
                             Part   = [string]$part['part']
                             At     = [string]$part['at']
                             Reason = [string]$part['reason']
+                            Code   = [string]$part['code']
                         }
                     })
             }

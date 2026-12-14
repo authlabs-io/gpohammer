@@ -374,6 +374,67 @@ $script:ValidationError = {
     }
 }
 
+# The principals and scopes a declaration set names, the one collector validate and Get-Requirement
+# share (decision 584 item 4): Sid, every SID the definitions declare; AccountName, every account a
+# scheduled task names; LinkOrderScope, each link order's scope; each ordinal-sorted and distinct; and
+# TargetPlace, each preference target's OU or site as a place { Kind, Name, Label }, as declared.
+$script:ValidationNamed = {
+    [CmdletBinding()]
+    param ([object]$Set)
+
+    $ordinal = [System.StringComparer]::Ordinal
+    $sidSet = [System.Collections.Generic.SortedSet[string]]::new($ordinal)
+    $accountSet = [System.Collections.Generic.SortedSet[string]]::new($ordinal)
+    $scopeSet = [System.Collections.Generic.SortedSet[string]]::new($ordinal)
+    $places = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($definition in $Set.Gpo.Values) {
+        $content = $definition.Content
+
+        foreach ($sid in @(& $script:ValidationSid -Node $content)) {
+            $null = $sidSet.Add($sid)
+        }
+
+        $declared = @(
+            & $script:PreferenceTargetDeclaredSid -Content $content
+            & $script:PreferenceLocalGroupDeclaredSid -Content $content
+            & $script:AuditDeclaredSid -Content $content
+            & $script:RedirectedFolderDeclaredSid -Content $content
+            & $script:FirewallDeclaredSid -Content $content
+            & $script:RuleCollectionDeclaredSid -Content $content
+        )
+
+        foreach ($principal in $declared) {
+            if (-not [string]::IsNullOrEmpty($principal)) {
+                $null = $sidSet.Add([string]$principal)
+            }
+        }
+
+        foreach ($account in @(& $script:PreferenceScheduledTaskDeclaredAccount -Content $content)) {
+            if (-not [string]::IsNullOrEmpty($account)) {
+                $null = $accountSet.Add([string]$account)
+            }
+        }
+
+        foreach ($place in @(& $script:PreferenceTargetDeclaredScope -Content $content)) {
+            $places.Add($place)
+        }
+    }
+
+    foreach ($linkOrder in $Set.LinkOrder.Values) {
+        if ($linkOrder.Content['scope'] -is [string]) {
+            $null = $scopeSet.Add($linkOrder.Content['scope'])
+        }
+    }
+
+    [pscustomobject]@{
+        Sid            = [string[]]@($sidSet)
+        AccountName    = [string[]]@($accountSet)
+        LinkOrderScope = [string[]]@($scopeSet)
+        TargetPlace    = $places.ToArray()
+    }
+}
+
 # What only plan can check (decisions 262, 390): every principal, scope and bound GUID the set
 # names, and with no central store copy every ADMX policy, each { Kind, Count, Subject }.
 $script:ValidationLeft = {
@@ -386,32 +447,22 @@ $script:ValidationLeft = {
         $byKind[$kind] = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
     }
 
+    $named = & $script:ValidationNamed -Set $Set
+
+    foreach ($principal in @($named.Sid) + @($named.AccountName)) {
+        $null = $byKind['principal'].Add($principal)
+    }
+
+    foreach ($scopeName in $named.LinkOrderScope) {
+        $null = $byKind['scope'].Add($scopeName)
+    }
+
+    foreach ($place in $named.TargetPlace) {
+        $null = $byKind['scope'].Add($place.Name)
+    }
+
     foreach ($definition in $Set.Gpo.Values) {
         $content = $definition.Content
-
-        foreach ($sid in @(& $script:ValidationSid -Node $content)) {
-            $null = $byKind['principal'].Add($sid)
-        }
-
-        $declared = @(
-            & $script:PreferenceTargetDeclaredSid -Content $content
-            & $script:PreferenceLocalGroupDeclaredSid -Content $content
-            & $script:AuditDeclaredSid -Content $content
-            & $script:RedirectedFolderDeclaredSid -Content $content
-            & $script:FirewallDeclaredSid -Content $content
-            & $script:RuleCollectionDeclaredSid -Content $content
-            & $script:PreferenceScheduledTaskDeclaredAccount -Content $content
-        )
-
-        foreach ($principal in $declared) {
-            if (-not [string]::IsNullOrEmpty($principal)) {
-                $null = $byKind['principal'].Add([string]$principal)
-            }
-        }
-
-        foreach ($place in @(& $script:PreferenceTargetDeclaredScope -Content $content)) {
-            $null = $byKind['scope'].Add($place.Name)
-        }
 
         foreach ($side in 'computer', 'user') {
             $block = if ($content.Contains($side)) { $content[$side] } else { $null }
@@ -428,12 +479,6 @@ $script:ValidationLeft = {
                     }
                 }
             }
-        }
-    }
-
-    foreach ($linkOrder in $Set.LinkOrder.Values) {
-        if ($linkOrder.Content['scope'] -is [string]) {
-            $null = $byKind['scope'].Add($linkOrder.Content['scope'])
         }
     }
 

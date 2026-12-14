@@ -43,17 +43,18 @@ $script:FirewallRuleStringPair = {
 
     if (-not $script:FirewallRuleStringKnown[$Kind].Contains($Name)) {
         $text = "$Where holds the field '$Name', which no probe captured"
-        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr)
+        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr, 'fw.field-unknown', $null)
     }
 
     if ($Value.Length -eq 0 -and $script:FirewallRuleStringEmpty[$Kind] -cnotcontains $Name) {
         $text = "$Where holds the field '$Name' with no value, which no probe captured"
-        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr)
+        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr, 'fw.field-empty', $null)
     }
 
     if ($Value.Contains('|') -or $Value.IndexOfAny([char[]]@([char]0, "`r", "`n")) -ge 0) {
         $text = "$Where would not read back: the field '$Name' holds a '|', a null or a line break"
-        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr)
+        throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr,
+            'fw.guard-field-text', $null)
     }
 
     [pscustomobject]@{ PSTypeName = 'GpoHammer.FirewallRuleStringField'; Name = $Name; Value = $Value }
@@ -114,12 +115,14 @@ function Get-FirewallRuleString {
 
         if ($parts.Count -lt 2 -or $parts[0] -cnotmatch $script:FirewallRuleStringVersionPattern) {
             $message = "$where does not start with a version (v2.33|)"
-            throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr,
+                'fw.string-version', $null)
         }
 
         if ($parts[-1].Length -ne 0) {
             $message = "$where does not end with '|'"
-            throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr)
+            throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr,
+                'fw.string-end', $null)
         }
 
         $fields = for ($index = 1; $index -lt $parts.Count - 1; $index++) {
@@ -128,7 +131,8 @@ function Get-FirewallRuleString {
 
             if ($at -lt 1) {
                 $message = "$where holds '$pair', which is not a Field=Value pair"
-                throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr)
+                throw [GpoHammerException]::new($message, 'Codec', $script:FirewallRuleStringAdr,
+                    'fw.string-pair', $null)
             }
 
             $value = $pair.Substring($at + 1)
@@ -190,7 +194,8 @@ function Set-FirewallRuleString {
 
         if ($version -cnotmatch $script:FirewallRuleStringVersionPattern) {
             $text = "Firewall rule string version '$version' is not of the form v2.33"
-            throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:FirewallRuleStringAdr,
+                'fw.guard-version-text', $null)
         }
 
         $text = [System.Text.StringBuilder]::new($version + '|')

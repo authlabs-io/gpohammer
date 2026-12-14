@@ -24,11 +24,18 @@ $script:GpoHammerAdr = 'docs/adr/0006-output-and-errors.md'
 
 # ADR-0006 rule 7: each outcome's exit code. Changing one is an ADR-level change.
 $script:GpoHammerExitCode = @{
-    NoDrift      = 0
-    Drift        = 2
-    Applied      = 0
-    PartialApply = 5
-    Refused      = 4
+    NoDrift       = 0
+    Drift         = 2
+    Applied       = 0
+    PartialApply  = 5
+    Refused       = 4
+    # Get-Requirement's outcomes (decision 584 item 2); Refused is the same 4.
+    Met           = 0
+    Creatable     = 2
+    Unmet         = 4
+    # Seed (decision 584 item 2).
+    Seeded        = 0
+    AlreadySeeded = 0
 }
 
 # A GPO's content parts (ADR-0005), which New-GroupPolicyTemplate renders; 'file' is a Registry.pol

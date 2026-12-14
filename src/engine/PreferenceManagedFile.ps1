@@ -333,16 +333,18 @@ function Get-PreferenceManagedFile {
 
         if ($PreferenceFile.Type -cne $script:PreferenceManagedFileType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Files file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceManagedFileAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceManagedFileAdr,
+                'filecopy.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
             $where = "$file managed file $($item.Position)"
             $node = $item.Node
             $refuse = {
-                param ([string]$Text)
+                param ([string]$Text, [Parameter(Mandatory)][string]$Code)
 
-                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceManagedFileAdr)
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceManagedFileAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -352,20 +354,22 @@ function Get-PreferenceManagedFile {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceManagedFileAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no managed file captured has"
+                    & $refuse -Code 'filecopy.item-attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no managed file captured has")
                 }
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no managed file captured has"
+                    & $refuse -Code 'filecopy.item-child' -Text (
+                        "holds a '$($child.Name)', which no managed file captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text (
+                & $refuse -Code 'filecopy.properties-count' -Text (
                     "has $($properties.Count) Properties elements; every managed file captured has one")
             }
 
@@ -373,18 +377,20 @@ function Get-PreferenceManagedFile {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceManagedFileProperty) {
-                    & $refuse -Text (
+                    & $refuse -Code 'filecopy.properties-attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which no managed file captured has")
                 }
             }
 
             if (@($held.Child).Count -gt 0) {
-                & $refuse -Text "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write"
+                & $refuse -Code 'filecopy.properties-child' -Text (
+                    "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write")
             }
 
             foreach ($name in 'action', 'targetPath', 'readOnly', 'archive', 'hidden') {
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $refuse -Text "has no Properties attribute '$name'; every managed file captured has it"
+                    & $refuse -Code 'filecopy.properties-missing' -Text (
+                        "has no Properties attribute '$name'; every managed file captured has it")
                 }
             }
 
@@ -392,28 +398,29 @@ function Get-PreferenceManagedFile {
             $action = @($script:PreferenceManagedFileAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not C, R, U or D"
+                & $refuse -Code 'filecopy.action' -Text "has action '$code', which is not C, R, U or D"
             }
 
             $action = $action[0]
             $isDelete = $action.Name -ceq 'delete'
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every managed file captured has one'
+                & $refuse -Code 'filecopy.image' -Text 'has no image; every managed file captured has one'
             }
 
             $source = & $value -Of $held -Name 'fromPath'
             $target = & $value -Of $held -Name 'targetPath'
 
             if ($isDelete -and $null -ne $source) {
-                & $refuse -Text "is a delete with fromPath '$source'; GPMC writes none for Delete"
+                & $refuse -Code 'filecopy.action-field' -Text (
+                    "is a delete with fromPath '$source'; GPMC writes none for Delete")
             }
 
             if (-not $isDelete -and [string]::IsNullOrEmpty($source)) {
-                & $refuse -Text "has no fromPath; GPMC writes one for action $code"
+                & $refuse -Code 'filecopy.action-field' -Text "has no fromPath; GPMC writes one for action $code"
             }
 
             if ($target.Length -eq 0) {
-                & $refuse -Text 'has an empty targetPath'
+                & $refuse -Code 'filecopy.target-path' -Text 'has an empty targetPath'
             }
 
             $flags = @{}
@@ -422,7 +429,7 @@ function Get-PreferenceManagedFile {
                 $written = & $value -Of $held -Name $name
 
                 if ($null -ne $written -and $written -cnotin '0', '1') {
-                    & $refuse -Text "has $name '$written', which is not 0 or 1"
+                    & $refuse -Code 'filecopy.flag' -Text "has $name '$written', which is not 0 or 1"
                 }
 
                 $flags[$name] = $written -ceq '1'
@@ -434,7 +441,8 @@ function Get-PreferenceManagedFile {
                 $written = & $value -Of $node -Name $name
 
                 if ($written -cne $leaf) {
-                    & $refuse -Text "has $name '$written'; GPMC writes '$leaf', the target path's last part"
+                    & $refuse -Code 'filecopy.leaf' -Text (
+                        "has $name '$written'; GPMC writes '$leaf', the target path's last part")
                 }
             }
 
@@ -540,29 +548,30 @@ function New-PreferenceManagedFile {
 
     process {
         $part = $script:PreferenceManagedFilePart[$Side]
-        $refuse = {
+        $reject = {
             param ([string]$Text)
 
             $at = "$part[$Position]"
-            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceManagedFileAdr)
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceManagedFileAdr,
+                'filecopy.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceManagedFileField) {
-                & $refuse -Text "has field '$key', which a managed file does not have"
+                & $reject -Text "has field '$key', which a managed file does not have"
             }
         }
 
         foreach ($name in 'action', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every managed file states it"
+                & $reject -Text "has no $name; every managed file states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -cnotin @($script:PreferenceManagedFileAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $reject -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $isDelete = $action -ceq 'delete'
@@ -599,13 +608,13 @@ function New-PreferenceManagedFile {
                     "has $name, which GPMC greys out for action $action"
                 }
 
-                & $refuse -Text $text
+                & $reject -Text $text
             }
         }
 
         foreach ($name in $wanted) {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; a managed file with action $action states it"
+                & $reject -Text "has no $name; a managed file with action $action states it"
             }
         }
 
@@ -617,19 +626,19 @@ function New-PreferenceManagedFile {
 
             if ($name -cin $script:PreferenceManagedFilePath) {
                 if ($given -isnot [string] -or $given.Length -eq 0) {
-                    & $refuse -Text "has $name '$given', which is not a path"
+                    & $reject -Text "has $name '$given', which is not a path"
                 }
 
                 if (& $script:PreferenceManagedFileEdge -Path $given) {
-                    & $refuse -Text (
+                    & $reject -Text (
                         "has $name '$given', which starts or ends with whitespace")
                 }
 
                 if ($given.EndsWith('\')) {
-                    & $refuse -Text "has $name '$given', which ends with a backslash"
+                    & $reject -Text "has $name '$given', which ends with a backslash"
                 }
             } elseif ($given -isnot [bool]) {
-                & $refuse -Text "has $name '$given', which is not true or false"
+                & $reject -Text "has $name '$given', which is not true or false"
             }
 
             $field[$key] = $given
@@ -639,7 +648,7 @@ function New-PreferenceManagedFile {
             Content = $Content
             Action  = $action
             Where   = "$part[$Position]"
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

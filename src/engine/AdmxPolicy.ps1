@@ -247,7 +247,8 @@ $script:AdmxPolicyReading = {
         if ($written.ContainsKey($identity)) {
             $first = $written[$identity].Position
             $text = "Registry.pol records $first and $($claim.Record.Position) both write '$identity'"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr,
+                'admx.guard-record-twice', $null)
         }
 
         $written[$identity] = $claim.Record
@@ -606,7 +607,7 @@ function New-AdmxPolicy {
                 (@($similar | ForEach-Object -Process { "'$_'" }) -join ', ')
             }
 
-            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.policy-missing', $null)
         }
 
         # Support is per state: only the declared state's own shapes refuse it.
@@ -619,13 +620,13 @@ function New-AdmxPolicy {
         if ($ruledOut.Count -gt 0) {
             $why = $ruledOut -join '; '
             $text = "ADMX policy '$($definition.Name)' has a shape no GPMC capture covers when $($State): $why"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.shape', $null)
         }
 
         if ($Display -cne $definition.Display) {
             $text = "ADMX policy '$($definition.Name)' is declared as '$Display'; the central store calls it " +
             "'$($definition.Display)'"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.display', $null)
         }
 
         $given = [Dictionary[string, object]]::new($script:AdmxCompare)
@@ -633,7 +634,8 @@ function New-AdmxPolicy {
         foreach ($key in $Element.Keys) {
             if ($given.ContainsKey([string]$key)) {
                 $text = "ADMX policy '$($definition.Name)' gives element '$key' twice"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-duplicate', $null)
             }
 
             $given[[string]$key] = $Element[$key]
@@ -641,7 +643,7 @@ function New-AdmxPolicy {
 
         if ($State -eq 'Disabled' -and $given.Count -gt 0) {
             $text = "ADMX policy '$($definition.Name)' is Disabled and takes no element values"
-            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.guard-element', $null)
         }
 
         $overrideValue = ''
@@ -655,7 +657,8 @@ function New-AdmxPolicy {
                 -not [guid]::TryParse($ClientExtensionOverride, [ref]$parsed)) {
                 $text = "ADMX policy '$($definition.Name)' gives client extension '$ClientExtensionOverride'; " +
                 'it must be a GUID in braces or none'
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-element', $null)
             }
 
             $overrideValue = '{' + $parsed.ToString().ToUpperInvariant() + '}'
@@ -670,14 +673,16 @@ function New-AdmxPolicy {
                 if (-not ($ids | Where-Object -FilterScript { $script:AdmxCompare.Equals($_, $key) })) {
                     $known = if ($ids.Count -gt 0) { $ids -join ', ' } else { 'none' }
                     $text = "ADMX policy '$($definition.Name)' has no element '$key' (its elements: $known)"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-element', $null)
                 }
             }
 
             foreach ($item in $definition.Element) {
                 if (-not $given.ContainsKey($item.Id)) {
                     $text = "Enabled ADMX policy '$($definition.Name)' needs a value for element '$($item.Id)'"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-element', $null)
                 }
 
                 $valueArgs = @{
@@ -859,7 +864,8 @@ function New-AdmxElementValue {
         }
 
         if ($null -ne $problem) {
-            throw [GpoHammerException]::new("$where $problem", 'Schema', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new("$where $problem", 'Schema', $script:AdmxPolicyAdr,
+                'admx.guard-element', $null)
         }
 
         Write-Output -InputObject $result -NoEnumerate
@@ -946,12 +952,13 @@ function Get-AdmxRecord {
 
             if ($definition.Class -ne 'Both' -and $definition.Class -ne $Side) {
                 $text = "ADMX policy '$($definition.Name)' is a $($definition.Class) policy, not a $Side policy"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.class', $null)
             }
 
             if (-not $names.Add($definition.Name)) {
                 $text = "ADMX policy '$($definition.Name)' is declared twice on the $Side side"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-duplicate', $null)
             }
 
             $enabled = $item.State -eq 'Enabled'
@@ -1157,7 +1164,8 @@ function Get-AdmxRecord {
                 if ($script:AdmxCompare.Equals($first.Policy, $entry.Policy)) {
                     $text = "ADMX policies '$($first.Policy)' and '$($entry.Policy)' both write " +
                     "'$($entry.Record.Key)\$valueName'"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-conflict', $null)
                 }
 
                 $sameValue = $script:AdmxCompare.Equals($first.Record.Value, $entry.Record.Value)
@@ -1169,7 +1177,8 @@ function Get-AdmxRecord {
                     $early, $late = if ($first.Rank -le $entry.Rank) { $first, $entry } else { $entry, $first }
                     $text = "ADMX policies '$($early.Policy)' and '$($late.Policy)' write different data to " +
                     "'$($entry.Record.Key)\$valueName'"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-conflict', $null)
                 }
 
                 if ($entry.Rank -lt $first.Rank) {
@@ -1193,7 +1202,8 @@ function Get-AdmxRecord {
             if ($clearers.TryGetValue($entry.Record.Key, [ref]$clearer) -and $clearer -ne $entry.Policy) {
                 $text = "ADMX policy '$clearer' clears key '$($entry.Record.Key)', which " +
                 "'$($entry.Policy)' writes in"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-conflict', $null)
             }
         }
 
@@ -1351,7 +1361,8 @@ function New-AdmxRecord {
                 'Delete' { $set = 'Deletion' }
                 default {
                     $text = "ADMX policy '$($Definition.Name)' has a value of kind '$($AdmxValue.Kind)'"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.value-kind', $null)
                 }
             }
         } elseif ($set -eq 'Data') {
@@ -1621,7 +1632,7 @@ function New-RegistryPolFile {
 
             if ($item.Value.StartsWith('**') -and -not $isInstruction) {
                 $text = "$where is a Registry.pol instruction, which no capture shows as a raw registry setting"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr, 'admx.instruction', $null)
             }
 
             # A value delete and a value of the same name are one setting (decision 543 item 2).
@@ -1635,7 +1646,8 @@ function New-RegistryPolFile {
             # A newline cannot be in a key path, so it separates the two names unambiguously.
             if (-not $seen.Add($item.Key + "`n" + $name)) {
                 $text = "$where is declared twice on the $Side side"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-duplicate', $null)
             }
         }
 
@@ -1688,7 +1700,8 @@ function New-RegistryPolFile {
 
                 if (-not $same) {
                     $text = "$where disagrees with ADMX policy '$($writer.Policy)', which writes it"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-conflict', $null)
                 }
 
                 # The policy's record is the one in the file.
@@ -1700,11 +1713,13 @@ function New-RegistryPolFile {
             if ($item.Value -eq $script:AdmxClearValue) {
                 if ($inKey.TryGetValue($item.Key, [ref]$other)) {
                     $text = "$where clears key '$($item.Key)', which ADMX policy '$other' writes in"
-                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                    throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                        'admx.guard-conflict', $null)
                 }
             } elseif ($clearers.TryGetValue($item.Key, [ref]$other)) {
                 $text = "$where is in key '$($item.Key)', which ADMX policy '$other' clears"
-                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($text, 'Schema', $script:AdmxPolicyAdr,
+                    'admx.guard-conflict', $null)
             }
 
             $rawToWrite.Add($item)
@@ -1920,7 +1935,8 @@ function Get-AdmxPolicy {
             }
 
             if ($null -ne $reading.Refusal -and -not $takenByLarger.Overlaps($reading.Covered)) {
-                throw [GpoHammerException]::new($reading.Refusal, 'Precondition', $script:AdmxPolicyAdr)
+                throw [GpoHammerException]::new($reading.Refusal, 'Precondition', $script:AdmxPolicyAdr,
+                    'admx.reading', $null)
             }
 
             if ($taken.Overlaps($reading.Covered)) {
@@ -1952,7 +1968,8 @@ function Get-AdmxPolicy {
             $more = if ($unexplained.Count -gt 10) { "; and $($unexplained.Count - 10) more" } else { '' }
             $text = "$($unexplained.Count) $Side Registry.pol record(s) match part of an ADMX policy but " +
             "no whole policy explains them: $($lines -join '; ')$more"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:AdmxPolicyAdr,
+                'admx.unexplained', $null)
         }
 
         $firstRecord = { [System.Linq.Enumerable]::Min([int[]]@($_.Covered)) }

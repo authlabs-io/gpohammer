@@ -117,12 +117,14 @@ function Get-SecurityTemplate {
             $bytes[0] -ne $script:SecurityTemplateBom[0] -or
             $bytes[1] -ne $script:SecurityTemplateBom[1]) {
             $failure = 'Security template does not start with the UTF-16LE byte order mark FF FE'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:SecurityTemplateAdr)
+            throw [GpoHammerException]::new(
+                $failure, 'Codec', $script:SecurityTemplateAdr, 'sec.file-format', $null)
         }
 
         if ((($bytes.Length - $bomLength) % 2) -ne 0) {
             $failure = 'Security template has an odd number of text bytes; it is cut off mid-character'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:SecurityTemplateAdr)
+            throw [GpoHammerException]::new(
+                $failure, 'Codec', $script:SecurityTemplateAdr, 'sec.file-format', $null)
         }
 
         $content = [System.Text.Encoding]::Unicode.GetString($bytes, $bomLength, $bytes.Length - $bomLength)
@@ -131,7 +133,8 @@ function Get-SecurityTemplate {
         if ($content.Length -gt 0) {
             if (-not $content.EndsWith($script:SecurityTemplateLineEnd, [StringComparison]::Ordinal)) {
                 $failure = 'Security template does not end with CRLF'
-                throw [GpoHammerException]::new($failure, 'Codec', $script:SecurityTemplateAdr)
+                throw [GpoHammerException]::new(
+                    $failure, 'Codec', $script:SecurityTemplateAdr, 'sec.file-format', $null)
             }
 
             $body = $content.Substring(0, $content.Length - $script:SecurityTemplateLineEnd.Length)
@@ -161,7 +164,8 @@ function Get-SecurityTemplate {
 
                 if ($null -eq $name) {
                     $failure = "Security template line $lineNumber comes before the first section header"
-                    throw [GpoHammerException]::new($failure, 'Codec', $script:SecurityTemplateAdr)
+                    throw [GpoHammerException]::new(
+                        $failure, 'Codec', $script:SecurityTemplateAdr, 'sec.line-shape', $null)
                 }
 
                 # A bare CR or LF survives the CRLF split and is refused here by the line validator.
@@ -233,7 +237,8 @@ function Set-SecurityTemplate {
 
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.SecurityTemplateSection') {
                 $text = 'Set-SecurityTemplate takes security template sections, not the type it received'
-                throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Codec', $script:SecurityTemplateAdr, 'sec.guard-write', $null)
             }
 
             # $built, never $section: variable names are case-insensitive, so $section is this
@@ -304,7 +309,7 @@ function Get-SecurityTemplateSection {
     process {
         if (('[' + $Name + ']') -notmatch $script:SecurityTemplateHeaderPattern) {
             $text = "Security template section $Position has a name that cannot be written as a header"
-            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr, 'sec.guard-write', $null)
         }
 
         $lines = [System.Collections.Generic.List[object]]::new()
@@ -312,7 +317,8 @@ function Get-SecurityTemplateSection {
         foreach ($item in $Line) {
             if ($item.PSObject.TypeNames -notcontains 'GpoHammer.SecurityTemplateLine') {
                 $text = "Security template section '$Name' holds something that is not a line"
-                throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr)
+                throw [GpoHammerException]::new(
+                    $text, 'Codec', $script:SecurityTemplateAdr, 'sec.guard-write', $null)
             }
 
             $lines.Add((Get-SecurityTemplateLine -Position ($lines.Count + 1) -Raw $item.Raw))
@@ -376,12 +382,12 @@ function Get-SecurityTemplateLine {
     process {
         if ($Raw.Contains("`r") -or $Raw.Contains("`n")) {
             $text = "Security template line $Position contains a line break; only CRLF ends a line"
-            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr, 'sec.line-shape', $null)
         }
 
         if ($Raw -match $script:SecurityTemplateHeaderPattern) {
             $text = "Security template line $Position would read back as a section header"
-            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:SecurityTemplateAdr, 'sec.line-shape', $null)
         }
 
         $kind = 'Entry'

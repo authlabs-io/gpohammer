@@ -455,14 +455,16 @@ $script:PreferenceRegistryItemHeldData = {
     param ([string]$Type, [string]$Value, [string]$Display, [object]$Values, [scriptblock]$Refuse)
 
     if ($Type -cne 'REG_MULTI_SZ' -and $null -ne $Values) {
-        & $Refuse -Text "holds Values with type $Type; GPMC writes them for REG_MULTI_SZ alone"
+        & $Refuse -Code 'regitem.values' -Text (
+            "holds Values with type $Type; GPMC writes them for REG_MULTI_SZ alone")
     }
 
     if ($Type -cin 'REG_DWORD', 'REG_QWORD') {
         $digits = $script:PreferenceRegistryItemNumber[$Type].Digits
 
         if ($Value -cnotmatch "^[0-9A-F]{$digits}$") {
-            & $Refuse -Text "has $Type value '$Value'; GPMC writes $digits upper-case hex digits"
+            & $Refuse -Code 'regitem.number' -Text (
+                "has $Type value '$Value'; GPMC writes $digits upper-case hex digits")
         }
 
         $number = [uint64]::Parse($Value, [System.Globalization.NumberStyles]::AllowHexSpecifier)
@@ -477,7 +479,7 @@ $script:PreferenceRegistryItemHeldData = {
             & $script:PreferenceRegistryItemBinaryDecoded -Text $Value
         } else {
             if ($Value -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
-                & $Refuse -Text "has REG_BINARY value '$Value', which is not hex bytes"
+                & $Refuse -Code 'regitem.binary' -Text "has REG_BINARY value '$Value', which is not hex bytes"
             }
 
             $Value
@@ -487,14 +489,16 @@ $script:PreferenceRegistryItemHeldData = {
 
         foreach ($child in @(if ($null -ne $Values) { $Values.Child })) {
             if ($child.Name -cne 'Value' -or @($child.Attribute).Count -gt 0 -or @($child.Child).Count -gt 0) {
-                & $Refuse -Text "holds a Values element GPMC does not write (a '$($child.Name)')"
+                & $Refuse -Code 'regitem.values' -Text (
+                    "holds a Values element GPMC does not write (a '$($child.Name)')")
             }
 
             $lines.Add([string]$child.Text)
         }
 
         if (($lines -join ' ') -cne $Value) {
-            & $Refuse -Text "has REG_MULTI_SZ value '$Value', which is not its Values joined by spaces"
+            & $Refuse -Code 'regitem.values' -Text (
+                "has REG_MULTI_SZ value '$Value', which is not its Values joined by spaces")
         }
 
         Write-Output -InputObject ([string[]]$lines.ToArray()) -NoEnumerate
@@ -506,21 +510,22 @@ $script:PreferenceRegistryItemHeldData = {
 # A declared value's data, checked against its type (decision 148), or a refusal.
 $script:PreferenceRegistryItemDeclaredData = {
     [CmdletBinding()]
-    param ([string]$Type, [object]$Data, [scriptblock]$Refuse)
+    param ([string]$Type, [object]$Data, [scriptblock]$DeclaredRefuse)
 
     if ($Type -cin 'REG_DWORD', 'REG_QWORD') {
         $max = $script:PreferenceRegistryItemNumber[$Type].Max
 
         if ($Data -is [string]) {
             if ($Data -cnotmatch $script:PreferenceRegistryItemHexPattern) {
-                & $Refuse -Text ("has valueData '$Data', which is not a number: write it unquoted in decimal," +
+                & $DeclaredRefuse -Text (
+                    "has valueData '$Data', which is not a number: write it unquoted in decimal," +
                     ' or in hex with 0x')
             }
 
             $number = & $script:PreferenceRegistryItemHex -Text $Data
 
             if ($null -eq $number -or $number -gt $max) {
-                & $Refuse -Text "has valueData '$Data', which is too large for $Type"
+                & $DeclaredRefuse -Text "has valueData '$Data', which is too large for $Type"
             }
 
             $Data
@@ -528,21 +533,22 @@ $script:PreferenceRegistryItemDeclaredData = {
             $big = [System.Numerics.BigInteger]$Data
 
             if ($big -lt 0) {
-                & $Refuse -Text "has valueData '$Data', which is negative; $Type is unsigned"
+                & $DeclaredRefuse -Text "has valueData '$Data', which is negative; $Type is unsigned"
             }
 
             if ($big -gt $max) {
-                & $Refuse -Text "has valueData '$Data', which is too large for $Type"
+                & $DeclaredRefuse -Text "has valueData '$Data', which is too large for $Type"
             }
 
             [uint64]$big
         } else {
-            & $Refuse -Text ("has valueData '$Data', which is not a number: write it unquoted in decimal," +
+            & $DeclaredRefuse -Text (
+                "has valueData '$Data', which is not a number: write it unquoted in decimal," +
                 ' or in hex with 0x')
         }
     } elseif ($Type -ceq 'REG_BINARY') {
         if ($Data -isnot [string] -or $Data -cnotmatch $script:PreferenceRegistryItemBinaryPattern) {
-            & $Refuse -Text "has valueData '$Data', which is not hex bytes in quotes, two digits each"
+            & $DeclaredRefuse -Text "has valueData '$Data', which is not hex bytes in quotes, two digits each"
         }
 
         $Data
@@ -552,13 +558,13 @@ $script:PreferenceRegistryItemDeclaredData = {
             }).Count -eq 0
 
         if (-not $isList) {
-            & $Refuse -Text 'has valueData that is not a list of text, which REG_MULTI_SZ is'
+            & $DeclaredRefuse -Text 'has valueData that is not a list of text, which REG_MULTI_SZ is'
         }
 
         Write-Output -InputObject ([string[]]@($Data)) -NoEnumerate
     } else {
         if ($Data -isnot [string]) {
-            & $Refuse -Text "has valueData '$Data', which is not text: quote it"
+            & $DeclaredRefuse -Text "has valueData '$Data', which is not text: quote it"
         }
 
         $Data
@@ -646,16 +652,23 @@ function Get-PreferenceRegistryItem {
 
         if ($PreferenceFile.Type -cne $script:PreferenceRegistryItemType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Registry file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceRegistryItemAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceRegistryItemAdr,
+                'regitem.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
             $where = "$file registry item $($item.Position)"
             $node = $item.Node
-            $refuse = {
-                param ([string]$Text)
+            $refuseItem = {
+                param (
+                    [Parameter(Mandatory)]
+                    [string]$Code,
 
-                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceRegistryItemAdr)
+                    [string]$Text
+                )
+
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceRegistryItemAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -665,20 +678,22 @@ function Get-PreferenceRegistryItem {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceRegistryItemAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no registry item captured has"
+                    & $refuseItem -Code 'regitem.attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no registry item captured has")
                 }
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no registry item captured has"
+                    & $refuseItem -Code 'regitem.element' -Text (
+                        "holds a '$($child.Name)', which no registry item captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text (
+                & $refuseItem -Code 'regitem.properties-count' -Text (
                     "has $($properties.Count) Properties elements; every registry item captured has one")
             }
 
@@ -686,7 +701,7 @@ function Get-PreferenceRegistryItem {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceRegistryItemProperty) {
-                    & $refuse -Text (
+                    & $refuseItem -Code 'regitem.attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which no registry item captured has")
                 }
             }
@@ -698,7 +713,8 @@ function Get-PreferenceRegistryItem {
                 }
 
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $refuse -Text "has no Properties attribute '$name'; every registry item captured has it"
+                    & $refuseItem -Code 'regitem.properties-missing' -Text (
+                        "has no Properties attribute '$name'; every registry item captured has it")
                 }
             }
 
@@ -706,7 +722,8 @@ function Get-PreferenceRegistryItem {
 
             foreach ($child in $held.Child) {
                 if ($child.Name -cne 'Values' -or $null -ne $values) {
-                    & $refuse -Text "holds a Properties child '$($child.Name)' GPMC does not write"
+                    & $refuseItem -Code 'regitem.element' -Text (
+                        "holds a Properties child '$($child.Name)' GPMC does not write")
                 }
 
                 $values = $child
@@ -716,7 +733,7 @@ function Get-PreferenceRegistryItem {
             $action = @($script:PreferenceRegistryItemAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not C, R, U or D"
+                & $refuseItem -Code 'regitem.action' -Text "has action '$code', which is not C, R, U or D"
             }
 
             $action = $action[0]
@@ -731,13 +748,14 @@ function Get-PreferenceRegistryItem {
 
             if ($hive -cnotin $script:PreferenceRegistryItemHive) {
                 $offered = $script:PreferenceRegistryItemHive -join ', '
-                & $refuse -Text "has hive '$hive', which GPMC does not offer on the $Side side ($offered)"
+                & $refuseItem -Code 'regitem.hive' -Text (
+                    "has hive '$hive', which GPMC does not offer on the $Side side ($offered)")
             }
 
             $keyPath = & $value -Of $held -Name 'key'
 
             if ($keyPath.Length -eq 0 -or $keyPath.StartsWith('\') -or $keyPath.EndsWith('\')) {
-                & $refuse -Text "has key '$keyPath', which is not a key path"
+                & $refuseItem -Code 'regitem.key' -Text "has key '$keyPath', which is not a key path"
             }
 
             $type = & $value -Of $held -Name 'type'
@@ -752,7 +770,7 @@ function Get-PreferenceRegistryItem {
 
             if ($type -cnotin @($script:PreferenceRegistryItemValueType.Keys)) {
                 $types = @($script:PreferenceRegistryItemValueType.Keys) -join ', '
-                & $refuse -Text "has type '$type', which is not one GPMC offers ($types)"
+                & $refuseItem -Code 'regitem.type' -Text "has type '$type', which is not one GPMC offers ($types)"
             }
 
             $display = & $value -Of $held -Name 'displayDecimal'
@@ -768,7 +786,7 @@ function Get-PreferenceRegistryItem {
 
             foreach ($pair in @(@('displayDecimal', $display), @('default', $default))) {
                 if ($pair[1] -cnotin '0', '1') {
-                    & $refuse -Text "has $($pair[0]) '$($pair[1])', which is not 0 or 1"
+                    & $refuseItem -Code 'regitem.flag' -Text "has $($pair[0]) '$($pair[1])', which is not 0 or 1"
                 }
             }
 
@@ -778,11 +796,12 @@ function Get-PreferenceRegistryItem {
             $isKey = $default -ceq '0' -and $heldName.Length -eq 0
 
             if ($default -ceq '1' -and $heldName.Length -gt 0) {
-                & $refuse -Text "is the default value with name '$heldName'; GPMC writes it with no name"
+                & $refuseItem -Code 'regitem.default-name' -Text (
+                    "is the default value with name '$heldName'; GPMC writes it with no name")
             }
 
             if ($heldName -ceq $script:PreferenceRegistryItemDefault) {
-                & $refuse -Text (
+                & $refuseItem -Code 'regitem.value-default' -Text (
                     "is a value named '$heldName', which is not supported: it reads as the default value")
             }
 
@@ -821,15 +840,18 @@ function Get-PreferenceRegistryItem {
             $keyHeld = $type -cne 'REG_SZ' -or $data.Length -gt 0 -or $null -ne $values
 
             if ($isKey -and -not $isDelete -and $keyHeld) {
-                & $refuse -Text "is a key on its own with type $type and value '$data'; GPMC writes REG_SZ, empty"
+                & $refuseItem -Code 'regitem.key-only' -Text (
+                    "is a key on its own with type $type and value '$data'; GPMC writes REG_SZ, empty")
             }
 
-            $dataArgs = @{ Type = $type; Value = $data; Display = $display; Values = $values; Refuse = $refuse }
+            $dataArgs = @{
+                Type = $type; Value = $data; Display = $display; Values = $values; Refuse = $refuseItem
+            }
             $read = & $script:PreferenceRegistryItemHeldData @dataArgs
             $family = if ($isKey) { 0 } else { $script:PreferenceRegistryItemValueType[$type] }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every registry item captured has one'
+                & $refuseItem -Code 'regitem.no-image' -Text 'has no image; every registry item captured has one'
             }
 
             $commonArgs = @{
@@ -837,7 +859,7 @@ function Get-PreferenceRegistryItem {
                 Action = $action.Name
                 Where  = $where
                 Type   = 'Registry'
-                Refuse = $refuse
+                Refuse = $refuseItem
             }
 
             if ($PSBoundParameters.ContainsKey('NtAccountName')) {
@@ -958,43 +980,44 @@ function New-PreferenceRegistryItem {
 
     process {
         $part = $script:PreferenceRegistryItemPart[$Side]
-        $refuse = {
+        $declaredRefuse = {
             param ([string]$Text)
 
             $at = "$part[$Position]"
-            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceRegistryItemAdr)
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceRegistryItemAdr,
+                'regitem.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceRegistryItemField) {
-                & $refuse -Text "has field '$key', which a registry item does not have"
+                & $declaredRefuse -Text "has field '$key', which a registry item does not have"
             }
         }
 
         foreach ($name in 'action', 'hive', 'keyPath', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every registry item states it"
+                & $declaredRefuse -Text "has no $name; every registry item states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -isnot [string] -or $action -cnotin @($script:PreferenceRegistryItemAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $declaredRefuse -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $hive = $Content['hive']
 
         if ($hive -isnot [string] -or $hive -cnotin $script:PreferenceRegistryItemHive) {
             $offered = $script:PreferenceRegistryItemHive -join ', '
-            & $refuse -Text "has hive '$hive', which GPMC does not offer on the $Side side ($offered)"
+            & $declaredRefuse -Text "has hive '$hive', which GPMC does not offer on the $Side side ($offered)"
         }
 
         $keyPath = $Content['keyPath']
 
         if ($keyPath -isnot [string] -or $keyPath.Length -eq 0 -or $keyPath.StartsWith('\') -or
             $keyPath.EndsWith('\')) {
-            & $refuse -Text "has keyPath '$keyPath', which is not a key path"
+            & $declaredRefuse -Text "has keyPath '$keyPath', which is not a key path"
         }
 
         $field = [ordered]@{ Action = $action; Hive = $hive; KeyPath = $keyPath; ValueName = $null }
@@ -1004,7 +1027,7 @@ function New-PreferenceRegistryItem {
             $valueName = $Content['valueName']
 
             if ($valueName -isnot [string] -or $valueName.Length -eq 0) {
-                & $refuse -Text (
+                & $declaredRefuse -Text (
                     "has valueName '$valueName', which is not a name; leave it out for a key on its own")
             }
 
@@ -1020,13 +1043,13 @@ function New-PreferenceRegistryItem {
         if ($null -ne $greyed) {
             foreach ($name in 'valueType', 'valueData') {
                 if ($Content.Contains($name)) {
-                    & $refuse -Text ($greyed -f $name)
+                    & $declaredRefuse -Text ($greyed -f $name)
                 }
             }
         } else {
             foreach ($name in 'valueType', 'valueData') {
                 if (-not $Content.Contains($name)) {
-                    & $refuse -Text "has no $name; a value that is not deleted states it"
+                    & $declaredRefuse -Text "has no $name; a value that is not deleted states it"
                 }
             }
 
@@ -1034,11 +1057,11 @@ function New-PreferenceRegistryItem {
 
             if ($type -isnot [string] -or $type -cnotin @($script:PreferenceRegistryItemValueType.Keys)) {
                 $types = @($script:PreferenceRegistryItemValueType.Keys) -join ', '
-                & $refuse -Text "has valueType '$type', which is not one GPMC offers ($types)"
+                & $declaredRefuse -Text "has valueType '$type', which is not one GPMC offers ($types)"
             }
 
             $field['ValueType'] = $type
-            $dataArgs = @{ Type = $type; Data = $Content['valueData']; Refuse = $refuse }
+            $dataArgs = @{ Type = $type; Data = $Content['valueData']; DeclaredRefuse = $declaredRefuse }
             $field['ValueData'] = & $script:PreferenceRegistryItemDeclaredData @dataArgs
         }
 
@@ -1055,7 +1078,7 @@ function New-PreferenceRegistryItem {
             }
 
             if (-not $isPath) {
-                & $refuse -Text "has collection $shown, which is not a list of collection names"
+                & $declaredRefuse -Text "has collection $shown, which is not a list of collection names"
             }
 
             $field['Collection'] = [string[]]@($named)
@@ -1065,7 +1088,7 @@ function New-PreferenceRegistryItem {
             Content = $Content
             Action  = $action
             Where   = "$part[$Position]"
-            Refuse  = $refuse
+            Refuse  = $declaredRefuse
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

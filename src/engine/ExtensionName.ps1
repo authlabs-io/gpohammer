@@ -169,7 +169,7 @@ function Get-ExtensionName {
         # GPMC leaves a single space when the last extension goes (apply probes, 2026-10-20).
         if ($Value.Trim().Length -gt 0 -and $Value -notmatch "^(?:$bracket)*$") {
             $text = 'gPC*ExtensionNames is not a sequence of [{CSE}{TOOL}...] brackets of GUIDs'
-            throw [GpoHammerException]::new($text, 'Codec', $script:ExtensionNameAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:ExtensionNameAdr, 'gpt.extension-names', $null)
         }
 
         $entries = foreach ($match in [regex]::Matches($Value, $bracket)) {
@@ -460,7 +460,8 @@ function New-ExtensionName {
                 if ($type.Count -eq 0) {
                     $text = "Preference type '$name' is not in the extension manifest; its extension GUIDs" +
                     ' are unknown'
-                    throw [GpoHammerException]::new($text, 'Precondition', $script:ExtensionNameAdr)
+                    throw [GpoHammerException]::new($text, 'Precondition', $script:ExtensionNameAdr,
+                        'gpt.guard-extension-type', $null)
                 }
 
                 $pairs.Add([pscustomobject]@{ Cse = $type[0].cse; Tool = $type[0].tool })
@@ -541,7 +542,8 @@ function New-ExtensionName {
         foreach ($entry in $carried) {
             if ($texts.ContainsKey($entry.Cse)) {
                 $text = "Extension entry $($entry.Cse) is both derived and carried forward"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:ExtensionNameAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:ExtensionNameAdr,
+                    'gpt.guard-extension-twice', $null)
             }
 
             $texts[$entry.Cse] = $entry.Text

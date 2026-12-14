@@ -11,7 +11,8 @@
     "$.reference.refused.parts",
     "$.reference.refused.parts[*].part",
     "$.reference.refused.parts[*].at",
-    "$.reference.refused.parts[*].reason"
+    "$.reference.refused.parts[*].reason",
+    "$.reference.refused.parts[*].code"
   ],
   "wmi-filter": [],
   "link-order": [],

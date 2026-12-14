@@ -33,9 +33,9 @@ $script:DeployedPrinterLeftoverReason = 'holds the empty PushedPrinterConnection
 
 $script:DeployedPrinterRefuse = {
     [CmdletBinding()]
-    param ([string]$Text, [string]$Category)
+    param ([string]$Text, [string]$Category, [Parameter(Mandatory)][string]$Code)
 
-    throw [GpoHammerException]::new($Text, $Category, $script:DeployedPrinterAdr)
+    throw [GpoHammerException]::new($Text, $Category, $script:DeployedPrinterAdr, $Code, $null)
 }
 
 # A side's paths as import writes them (decision 314): ordinal, ignoring case.
@@ -144,19 +144,19 @@ function Get-DeployedPrinter {
         if (-not $parts.Success) {
             $text = "GPO $Gpo deployed printer '$DistinguishedName' has uNCName '$UncName', not a path " +
             '\\server\share'
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Precondition'
+            & $script:DeployedPrinterRefuse -Code 'printer.ad-object' -Text $text -Category 'Precondition'
         }
 
         $printerWhere = "GPO $Gpo deployed printer '$UncName'"
 
         if ($null -eq $PrintAttributes) {
             $text = "$printerWhere has no printAttributes, which GPMC writes as 0"
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Precondition'
+            & $script:DeployedPrinterRefuse -Code 'printer.print-attributes' -Text $text -Category 'Precondition'
         }
 
         if ("$PrintAttributes" -cne '0') {
             $text = "$printerWhere has printAttributes $PrintAttributes, which no probe captured"
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Precondition'
+            & $script:DeployedPrinterRefuse -Code 'printer.print-attributes' -Text $text -Category 'Precondition'
         }
 
         $derivedServer = '\\' + $parts.Groups['server'].Value
@@ -164,7 +164,7 @@ function Get-DeployedPrinter {
         if ($ServerName -ne $derivedServer -or $PrinterName -ne $parts.Groups['share'].Value) {
             $text = "$printerWhere has serverName '$ServerName' and printerName '$PrinterName', which disagree " +
             'with its uNCName'
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Precondition'
+            & $script:DeployedPrinterRefuse -Code 'printer.ad-object' -Text $text -Category 'Precondition'
         }
 
         [pscustomobject]@{
@@ -226,12 +226,12 @@ function New-DeployedPrinter {
 
         if ($Declaration -isnot [System.Collections.IList]) {
             $text = "$listWhere is not a list of printer paths \\server\share"
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Schema'
+            & $script:DeployedPrinterRefuse -Code 'printer.declared' -Text $text -Category 'Schema'
         }
 
         if ($Declaration.Count -eq 0) {
             $text = "$listWhere is empty; leave it out for a side with no deployed printer"
-            & $script:DeployedPrinterRefuse -Text $text -Category 'Schema'
+            & $script:DeployedPrinterRefuse -Code 'printer.declared' -Text $text -Category 'Schema'
         }
 
         $seen = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -239,17 +239,17 @@ function New-DeployedPrinter {
         foreach ($one in $Declaration) {
             if ($one -isnot [string]) {
                 $text = "$listWhere has an entry that is not text; each is a path \\server\share"
-                & $script:DeployedPrinterRefuse -Text $text -Category 'Schema'
+                & $script:DeployedPrinterRefuse -Code 'printer.declared' -Text $text -Category 'Schema'
             }
 
             if ($one -notmatch $script:DeployedPrinterPathPattern) {
                 $text = "$listWhere has '$one', not a path \\server\share"
-                & $script:DeployedPrinterRefuse -Text $text -Category 'Schema'
+                & $script:DeployedPrinterRefuse -Code 'printer.declared' -Text $text -Category 'Schema'
             }
 
             if ($seen.ContainsKey($one)) {
                 $text = "$listWhere has '$($seen[$one])' and '$one', the same path"
-                & $script:DeployedPrinterRefuse -Text $text -Category 'Schema'
+                & $script:DeployedPrinterRefuse -Code 'printer.declared' -Text $text -Category 'Schema'
             }
 
             $seen[$one] = $one

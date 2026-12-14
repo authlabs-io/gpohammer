@@ -105,7 +105,8 @@ $script:GroupPolicyTemplateReach = {
 
     if (-not (Test-Path -LiteralPath $Policies -PathType Container)) {
         $text = "Cannot reach '$Policies' on '$Server' over SMB (TCP 445)"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
+        throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+            'gpt.smb-unreachable', $null)
     }
 }
 
@@ -124,10 +125,12 @@ $script:GroupPolicyTemplateFile = {
             & $Decode -Path $path
         } catch [GpoHammerException] {
             $text = "GPO $Gpo, $($File): $($_.Exception.Message)"
-            throw [GpoHammerException]::new($text, $_.Exception.Category, $_.Exception.Adr, $_.Exception)
+            throw [GpoHammerException]::new($text, $_.Exception.Category, $_.Exception.Adr,
+                'gpt.wrapped', $_.Exception)
         } catch {
             $text = "Cannot read $File of GPO $Gpo at '$path': $($_.Exception.Message)"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr, $_.Exception)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+                'gpt.file-unreadable', $_.Exception)
         }
     }
 }
@@ -148,7 +151,8 @@ $script:GroupPolicyTemplateStoredScript = {
             $children = @(Get-ChildItem -LiteralPath $scriptsFolder -Force -ErrorAction Stop)
         } catch {
             $text = "Cannot list '$scriptsFolder' of GPO $($Gpo): $($_.Exception.Message)"
-            throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr, $_.Exception)
+            throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+                'gpt.file-unreadable', $_.Exception)
         }
 
         foreach ($child in $children) {
@@ -157,7 +161,8 @@ $script:GroupPolicyTemplateStoredScript = {
             if (-not $child.PSIsContainer) {
                 if ($script:GroupPolicyTemplateScriptsIni.Values -notcontains $child.Name) {
                     $text = "GPO $Gpo holds '$held', not scripts.ini or psscripts.ini, the files GPMC writes there"
-                    throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr)
+                    throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr,
+                        'gpt.scripts-file', $null)
                 }
 
                 continue
@@ -168,7 +173,8 @@ $script:GroupPolicyTemplateStoredScript = {
             if ($named.Count -eq 0) {
                 $text = "GPO $Gpo holds the folder '$held', not one of the $Side side's script events:"
                 $text += ' ' + ($events -join ' or ')
-                throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr,
+                    'gpt.scripts-folder', $null)
             }
 
             try {
@@ -176,7 +182,7 @@ $script:GroupPolicyTemplateStoredScript = {
             } catch {
                 $text = "Cannot list '$($child.FullName)' of GPO $($Gpo): $($_.Exception.Message)"
                 $adr = $script:GroupPolicyTemplateAdr
-                throw [GpoHammerException]::new($text, 'Precondition', $adr, $_.Exception)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'gpt.file-unreadable', $_.Exception)
             }
 
             foreach ($item in $inner) {
@@ -185,7 +191,8 @@ $script:GroupPolicyTemplateStoredScript = {
                 if ($item.PSIsContainer) {
                     $text = "GPO $Gpo holds the folder '$file' in a script event's folder; " +
                     'GPMC stores scripts flat'
-                    throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr)
+                    throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr,
+                        'gpt.scripts-nested', $null)
                 }
 
                 try {
@@ -193,7 +200,8 @@ $script:GroupPolicyTemplateStoredScript = {
                 } catch {
                     $text = "Cannot read $file of GPO $Gpo at '$($item.FullName)': $($_.Exception.Message)"
                     $adr = $script:GroupPolicyTemplateAdr
-                    throw [GpoHammerException]::new($text, 'Precondition', $adr, $_.Exception)
+                    throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                        'gpt.file-unreadable', $_.Exception)
                 }
 
                 $found.Add([pscustomobject]@{
@@ -323,7 +331,8 @@ function Get-GroupPolicyTemplate {
             if (-not $isOwn) {
                 $text = "GPO $gpo has gPCFileSysPath '$($container.FileSysPath)', not"
                 $text += ' \\<domain>\SysVol\<domain>\Policies\{<its GUID>}, the shape every GPO has'
-                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+                    'gpt.path-shape', $null)
             }
 
             $policies = $share + '\' + $found.Groups['domain'].Value + '\Policies'
@@ -337,7 +346,8 @@ function Get-GroupPolicyTemplate {
 
             if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
                 $text = "GPO $gpo has no GPT folder at '$folder'; GPMC reports it as broken"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+                    'gpt.no-gpt-folder', $null)
             }
 
             $gptIniDecode = {
@@ -397,7 +407,8 @@ function Get-GroupPolicyTemplate {
 
             if ($null -eq $gptIni) {
                 $text = "GPO $gpo has no gpt.ini in '$folder'; GPMC reports it as broken"
-                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr)
+                throw [GpoHammerException]::new($text, 'Precondition', $script:GroupPolicyTemplateAdr,
+                    'gpt.no-gpt-ini', $null)
             }
 
             try {
@@ -405,7 +416,7 @@ function Get-GroupPolicyTemplate {
             } catch {
                 $text = "Cannot read the access list of GPO $gpo's GPT folder '$folder': $($_.Exception.Message)"
                 $adr = $script:GroupPolicyTemplateAdr
-                throw [GpoHammerException]::new($text, 'Precondition', $adr, $_.Exception)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'gpt.acl-unreadable', $_.Exception)
             }
 
             $machinePol = & $read @fileArgs -File $script:GroupPolicyTemplateMachinePol -Decode $polDecode
@@ -554,7 +565,8 @@ $script:GroupPolicyTemplateScope = {
 
     if ($Path -notmatch $script:GroupPolicyTemplateWritePattern) {
         $text = "Write outside the GPT of a bound GPO: '$Path' is not \\<server>\SYSVOL\<domain>\Policies\{GUID}"
-        throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr)
+        throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+            'gpt.guard-write-scope', $null)
     }
 
     $isWritable = $File -in $script:GroupPolicyTemplateWritable -or
@@ -562,7 +574,8 @@ $script:GroupPolicyTemplateScope = {
 
     if (-not [string]::IsNullOrEmpty($File) -and -not $isWritable) {
         $text = "Write outside the GPT of a bound GPO: '$File' is not a file apply writes"
-        throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr)
+        throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+            'gpt.guard-write-scope', $null)
     }
 }
 
@@ -692,7 +705,8 @@ function Set-GroupPolicyTemplate {
                 }
             } catch {
                 $text = "Cannot $($verb.ToLowerInvariant()) '$target': $($_.Exception.Message)"
-                throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr, $_.Exception)
+                throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+                    'gpt.write-failed', $_.Exception)
             } finally {
                 if ($null -ne $temporary -and (Test-Path -LiteralPath $temporary -PathType Leaf)) {
                     Remove-Item -LiteralPath $temporary -Force
@@ -705,7 +719,8 @@ function Set-GroupPolicyTemplate {
                 if (-not [System.Linq.Enumerable]::SequenceEqual($back, $Content)) {
                     $text = "'$target' reads back $($back.Length) bytes that differ from the $($Content.Length)"
                     $text += ' written'
-                    throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr)
+                    throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+                        'gpt.guard-read-back', $null)
                 }
             }
 
@@ -755,7 +770,8 @@ function Test-GroupPolicyTemplate {
 
         if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
             $text = "$refused ('$Path' cannot be reached)"
-            throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr)
+            throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+                'gpt.sysvol-unreachable', $null)
         }
 
         $probe = $Path + '\' + [guid]::NewGuid().ToString('N') + '.gpohammer'
@@ -765,7 +781,8 @@ function Test-GroupPolicyTemplate {
             Remove-Item -LiteralPath $probe -Force -ErrorAction Stop
         } catch {
             $text = "$refused ('$Path' does not take a file: $($_.Exception.Message))"
-            throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr, $_.Exception)
+            throw [GpoHammerException]::new($text, 'Sysvol', $script:GroupPolicyTemplateAdr,
+                'gpt.not-writable', $_.Exception)
         }
 
         $true

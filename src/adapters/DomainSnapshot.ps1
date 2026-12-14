@@ -75,7 +75,7 @@ $script:DomainSnapshotPolicyObject = {
     } catch {
         $text = "Cannot read the objects below CN=Policies,CN=System from '$Server' through Active"
         $text += " Directory Web Services (TCP 9389): $($_.Exception.Message)"
-        throw [GpoHammerException]::new($text, 'Precondition', $adr, $_.Exception)
+        throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.unreadable', $_.Exception)
     }
 
     if ($Skip.Count -gt 0) {
@@ -106,14 +106,14 @@ $script:DomainSnapshotPolicyCheck = {
         if ([string]$one.ObjectClass -eq '') {
             $text = "Cannot read '$($one.DistinguishedName)' on '$Server': the account running GPOHammer"
             $text += ' needs Read on every object below CN=Policies,CN=System'
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.object-unreadable', $null)
         }
 
         if ([string]$one.ObjectClass -eq $script:DomainSnapshotXpWireless) {
             $text = "'$($one.DistinguishedName)' is a Windows XP wireless policy"
             $text += " ($script:DomainSnapshotXpWireless), which GPOHammer refuses for good;"
             $text += ' delete it in GPMC'
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.xp-wireless', $null)
         }
     }
 }
@@ -163,7 +163,7 @@ $script:DomainSnapshotNetworkPolicy = {
             -not $at.ContainsKey($gpoId)) {
             $text = $word.Substring(0, 1).ToUpperInvariant() + $word.Substring(1)
             $text += " '$dn' is not at CN=<name>,$($Kind.Path) under a GPO's container"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.misplaced', $null)
         }
 
         $index = $at[$gpoId]
@@ -173,17 +173,17 @@ $script:DomainSnapshotNetworkPolicy = {
         if ($rdn.Contains('\')) {
             $text = "GPO $gpo $word '$rdn' has a name that needs RDN escaping, which GPMC is not"
             $text += ' captured writing'
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.rdn-escaping', $null)
         }
 
         if ($null -ne $held[$index]) {
             $text = "GPO $gpo holds two $word objects: $($held[$index].Name), $rdn"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.two-objects', $null)
         }
 
         if ([string]$one.$dataAttribute -eq '') {
             $text = "GPO $gpo $word '$rdn' has no $dataAttribute, which GPMC always writes"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.no-data', $null)
         }
 
         $readArgs = @{
@@ -264,7 +264,7 @@ $script:DomainSnapshotDeployedPrinter = {
             if ($isPrinter) {
                 $text = "Deployed printer '$dn' is not at CN=<GUID>,CN=$script:DeployedPrinterContainer"
                 $text += ",CN=Machine or CN=User under a GPO's container"
-                throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.printer-misplaced', $null)
             }
 
             continue
@@ -275,13 +275,13 @@ $script:DomainSnapshotDeployedPrinter = {
         if ($null -eq $found -or ($isPrinter -and $within.Groups['rdn'].Value -notmatch $printerRdn)) {
             $text = "Deployed printer '$dn' is not at CN=<GUID>,CN=$script:DeployedPrinterContainer"
             $text += ",CN=Machine or CN=User under a GPO's container"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.printer-misplaced', $null)
         }
 
         if (-not $isPrinter) {
             $text = "GPO $($found.Gpo) holds '$dn', of class $class, in its $($found.Side) side's"
             $text += " $script:DeployedPrinterContainer, which holds only deployed printers"
-            throw [GpoHammerException]::new($text, 'Precondition', $adr)
+            throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.printer-class', $null)
         }
 
         $readArgs = @{
@@ -299,7 +299,7 @@ $script:DomainSnapshotDeployedPrinter = {
             if ($other.Path -eq $printer.Path) {
                 $text = "GPO $($found.Gpo) holds two deployed printers on its $($found.Side) side for one path:"
                 $text += " '$($other.Path)', '$($printer.Path)'"
-                throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                throw [GpoHammerException]::new($text, 'Precondition', $adr, 'snapshot.two-printers', $null)
             }
         }
 

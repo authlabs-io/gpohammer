@@ -119,7 +119,8 @@ function Get-RegistryPolEffect {
                         $message = "$Side Registry.pol record $($delete.Position) '$deleteName' " +
                         "deletes '$path' after record $($Record[$before].Position) writes in it, so a client " +
                         'deletes what that record wrote; GPMC writes the delete first'
-                        throw [GpoHammerException]::new($message, 'Precondition', $script:RegistryPolEffectAdr)
+                        throw [GpoHammerException]::new($message, 'Precondition', $script:RegistryPolEffectAdr,
+                            'pol.delete-order', $null)
                     }
                 }
             }

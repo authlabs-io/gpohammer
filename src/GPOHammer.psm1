@@ -99,6 +99,8 @@ $script:SourceFile = @(
     'adapters/BindingsFile.ps1'
     'adapters/ScopesFile.ps1'
     'adapters/TeamsFile.ps1'
+    'adapters/SeedRecord.ps1'
+    'adapters/SeedFile.ps1'
     'adapters/SettingsFile.ps1'
     'adapters/GpoBlueprint.ps1'
     'adapters/StagingFolder.ps1'
@@ -135,6 +137,7 @@ $script:SourceFile = @(
     'cli/SettingsReport.ps1'
     'cli/ModelingReport.ps1'
     'cli/CodeOwnersFile.ps1'
+    'cli/SeedFile.ps1'
     'cli/Validation.ps1'
     'cli/CentralStoreCopy.ps1'
     'cli/DeclarationText.ps1'
@@ -148,6 +151,8 @@ $script:SourceFile = @(
     'cli/InstallView.ps1'
     'cli/Proposal.ps1'
     'cli/Mirror.ps1'
+    'cli/Requirement.ps1'
+    'cli/Seed.ps1'
 )
 
 foreach ($file in $script:SourceFile) {

@@ -394,7 +394,9 @@ $script:PreferenceFileEngineHeldCommon = {
     }
 
     foreach ($hidden in $target.Hidden) {
-        & $Refuse -Text "has hidden target '$($hidden.Name)', which $Type does not have"
+        & $Refuse -Code 'pref.common-hidden-target' -Text (
+            "has hidden target '$($hidden.Name)', which $Type does not have"
+        )
     }
 
     $flags = @{}
@@ -403,7 +405,9 @@ $script:PreferenceFileEngineHeldCommon = {
         $written = & $value -Name $name
 
         if ($null -ne $written -and $written -cnotin '0', '1') {
-            & $Refuse -Text "has $name '$written'; only 1 is captured, and absent or 0 for off"
+            & $Refuse -Code 'pref.common-flag' -Text (
+                "has $name '$written'; only 1 is captured, and absent or 0 for off"
+            )
         }
 
         $flags[$name] = $written -ceq '1'
@@ -412,22 +416,27 @@ $script:PreferenceFileEngineHeldCommon = {
     $bypass = & $value -Name 'bypassErrors'
 
     if ($null -ne $bypass -and $bypass -cnotin '0', '1') {
-        & $Refuse -Text "has bypassErrors '$bypass', which is not 0 or 1"
+        & $Refuse -Code 'pref.common-flag' -Text "has bypassErrors '$bypass', which is not 0 or 1"
     }
 
     $disabled = & $value -Name 'disabled'
 
     if ($null -ne $disabled -and $disabled -cnotin '0', '1') {
-        & $Refuse -Text "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled"
+        & $Refuse -Code 'pref.common-flag' -Text (
+            "has disabled '$disabled'; only 0 or 1 is captured, and absent for enabled"
+        )
     }
 
     if ($flags['removePolicy'] -and $Action -cne 'replace') {
         $code = $Action.Substring(0, 1).ToUpperInvariant()
-        & $Refuse -Text "has removePolicy with action $code; GPMC sets Replace with it"
+        & $Refuse -Code 'pref.common-remove-policy' -Text (
+            "has removePolicy with action $code; GPMC sets Replace with it"
+        )
     }
 
     if ($flags['removePolicy'] -and $target.ApplyOnce) {
-        & $Refuse -Text 'is applied once with removePolicy; GPMC greys out apply once with it'
+        & $Refuse -Code 'pref.common-remove-policy' -Text (
+            'is applied once with removePolicy; GPMC greys out apply once with it')
     }
 
     [ordered]@{
@@ -449,11 +458,13 @@ $script:PreferenceFileEngineDeclaredCommon = {
     [CmdletBinding()]
     param ([System.Collections.IDictionary]$Content, [string]$Action, [string]$Where, [scriptblock]$Refuse)
 
+    $declaredRefuse = $Refuse
+
     $field = [ordered]@{ Disabled = $false; Description = $null }
 
     if ($Content.Contains('disabled')) {
         if ($Content['disabled'] -isnot [bool]) {
-            & $Refuse -Text "has disabled '$($Content['disabled'])', which is not true or false"
+            & $declaredRefuse -Text "has disabled '$($Content['disabled'])', which is not true or false"
         }
 
         $field['Disabled'] = $Content['disabled']
@@ -461,7 +472,7 @@ $script:PreferenceFileEngineDeclaredCommon = {
 
     if ($Content.Contains('description')) {
         if ($Content['description'] -isnot [string]) {
-            & $Refuse -Text "has description '$($Content['description'])', which is not text"
+            & $declaredRefuse -Text "has description '$($Content['description'])', which is not text"
         }
 
         $field['Description'] = $Content['description']
@@ -470,29 +481,29 @@ $script:PreferenceFileEngineDeclaredCommon = {
     $options = $Content['options']
 
     if ($options -isnot [System.Collections.IDictionary]) {
-        & $Refuse -Text 'has options that are not a map'
+        & $declaredRefuse -Text 'has options that are not a map'
     }
 
     foreach ($key in $options.Keys) {
         if ([string]$key -cnotin $script:PreferenceFileEngineOption) {
-            & $Refuse -Text "has option '$key', which is not a preference option"
+            & $declaredRefuse -Text "has option '$key', which is not a preference option"
         }
     }
 
     foreach ($name in $script:PreferenceFileEngineOption) {
         if ($options[$name] -isnot [bool]) {
-            & $Refuse -Text "has option $name '$($options[$name])'; every option is stated, true or false"
+            & $declaredRefuse -Text "has option $name '$($options[$name])'; every option is stated, true or false"
         }
 
         $field[$name.Substring(0, 1).ToUpperInvariant() + $name.Substring(1)] = $options[$name]
     }
 
     if ($options['removeWhenNotApplied'] -and $Action -cne 'replace') {
-        & $Refuse -Text "has removeWhenNotApplied with action $Action; GPMC sets replace with it"
+        & $declaredRefuse -Text "has removeWhenNotApplied with action $Action; GPMC sets replace with it"
     }
 
     if ($options['removeWhenNotApplied'] -and $options['applyOnce']) {
-        & $Refuse -Text 'has applyOnce with removeWhenNotApplied; GPMC greys out apply once with it'
+        & $declaredRefuse -Text 'has applyOnce with removeWhenNotApplied; GPMC greys out apply once with it'
     }
 
     $part = "$Where.preferenceTargets"

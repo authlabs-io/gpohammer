@@ -91,7 +91,7 @@ function Get-GptIni {
             foreach ($item in $Line) {
                 if ($item.PSObject.TypeNames -notcontains 'GpoHammer.GptIniLine') {
                     $text = 'gpt.ini takes gpt.ini lines, not the type it received'
-                    throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                    throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.guard-ini-type', $null)
                 }
 
                 $lines.Add((Get-GptIniLine -Position ($lines.Count + 1) -Raw $item.Raw))
@@ -117,14 +117,14 @@ function Get-GptIni {
 
             if ($hasUtf8Bom -or $lead -eq 'FFFE' -or $lead -eq 'FEFF') {
                 $text = 'gpt.ini starts with a byte order mark; it must be ANSI'
-                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-bom', $null)
             }
 
             $content = [System.Text.Encoding]::Latin1.GetString($bytes)
 
             if (-not $content.EndsWith($script:GptIniLineEnd, [StringComparison]::Ordinal)) {
                 $text = 'gpt.ini is empty or does not end with CRLF'
-                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-crlf', $null)
             }
 
             $body = $content.Substring(0, $content.Length - $script:GptIniLineEnd.Length)
@@ -143,7 +143,7 @@ function Get-GptIni {
             if ($built.Kind -eq 'Header') {
                 if (-not $sectionNames.Add($built.Name)) {
                     $text = "gpt.ini section '$($built.Name)' appears more than once"
-                    throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                    throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-structure', $null)
                 }
 
                 $currentSection = $built.Name
@@ -153,12 +153,12 @@ function Get-GptIni {
 
             if ($null -eq $currentSection) {
                 $text = "gpt.ini line $($built.Position) comes before the first section header"
-                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-structure', $null)
             }
 
             if (-not $keyNames.Add($built.Key)) {
                 $text = "gpt.ini key '$($built.Key)' appears more than once in [$currentSection]"
-                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-structure', $null)
             }
 
             if ($currentSection -eq 'General' -and $built.Key -eq 'Version') {
@@ -168,7 +168,7 @@ function Get-GptIni {
 
         if (-not $sectionNames.Contains('General')) {
             $text = 'gpt.ini has no [General] section; the client treats it as corrupt'
-            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-general', $null)
         }
 
         $version = [uint32]0
@@ -177,7 +177,7 @@ function Get-GptIni {
 
         if (-not $isNumber) {
             $text = 'gpt.ini [General] has no Version that is a 32-bit unsigned decimal number'
-            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-general', $null)
         }
 
         [pscustomobject]@{
@@ -282,13 +282,13 @@ function Get-GptIniLine {
     process {
         if ($Raw.Contains("`r") -or $Raw.Contains("`n")) {
             $text = "gpt.ini line $Position contains a line break; only CRLF ends a line"
-            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-line', $null)
         }
 
         foreach ($character in $Raw.ToCharArray()) {
             if ([int]$character -gt 0xFF) {
                 $text = "gpt.ini line $Position has a character that cannot be written as one ANSI byte"
-                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+                throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-line', $null)
             }
         }
 
@@ -306,7 +306,7 @@ function Get-GptIniLine {
             $value = $Raw.Substring($equals + 1).Trim()
         } else {
             $text = "gpt.ini line $Position is neither a section header nor a key=value setting"
-            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GptIniAdr, 'gpt.ini-line', $null)
         }
 
         [pscustomobject]@{

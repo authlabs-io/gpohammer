@@ -869,6 +869,10 @@ function ConvertTo-ResultJson {
             Note and Refusal. For an import: Mode, Outcome, ExitCode, Path, Server, File, Cleanup,
             Note and Refusal. For a mirror (Result Mirror): Outcome, ExitCode, Path, Server, Written,
             Removed, PushOutcome, Unreadable (Id, DistinguishedName, Definition), Note and Refusal.
+            For a requirements run (Result Requirements): Outcome, ExitCode, Path, SeedFile,
+            Requirement (Kind, Name, NamedBy, State) and Refusal. For a seed run (Result Seed):
+            Outcome, ExitCode, Path, SeedFile, Gpo (Blueprint, Definition), File (Path, Kind,
+            Action), Failure (Entry, Reason) and Refusal.
             For a validation (Result Validate): Mode,
             Outcome, ExitCode, Path, WorkingMode, CentralStore, Error, LeftToPlan, Report and
             Refusal. For a modeling report (Result Modeling): Computer, User, Site,
@@ -890,6 +894,12 @@ function ConvertTo-ResultJson {
 
         .PARAMETER MirrorResult
             A GpoHammer.MirrorResult, from Invoke-Mirror.
+
+        .PARAMETER RequirementResult
+            A GpoHammer.RequirementResult, from Get-Requirement.
+
+        .PARAMETER SeedResult
+            A GpoHammer.SeedResult, from Invoke-Seed.
 
         .PARAMETER ValidationResult
             A GpoHammer.ValidationResult, from Invoke-GpoHammer -Mode Validate.
@@ -924,6 +934,16 @@ function ConvertTo-ResultJson {
         [Parameter(Mandatory, ParameterSetName = 'Mirror')]
         [PSTypeName('GpoHammer.MirrorResult')]
         [object]$MirrorResult,
+
+        # A requirements result.
+        [Parameter(Mandatory, ParameterSetName = 'Requirement')]
+        [PSTypeName('GpoHammer.RequirementResult')]
+        [object]$RequirementResult,
+
+        # A seed result.
+        [Parameter(Mandatory, ParameterSetName = 'Seed')]
+        [PSTypeName('GpoHammer.SeedResult')]
+        [object]$SeedResult,
 
         # A validation result.
         [Parameter(Mandatory, ParameterSetName = 'Validate')]
@@ -1058,6 +1078,47 @@ function ConvertTo-ResultJson {
                 [string]$One
             }
             $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $MirrorResult.Refusal
+        } elseif ($PSCmdlet.ParameterSetName -eq 'Requirement') {
+            # Like a mirror, a requirements run has no Mode.
+            $document = [ordered]@{
+                FormatVersion = $script:ResultJsonFormatVersion
+                Result        = 'Requirements'
+                Outcome       = $RequirementResult.Outcome
+                ExitCode      = $RequirementResult.ExitCode
+                Path          = $RequirementResult.Path
+                SeedFile      = $RequirementResult.SeedFile
+            }
+            $document['Requirement'] = & $script:ResultJsonList -Item $RequirementResult.Requirement -Each {
+                param ($One)
+
+                [ordered]@{ Kind = $One.Kind; Name = $One.Name; NamedBy = $One.NamedBy; State = $One.State }
+            }
+            $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $RequirementResult.Refusal
+        } elseif ($PSCmdlet.ParameterSetName -eq 'Seed') {
+            $document = [ordered]@{
+                FormatVersion = $script:ResultJsonFormatVersion
+                Result        = 'Seed'
+                Outcome       = $SeedResult.Outcome
+                ExitCode      = $SeedResult.ExitCode
+                Path          = $SeedResult.Path
+                SeedFile      = $SeedResult.SeedFile
+            }
+            $document['Gpo'] = & $script:ResultJsonList -Item $SeedResult.Gpo -Each {
+                param ($One)
+
+                [ordered]@{ Blueprint = $One.Blueprint; Definition = $One.Definition }
+            }
+            $document['File'] = & $script:ResultJsonList -Item $SeedResult.Files -Each {
+                param ($One)
+
+                [ordered]@{ Path = $One.Path; Kind = $One.Kind; Action = $One.Action }
+            }
+            $document['Failure'] = & $script:ResultJsonList -Item $SeedResult.Failures -Each {
+                param ($One)
+
+                [ordered]@{ Entry = $One.Entry; Reason = $One.Reason }
+            }
+            $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $SeedResult.Refusal
         } elseif ($PSCmdlet.ParameterSetName -eq 'Validate') {
             $document = & $script:ResultJsonValidation -Result $ValidationResult
         } elseif ($PSCmdlet.ParameterSetName -eq 'Modeling') {

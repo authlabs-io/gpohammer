@@ -211,6 +211,9 @@ modes above decide which of these run on their own. You can run any of them by h
 | `Validate` | Checks the policy folder, one definition or a blueprint against the schema, with no domain | No | 0, 4 every error listed |
 | `Watch` | One tick of the watcher, for a `folder`-mode folder | When it applies | 0, 4, 5 |
 | `Mirror` | One run of a mirror | No | 0, 4 |
+| `Requirements` | Lists the OUs and accounts that the policy folder (and a seed file) need, and says which the domain lacks. A missing parent OU is in the list too, before its children | No | 0 nothing missing, 2 only creatable items missing, 4 |
+| `Seed` | Writes the first policy of a new domain into an empty policy folder from a seed file, once | No (the folder only) | 0 seeded or already seeded, 4 |
 
 Every mode can also exit 1, which is a bug in GPOHammer. The [guide](guide.md#run) has every
-parameter.
+parameter. `Requirements` and `Seed` belong to a pipeline that builds a domain. See
+[Seed a new domain](using-gpohammer-with-ansible.md#seed-a-new-domain).

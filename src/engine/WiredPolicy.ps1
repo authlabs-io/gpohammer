@@ -81,14 +81,6 @@ $script:WiredPolicyDescriptionReason = 'hold a description attribute and a <desc
 $script:WiredPolicyNameReason = 'hold a <name> other than the object''s name; apply writes the object''s name'
 $script:WiredPolicyShapeReason = 'are not in the form GPMC writes; apply rewrites them in GPMC''s form'
 
-# Throws a wired policy refusal.
-$script:WiredPolicyRefuse = {
-    [CmdletBinding()]
-    param ([string]$Text, [string]$Category)
-
-    throw [GpoHammerException]::new($Text, $Category, $script:WiredPolicyAdr)
-}
-
 # A SHA-1 thumbprint in GPMC's XML form: lower-case hex bytes, each followed by a space.
 $script:WiredPolicyHex = {
     [CmdletBinding()]
@@ -441,7 +433,8 @@ $script:WiredPolicyAttributesOf = {
 
         if ($Allowed -cnotcontains $one.get_Name()) {
             $on = $Element.get_LocalName()
-            & $refuseHeld "has attribute $($one.get_Name()) on $on, which no probe captured"
+            & $refuseHeld -Code 'wired.attribute' (
+                "has attribute $($one.get_Name()) on $on, which no probe captured")
         }
 
         $found[$one.get_Name()] = $one.get_Value()
@@ -459,7 +452,7 @@ $script:WiredPolicyOpen = {
 
     foreach ($child in $Element.get_ChildNodes()) {
         if ($child -isnot [System.Xml.XmlElement]) {
-            & $refuseHeld "has text in $($Element.get_LocalName()), which no probe captured"
+            & $refuseHeld -Code 'wired.text' "has text in $($Element.get_LocalName()), which no probe captured"
         }
 
         $item.Add($child)
@@ -480,7 +473,7 @@ $script:WiredPolicyTake = {
         $Cursor.At++
         $next
     } elseif (-not $Optional) {
-        & $refuseHeld "has no $Element in $($Cursor.Parent) where GPMC writes one"
+        & $refuseHeld -Code 'wired.element-missing' "has no $Element in $($Cursor.Parent) where GPMC writes one"
     }
 }
 # Refuses a child element the cursor has not taken.
@@ -490,7 +483,7 @@ $script:WiredPolicyEnd = {
 
     if ($Cursor.At -lt $Cursor.Item.Count) {
         $extra = $Cursor.Item[$Cursor.At].get_LocalName()
-        & $refuseHeld "has $extra in $($Cursor.Parent) where no probe captured one"
+        & $refuseHeld -Code 'wired.element-extra' "has $extra in $($Cursor.Parent) where no probe captured one"
     }
 }
 # A leaf element's text: no attribute, no child element.
@@ -503,7 +496,8 @@ $script:WiredPolicyTextOf = {
     foreach ($child in $Element.get_ChildNodes()) {
         if ($child -isnot [System.Xml.XmlText]) {
             $in = $Element.get_LocalName()
-            & $refuseHeld "has $($child.get_LocalName()) in $in, which no probe captured"
+            & $refuseHeld -Code 'wired.element-extra' (
+                "has $($child.get_LocalName()) in $in, which no probe captured")
         }
     }
 
@@ -528,7 +522,7 @@ $script:WiredPolicyFlagOf = {
 
     if ($null -ne $text) {
         if ($text -cne 'true' -and $text -cne 'false') {
-            & $refuseHeld "has $Element '$text', not true or false"
+            & $refuseHeld -Code 'wired.value' "has $Element '$text', not true or false"
         }
 
         $text -ceq 'true'
@@ -542,7 +536,7 @@ $script:WiredPolicyNumberOf = {
 
     if ($null -ne $text) {
         if ($text -cnotmatch '^(0|[1-9][0-9]{0,8})$') {
-            & $refuseHeld "has $Element '$text', not a whole number"
+            & $refuseHeld -Code 'wired.value' "has $Element '$text', not a whole number"
         }
 
         [int]$text
@@ -560,7 +554,7 @@ $script:WiredPolicyFixed = {
     }
 
     if ($found -ne $Expected) {
-        & $refuseHeld "has $Element $(([string]$found).ToLowerInvariant()), $Why"
+        & $refuseHeld -Code 'wired.fixed' "has $Element $(([string]$found).ToLowerInvariant()), $Why"
     }
 }
 # Thumbprints in GPMC's hex form, upper case with no spaces.
@@ -573,7 +567,7 @@ $script:WiredPolicyThumbprintsOf = {
 
     while ($null -ne ($text = & $script:WiredPolicyValueOf @valueArgs)) {
         if ($text -cnotmatch '^([0-9a-f]{2} ){20}$') {
-            & $refuseHeld "has $Element '$text', not a SHA-1 thumbprint in GPMC's form"
+            & $refuseHeld -Code 'wired.thumbprint' "has $Element '$text', not a SHA-1 thumbprint in GPMC's form"
         }
 
         $list.Add($text.Replace(' ', '').ToUpperInvariant())
@@ -622,7 +616,7 @@ $script:WiredPolicyOneXOf = {
     $cache = & $flagOf -Cursor $oneX -Element 'cacheUserData' -Space $space.OneX -Optional
 
     if ($cache -eq $true) {
-        & $refuseHeld ('has cacheUserData true, which GPMC never writes ' +
+        & $refuseHeld -Code 'wired.onex' ('has cacheUserData true, which GPMC never writes ' +
             '(GPMC writes false or nothing)')
     }
 
@@ -641,13 +635,14 @@ $script:WiredPolicyOneXOf = {
     $timers = @($timer.Values | Where-Object -FilterScript { $null -ne $_ }).Count
 
     if ($Wireless -and $null -ne $supplicant) {
-        & $refuseHeld 'has supplicantMode, which GPMC does not offer for wireless'
+        & $refuseHeld -Code 'wired.onex' 'has supplicantMode, which GPMC does not offer for wireless'
     }
 
     $supplicantMissing = -not $Wireless -and ($timers -eq 4) -ne ($null -ne $supplicant)
 
     if (($timers -ne 0 -and $timers -ne 4) -or $supplicantMissing) {
-        & $refuseHeld ('has some of heldPeriod, authPeriod, startPeriod, maxStart and supplicantMode ' +
+        & $refuseHeld -Code 'wired.onex' (
+            'has some of heldPeriod, authPeriod, startPeriod, maxStart and supplicantMode ' +
             'without the rest, which no probe captured (GPMC writes all five)')
     }
 
@@ -656,7 +651,7 @@ $script:WiredPolicyOneXOf = {
         })
 
     if ($modeWord.Count -eq 0) {
-        & $refuseHeld "has authMode '$mode', which no probe captured"
+        & $refuseHeld -Code 'wired.onex' "has authMode '$mode', which no probe captured"
     }
 
     $advanced = 'off'
@@ -675,7 +670,7 @@ $script:WiredPolicyOneXOf = {
                 })
 
             if ($eapolWord.Count -eq 0) {
-                & $refuseHeld "has supplicantMode '$supplicant', which no probe captured"
+                & $refuseHeld -Code 'wired.onex' "has supplicantMode '$supplicant', which no probe captured"
             }
 
             $advanced.eapolStartMessage = $eapolWord[0]
@@ -696,7 +691,7 @@ $script:WiredPolicyOneXOf = {
             })
 
         if ($performWord.Count -eq 0) {
-            & $refuseHeld "has singleSignOn type '$type', which no probe captured"
+            & $refuseHeld -Code 'wired.onex' "has singleSignOn type '$type', which no probe captured"
         }
 
         if ($modeWord[0] -cin 'computerOnly', 'guest') {
@@ -718,12 +713,13 @@ $script:WiredPolicyOneXOf = {
     $eapType = & $numberOf -Cursor $eapMethod -Element 'Type' -Space $space.Common
 
     if ($script:WiredPolicyRefusedMethod.ContainsKey($eapType)) {
-        & $refuseHeld ("uses $($script:WiredPolicyRefusedMethod[$eapType]) (EAP type $eapType), which " +
+        & $refuseHeld -Code 'wired.method' (
+            "uses $($script:WiredPolicyRefusedMethod[$eapType]) (EAP type $eapType), which " +
             'GPOHammer does not build; PEAP and smartCardOrOtherCertificate are')
     }
 
     if ($eapType -ne 25 -and $eapType -ne 13) {
-        & $refuseHeld "uses EAP type $eapType, which no probe captured"
+        & $refuseHeld -Code 'wired.method' "uses EAP type $eapType, which no probe captured"
     }
 
     foreach ($element in 'VendorId', 'VendorType', 'AuthorId') {
@@ -753,7 +749,8 @@ $script:WiredPolicyOneXOf = {
         $innerType = & $numberOf -Cursor $inner -Element 'Type' -Space $space.Base
 
         if ($innerType -ne 26) {
-            & $refuseHeld ("uses PEAP inner EAP type $innerType; only EAP-MSCHAP v2 (26) is built")
+            & $refuseHeld -Code 'wired.peap-inner' (
+                "uses PEAP inner EAP type $innerType; only EAP-MSCHAP v2 (26) is built")
         }
 
         $chap = & $open -Element (& $take -Cursor $inner -Element 'EapType' -Space $space.Chap)
@@ -793,7 +790,8 @@ $script:WiredPolicyOneXOf = {
 
         if ($perform) {
             if ($validation.Prompt -and $null -ne $v2Element) {
-                & $refuseHeld ('has DisableUserPromptForServerValidation true with PeapExtensionsV2, ' +
+                & $refuseHeld -Code 'wired.peap' (
+                    'has DisableUserPromptForServerValidation true with PeapExtensionsV2, ' +
                     'which no probe captured')
             }
 
@@ -827,7 +825,7 @@ $script:WiredPolicyOneXOf = {
             $null = & $textOf -Element $smartCard
 
             if ($smartCard.get_InnerText() -cne '') {
-                & $refuseHeld 'has text in SmartCard, which no probe captured'
+                & $refuseHeld -Code 'wired.text' 'has text in SmartCard, which no probe captured'
             }
         } else {
             $storeElement = & $take -Cursor $source -Element 'CertificateStore' -Space $space.Tls
@@ -855,14 +853,14 @@ $script:WiredPolicyOneXOf = {
             & $end -Cursor $extensions
 
             if ($null -eq $filteringElement -and $null -eq $group) {
-                & $refuseHeld 'has an empty TLSExtensions, which no probe captured'
+                & $refuseHeld -Code 'wired.certificate' 'has an empty TLSExtensions, which no probe captured'
             }
         }
 
         if (($null -ne $smartCard) -ne ($null -ne $group)) {
             $groupHow = if ($null -eq $group) { 'missing for' } else { 'with' }
             $sourceWhat = if ($null -eq $smartCard) { 'certificate store' } else { 'smart card' }
-            & $refuseHeld ('has GroupSmartCardCerts ' + $groupHow + ' a ' + $sourceWhat +
+            & $refuseHeld -Code 'wired.certificate' ('has GroupSmartCardCerts ' + $groupHow + ' a ' + $sourceWhat +
                 ', which no probe captured')
         }
 
@@ -871,7 +869,8 @@ $script:WiredPolicyOneXOf = {
         }
 
         if (-not $perform) {
-            & $refuseHeld ('has PerformServerValidation false under smartCardOrOtherCertificate, ' +
+            & $refuseHeld -Code 'wired.certificate' (
+                'has PerformServerValidation false under smartCardOrOtherCertificate, ' +
                 'which no probe captured; GPOHammer refuses it until one does')
         }
 
@@ -879,7 +878,8 @@ $script:WiredPolicyOneXOf = {
 
         if ($null -ne $filteringElement) {
             if ($simple) {
-                & $refuseHeld ('has FilteringInfo with simple certificate selection on, which no probe ' +
+                & $refuseHeld -Code 'wired.certificate' (
+                    'has FilteringInfo with simple certificate selection on, which no probe ' +
                     'captured')
             }
 
@@ -888,7 +888,7 @@ $script:WiredPolicyOneXOf = {
             $allPurpose = & $flagOf -Cursor $filtering @allArgs
 
             if ($allPurpose -eq $false) {
-                & $refuseHeld 'has AllPurposeEnabled false, which no probe captured'
+                & $refuseHeld -Code 'wired.certificate' 'has AllPurposeEnabled false, which no probe captured'
             }
 
             $hashElement = & $take -Cursor $filtering -Element 'CAHashList' -Space $space.Tls3 -Optional
@@ -901,7 +901,8 @@ $script:WiredPolicyOneXOf = {
 
                 if ($hash.Attribute.ContainsKey('Enabled')) {
                     if ($hash.Attribute['Enabled'] -cne 'true' -or $hashes.Count -eq 0) {
-                        & $refuseHeld ("has CAHashList Enabled '$($hash.Attribute['Enabled'])' holding " +
+                        & $refuseHeld -Code 'wired.certificate' (
+                            "has CAHashList Enabled '$($hash.Attribute['Enabled'])' holding " +
                             "$($hashes.Count) issuers, which no probe captured")
                     }
 
@@ -925,11 +926,13 @@ $script:WiredPolicyOneXOf = {
                     $usageList = & $open -Element $listElement -Allowed @('Enabled')
 
                     if ($usageList.Item.Count -gt 0) {
-                        & $refuseHeld ("has entries in $($pair[0]); an EKU list entry is not built")
+                        & $refuseHeld -Code 'wired.certificate' (
+                            "has entries in $($pair[0]); an EKU list entry is not built")
                     }
 
                     if ($usageList.Attribute['Enabled'] -cne 'true') {
-                        & $refuseHeld "has $($pair[0]) without Enabled true, which no probe captured"
+                        & $refuseHeld -Code 'wired.certificate' (
+                            "has $($pair[0]) without Enabled true, which no probe captured")
                     }
                 }
             }
@@ -937,7 +940,8 @@ $script:WiredPolicyOneXOf = {
             & $end -Cursor $filtering
 
             if ($issuers -is [string] -and -not ($usage.Values -contains $true)) {
-                & $refuseHeld 'has FilteringInfo with nothing selected, which no probe captured'
+                & $refuseHeld -Code 'wired.certificate' (
+                    'has FilteringInfo with nothing selected, which no probe captured')
             }
 
             $selection = [ordered]@{ certificateIssuers = $issuers; extendedKeyUsage = $usage }
@@ -962,12 +966,13 @@ $script:WiredPolicyOneXOf = {
 
     if ($perform -and $accept -eq ($validation.Names -ceq '')) {
         $namesHeld = if ($accept) { 'no server names' } else { "server names '$($validation.Names)'" }
-        & $refuseHeld ("has AcceptServerName $("$accept".ToLowerInvariant()) with $namesHeld, which no " +
+        & $refuseHeld -Code 'wired.certificate' (
+            "has AcceptServerName $("$accept".ToLowerInvariant()) with $namesHeld, which no " +
             'probe captured')
     }
 
     if (-not $perform -and $accept) {
-        & $refuseHeld ('has AcceptServerName true with PerformServerValidation false, ' +
+        & $refuseHeld -Code 'wired.certificate' ('has AcceptServerName true with PerformServerValidation false, ' +
             'which no probe captured')
     }
 
@@ -1070,8 +1075,9 @@ function Get-WiredPolicy {
         $policyWhere = "GPO $Gpo wired policy '$Name'"
         $space = $script:WiredPolicyNamespace
         $refuseHeld = {
-            param ([string]$Problem)
-            & $script:WiredPolicyRefuse -Text "$policyWhere $Problem" -Category 'Precondition'
+            param ([Parameter(Mandatory)][string]$Code, [string]$Problem)
+            $text = "$policyWhere $Problem"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:WiredPolicyAdr, $Code, $null)
         }
 
         # No DTD and no resolver: the policy has neither, and an entity could reach the network.
@@ -1086,7 +1092,8 @@ function Get-WiredPolicy {
             $document.Load($reader)
         } catch [System.Xml.XmlException] {
             $message = "$policyWhere is not well-formed XML: $($_.Exception.Message)"
-            throw [GpoHammerException]::new($message, 'Precondition', $script:WiredPolicyAdr, $_.Exception)
+            throw [GpoHammerException]::new($message, 'Precondition', $script:WiredPolicyAdr,
+                'wired.xml-malformed', $_.Exception)
         } finally {
             $reader.Dispose()
         }
@@ -1103,7 +1110,7 @@ function Get-WiredPolicy {
         $root = $document.DocumentElement
 
         if ($root.get_LocalName() -cne 'LANPolicy' -or $root.get_NamespaceURI() -cne $space.Policy) {
-            & $refuseHeld "holds $($root.get_LocalName()), not GPMC's LANPolicy"
+            & $refuseHeld -Code 'wired.root' "holds $($root.get_LocalName()), not GPMC's LANPolicy"
         }
 
         $top = & $open -Element $root
@@ -1131,7 +1138,8 @@ function Get-WiredPolicy {
 
         if ($enabled -ne ($null -ne $oneXElement)) {
             $oneXHeld = if ($enabled) { 'no OneX block' } else { 'a OneX block' }
-            & $refuseHeld "has OneXEnabled $("$enabled".ToLowerInvariant()) and $oneXHeld, which no probe captured"
+            & $refuseHeld -Code 'wired.onex' (
+                "has OneXEnabled $("$enabled".ToLowerInvariant()) and $oneXHeld, which no probe captured")
         }
 
         $ieee = 'off'
@@ -1143,7 +1151,7 @@ function Get-WiredPolicy {
         $heldDescription = if ($null -ne $Description) { [string]$Description } else { '' }
 
         if ($heldDescription -match '[\r\n]') {
-            & $refuseHeld 'has a line break in its description, which GPMC strips'
+            & $refuseHeld -Code 'wired.line-break' 'has a line break in its description, which GPMC strips'
         }
 
         if ($heldDescription -cne [string]$xmlDescription) {
@@ -1566,7 +1574,8 @@ function New-WiredPolicy {
     process {
         $refuseDeclared = {
             param ([string]$Where, [string]$Problem)
-            & $script:WiredPolicyRefuse -Text "$Where $Problem" -Category 'Schema'
+            $text = "$Where $Problem"
+            throw [GpoHammerException]::new($text, 'Schema', $script:WiredPolicyAdr, 'wired.declared', $null)
         }
         $map = [System.Collections.IDictionary]
         $fieldsOf = $script:WiredPolicyDeclaredFields

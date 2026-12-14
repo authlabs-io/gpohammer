@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.9.12",
+  "catalogVersion": "0.9.13",
   "schemas": [
     "urn:gpohammer:schema:gpohammer:1",
     "urn:gpohammer:schema:bindings:1",
@@ -3047,6 +3047,14 @@
       "id": "$.reference.refused.parts[*].reason",
       "definition": "referenceBlock",
       "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts/items/properties/reason",
+      "type": "string",
+      "described": false
+    },
+    {
+      "kind": "gpo",
+      "id": "$.reference.refused.parts[*].code",
+      "definition": "referenceBlock",
+      "schemaPointer": "#/$defs/referenceBlock/properties/refused/properties/parts/items/properties/code",
       "type": "string",
       "described": false
     },

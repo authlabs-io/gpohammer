@@ -62,12 +62,12 @@ function Get-GpoComment {
 
         if ($bytes.Length % 2 -ne 0) {
             $text = "GPO.cmt holds $($bytes.Length) bytes, an odd number, so it is not UTF-16 text"
-            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr, 'gpt.comment-odd-bytes', $null)
         }
 
         if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
             $text = 'GPO.cmt starts with a byte-order mark, which GPMC does not write'
-            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr, 'gpt.comment-format', $null)
         }
 
         $held = [System.Text.Encoding]::Unicode.GetString($bytes)
@@ -75,7 +75,7 @@ function Get-GpoComment {
 
         if ($lines.Contains("`r") -or $held.Replace("`r`n", '').Contains("`n")) {
             $text = 'GPO.cmt holds a line break that is not CRLF (a lone CR or LF), which GPMC does not write'
-            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:GpoCommentAdr, 'gpt.comment-format', $null)
         }
 
         [pscustomobject]@{
@@ -125,7 +125,8 @@ function Set-GpoComment {
     process {
         if ($Text.Contains("`r")) {
             $failure = 'A GPO comment holds a carriage return; its line breaks are plain line breaks'
-            throw [GpoHammerException]::new($failure, 'Codec', $script:GpoCommentAdr)
+            throw [GpoHammerException]::new($failure, 'Codec', $script:GpoCommentAdr,
+                'gpt.guard-comment-cr', $null)
         }
 
         $encoded = [System.Text.Encoding]::Unicode.GetBytes($Text.Replace("`n", "`r`n"))

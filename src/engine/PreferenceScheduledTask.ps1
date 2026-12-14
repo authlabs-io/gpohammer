@@ -423,12 +423,13 @@ $script:PreferenceScheduledTaskChildren = {
 
     foreach ($one in $Node.Attribute) {
         if ($one.Name -cnotin $Attribute) {
-            & $Refuse -Text "has $Path attribute '$($one.Name)', which no scheduled task captured has"
+            & $Refuse -Code 'task.unknown-attribute' -Text (
+                "has $Path attribute '$($one.Name)', which no scheduled task captured has")
         }
     }
 
     if ($null -ne $Node.Text -and $Node.Text.Trim().Length -gt 0) {
-        & $Refuse -Text "has text in $Path, which no scheduled task captured has"
+        & $Refuse -Code 'task.unexpected-text' -Text "has text in $Path, which no scheduled task captured has"
     }
 
     $found = @{}
@@ -441,12 +442,13 @@ $script:PreferenceScheduledTaskChildren = {
         }
 
         if ($name -cnotin $Required -and $name -cnotin $Optional) {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.unknown-element' -Text (
                 "holds a '$name' in $Path, which GPMC does not write and no scheduled task captured has")
         }
 
         if ($found.ContainsKey($name)) {
-            & $Refuse -Text "holds $Path/$name twice; every scheduled task captured has one"
+            & $Refuse -Code 'task.repeated-element' -Text (
+                "holds $Path/$name twice; every scheduled task captured has one")
         }
 
         $found[$name] = $child
@@ -454,7 +456,8 @@ $script:PreferenceScheduledTaskChildren = {
 
     foreach ($name in $Required) {
         if (-not $found.ContainsKey($name)) {
-            & $Refuse -Text "has no $Path/$name; every scheduled task captured has one"
+            & $Refuse -Code 'task.missing-element' -Text (
+                "has no $Path/$name; every scheduled task captured has one")
         }
     }
 
@@ -467,7 +470,8 @@ $script:PreferenceScheduledTaskText = {
     param ([object]$Node, [string]$Path, [scriptblock]$Refuse)
 
     if (@($Node.Attribute).Count -gt 0 -or @($Node.Child).Count -gt 0) {
-        & $Refuse -Text "has $Path with attributes or children, which no scheduled task captured has"
+        & $Refuse -Code 'task.unexpected-shape' -Text (
+            "has $Path with attributes or children, which no scheduled task captured has")
     }
 
     if ($null -eq $Node.Text) { '' } else { [string]$Node.Text }
@@ -481,7 +485,7 @@ $script:PreferenceScheduledTaskHeldFlag = {
     $text = & $script:PreferenceScheduledTaskText -Node $Node -Path $Path -Refuse $Refuse
 
     if ($text -cnotin 'true', 'false') {
-        & $Refuse -Text "has $Path '$text', which is not true or false"
+        & $Refuse -Code 'task.not-boolean' -Text "has $Path '$text', which is not true or false"
     }
 
     $text -ceq 'true'
@@ -496,7 +500,7 @@ $script:PreferenceScheduledTaskHeldDuration = {
     $problem = & $script:PreferenceScheduledTaskDurationProblem -Duration $text -Name $Name
 
     if ($null -ne $problem) {
-        & $Refuse -Text "has $Path '$text', $problem"
+        & $Refuse -Code 'task.bad-duration' -Text "has $Path '$text', $problem"
     }
 
     $text
@@ -510,7 +514,7 @@ $script:PreferenceScheduledTaskHeldNumber = {
     $text = & $script:PreferenceScheduledTaskText -Node $Node -Path $Path -Refuse $Refuse
 
     if ($text -cnotmatch '^[1-9][0-9]{0,8}$' -or [int]$text -lt $Low -or [int]$text -gt $High) {
-        & $Refuse -Text "has $Path '$text', which is not a whole number from $Low to $High"
+        & $Refuse -Code 'task.not-number' -Text "has $Path '$text', which is not a whole number from $Low to $High"
     }
 
     [int]$text
@@ -527,7 +531,8 @@ $script:PreferenceScheduledTaskHeldNames = {
             $text = & $script:PreferenceScheduledTaskText -Node $child -Path "$Path/$($child.Name)" -Refuse $Refuse
 
             if ($text.Length -gt 0) {
-                & $Refuse -Text "has text in $Path/$($child.Name), which no scheduled task captured has"
+                & $Refuse -Code 'task.unexpected-text' -Text (
+                    "has text in $Path/$($child.Name), which no scheduled task captured has")
             }
 
             foreach ($declared in $Name.Keys) {
@@ -538,7 +543,8 @@ $script:PreferenceScheduledTaskHeldNames = {
         })
 
     if ($children.Count -eq 0) {
-        & $Refuse -Text "has an empty $Path; every scheduled task captured names one at least"
+        & $Refuse -Code 'task.empty-list' -Text (
+            "has an empty $Path; every scheduled task captured names one at least")
     }
 
     Write-Output -InputObject $names -NoEnumerate
@@ -563,12 +569,14 @@ $script:PreferenceScheduledTaskHeldNumbers = {
         } elseif ($text -cmatch '^[1-9][0-9]?$' -and [int]$text -le $High -and $numbers -notcontains [int]$text) {
             $numbers.Add([int]$text)
         } else {
-            & $Refuse -Text "has $Path/$Element '$text', which is not 1 to $High or Last, each once"
+            & $Refuse -Code 'task.bad-number-list' -Text (
+                "has $Path/$Element '$text', which is not 1 to $High or Last, each once")
         }
     }
 
     if ($numbers.Count -eq 0 -and -not $last) {
-        & $Refuse -Text "has an empty $Path; every scheduled task captured names one at least"
+        & $Refuse -Code 'task.empty-list' -Text (
+            "has an empty $Path; every scheduled task captured names one at least")
     }
 
     [pscustomobject]@{ Number = $numbers.ToArray(); Last = $last }
@@ -634,9 +642,10 @@ $script:PreferenceScheduledTaskHeldTrigger = {
     }
 
     if ($null -eq $kind -and $Node.Name -ceq 'CalendarTrigger') {
-        & $Refuse -Text "has a $Path with no schedule GPMC writes"
+        & $Refuse -Code 'task.trigger-no-schedule' -Text "has a $Path with no schedule GPMC writes"
     } elseif ($null -eq $kind) {
-        & $Refuse -Text "has trigger '$($Node.Name)' in $Path, which is not one GPMC writes"
+        & $Refuse -Code 'task.trigger-kind' -Text (
+            "has trigger '$($Node.Name)' in $Path, which is not one GPMC writes")
     }
 
     $spec = $script:PreferenceScheduledTaskTrigger[$kind]
@@ -646,7 +655,7 @@ $script:PreferenceScheduledTaskHeldTrigger = {
     if ($Node.Name -ceq 'EventTrigger' -and @($Node.Child | Where-Object -FilterScript {
                 $_.Name -ceq 'ValueQueries'
             }).Count -gt 0) {
-        & $Refuse -Text "has $where/ValueQueries, which GPMC does not write"
+        & $Refuse -Code 'task.trigger-value-queries' -Text "has $where/ValueQueries, which GPMC does not write"
     }
 
     $required = @('Enabled')
@@ -699,14 +708,14 @@ $script:PreferenceScheduledTaskHeldTrigger = {
             $problem = & $script:PreferenceScheduledTaskTimeProblem -Time $pair[1] -Zone $pair[2]
 
             if ($null -ne $problem) {
-                & $Refuse -Text "has $where/$($pair[0]) '$($pair[1])', $problem"
+                & $Refuse -Code 'task.bad-time' -Text "has $where/$($pair[0]) '$($pair[1])', $problem"
             }
         }
     }
 
     # Decision 185: GPMC never writes an expiry without a start.
     if ($end.Length -gt 0 -and $start.Length -eq 0) {
-        & $Refuse -Text (
+        & $Refuse -Code 'task.end-without-start' -Text (
             "has $where/EndBoundary without a StartBoundary, which GPMC never writes")
     }
 
@@ -756,7 +765,8 @@ $script:PreferenceScheduledTaskHeldTrigger = {
                     $problem = & $script:PreferenceScheduledTaskAccountProblem -Account $trigger[$field]
 
                     if ($null -ne $problem) {
-                        & $Refuse -Text "has $where/UserId '$($trigger[$field])', $problem"
+                        & $Refuse -Code 'task.bad-account' -Text (
+                            "has $where/UserId '$($trigger[$field])', $problem")
                     }
                 }
             }
@@ -764,7 +774,7 @@ $script:PreferenceScheduledTaskHeldTrigger = {
                 $trigger[$field] = & $text -Element 'Subscription'
 
                 if ($trigger[$field].Length -eq 0) {
-                    & $Refuse -Text "has an empty $where/Subscription"
+                    & $Refuse -Code 'task.empty-subscription' -Text "has an empty $where/Subscription"
                 }
             }
             'stateChange' {
@@ -778,7 +788,8 @@ $script:PreferenceScheduledTaskHeldTrigger = {
                 }
 
                 if ($null -eq $trigger[$field]) {
-                    & $Refuse -Text "has $where/StateChange '$held', which is not one GPMC writes"
+                    & $Refuse -Code 'task.state-change' -Text (
+                        "has $where/StateChange '$held', which is not one GPMC writes")
                 }
             }
             'daysInterval' {
@@ -794,7 +805,7 @@ $script:PreferenceScheduledTaskHeldTrigger = {
                 $daysNode = @($scheduleNode.Child | Where-Object -FilterScript { $_.Name -ceq 'DaysOfWeek' })
 
                 if ($daysNode.Count -ne 1) {
-                    & $Refuse -Text (
+                    & $Refuse -Code 'task.missing-element' -Text (
                         "has no $where/$($spec.Schedule)/DaysOfWeek; every scheduled task captured has one")
                 }
 
@@ -811,7 +822,8 @@ $script:PreferenceScheduledTaskHeldTrigger = {
                 $monthsNode = @($scheduleNode.Child | Where-Object -FilterScript { $_.Name -ceq 'Months' })
 
                 if ($monthsNode.Count -ne 1) {
-                    & $Refuse -Text "has no $where/$($spec.Schedule)/Months; every scheduled task captured has one"
+                    & $Refuse -Code 'task.missing-element' -Text (
+                        "has no $where/$($spec.Schedule)/Months; every scheduled task captured has one")
                 }
 
                 $namesArgs = @{
@@ -921,7 +933,7 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
     $id = & $script:PreferenceScheduledTaskValue -Node $Node -Name 'id'
 
     if ($id -cne 'Author') {
-        & $Refuse -Text "has $path id '$id'; every scheduled task captured has Author"
+        & $Refuse -Code 'task.principal-id' -Text "has $path id '$id'; every scheduled task captured has Author"
     }
 
     $read = {
@@ -933,7 +945,8 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
 
     if ($children.ContainsKey('GroupId')) {
         if ($children.ContainsKey('UserId') -or $children.ContainsKey('LogonType')) {
-            & $Refuse -Text "has $path with a GroupId beside a UserId or LogonType, which GPMC does not write"
+            & $Refuse -Code 'task.principal-group-mix' -Text (
+                "has $path with a GroupId beside a UserId or LogonType, which GPMC does not write")
         }
 
         $principal['logonType'] = 'group'
@@ -942,7 +955,8 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
     } else {
         foreach ($name in 'UserId', 'LogonType') {
             if (-not $children.ContainsKey($name)) {
-                & $Refuse -Text "has no $path/$name; every scheduled task captured has one or a GroupId"
+                & $Refuse -Code 'task.missing-element' -Text (
+                    "has no $path/$name; every scheduled task captured has one or a GroupId")
             }
         }
 
@@ -951,7 +965,7 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
         $logonType = & $script:PreferenceScheduledTaskDeclared -Table $table -Stored $stored
 
         if ($null -eq $logonType -or $logonType -ceq 'group') {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.logon-type' -Text (
                 "has $path/LogonType '$stored', which is not InteractiveToken or S4U; a stored password is " +
                 'never managed')
         }
@@ -964,7 +978,7 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
     $problem = & $script:PreferenceScheduledTaskAccountProblem -Account $principal[$account]
 
     if ($null -ne $problem) {
-        & $Refuse -Text "has $path account '$($principal[$account])', $problem"
+        & $Refuse -Code 'task.bad-account' -Text "has $path account '$($principal[$account])', $problem"
     }
 
     $stored = & $read -Element 'RunLevel'
@@ -972,7 +986,8 @@ $script:PreferenceScheduledTaskHeldPrincipal = {
     $principal['runLevel'] = & $script:PreferenceScheduledTaskDeclared -Table $table -Stored $stored
 
     if ($null -eq $principal['runLevel']) {
-        & $Refuse -Text "has $path/RunLevel '$stored', which is not LeastPrivilege or HighestAvailable"
+        & $Refuse -Code 'task.run-level' -Text (
+            "has $path/RunLevel '$stored', which is not LeastPrivilege or HighestAvailable")
     }
 
     $principal
@@ -1013,7 +1028,7 @@ $script:PreferenceScheduledTaskHeldSettings = {
     $priority = & $leaf -Node $children['Priority'] -Path "$path/Priority" -Refuse $Refuse
 
     if ($priority -cne '7') {
-        & $Refuse -Text "has $path/Priority '$priority'; GPMC always writes 7"
+        & $Refuse -Code 'task.priority' -Text "has $path/Priority '$priority'; GPMC always writes 7"
     }
 
     $settings = [ordered]@{ compatibility = $Compatibility }
@@ -1076,7 +1091,8 @@ $script:PreferenceScheduledTaskHeldSettings = {
             $settings[$name] = & $script:PreferenceScheduledTaskDeclared -Table $table -Stored $stored
 
             if ($null -eq $settings[$name]) {
-                & $Refuse -Text "has $path/MultipleInstancesPolicy '$stored', which is not one GPMC writes"
+                & $Refuse -Code 'task.instances-policy' -Text (
+                    "has $path/MultipleInstancesPolicy '$stored', which is not one GPMC writes")
             }
         } elseif ($name -ceq 'restartCount') {
             $settings['restartCount'] = ''
@@ -1105,7 +1121,7 @@ $script:PreferenceScheduledTaskHeldSettings = {
 
     if ($Kind -ceq 'immediate') {
         if (-not $settings['startWhenAvailable'] -or $settings['deleteExpiredTaskAfter'] -cne 'PT0S') {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.immediate-settings' -Text (
                 'is an immediate task without StartWhenAvailable true and DeleteExpiredTaskAfter PT0S, which ' +
                 'GPMC fixes for one')
         }
@@ -1137,7 +1153,7 @@ $script:PreferenceScheduledTaskHeldTask = {
     $compatibility = & $script:PreferenceScheduledTaskDeclared -Table $table -Stored $version
 
     if ($null -eq $compatibility) {
-        & $Refuse -Text "has Task version '$version', which is not 1.2 or 1.3"
+        & $Refuse -Code 'task.version' -Text "has Task version '$version', which is not 1.2 or 1.3"
     }
 
     $infoArgs = @{
@@ -1169,7 +1185,8 @@ $script:PreferenceScheduledTaskHeldTask = {
     $hasText = $null -ne $triggersNode.Text -and $triggersNode.Text.Trim().Length -gt 0
 
     if (@($triggersNode.Attribute).Count -gt 0 -or $hasText) {
-        & $Refuse -Text 'has Task/Triggers with attributes or text, which no scheduled task captured has'
+        & $Refuse -Code 'task.unexpected-text' -Text (
+            'has Task/Triggers with attributes or text, which no scheduled task captured has')
     }
 
     $triggers = [System.Collections.Generic.List[object]]::new()
@@ -1194,7 +1211,7 @@ $script:PreferenceScheduledTaskHeldTask = {
         }
 
         if (-not $isFixed) {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.immediate-trigger' -Text (
                 "is an immediate task with a trigger other than GPMC's fixed one, a TimeTrigger at " +
                 "$now")
         }
@@ -1220,14 +1237,15 @@ $script:PreferenceScheduledTaskHeldTask = {
     $context = & $script:PreferenceScheduledTaskValue -Node $actionsNode -Name 'Context'
 
     if ($context -cne 'Author') {
-        & $Refuse -Text "has Task/Actions Context '$context'; every scheduled task captured has Author"
+        & $Refuse -Code 'task.actions-context' -Text (
+            "has Task/Actions Context '$context'; every scheduled task captured has Author")
     }
 
     $actions = [System.Collections.Generic.List[object]]::new()
 
     foreach ($child in $actionsNode.Child) {
         if ($child.Name -cin 'SendEmail', 'ShowMessage', 'ComHandler') {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.action-kind' -Text (
                 "holds a $($child.Name) action, which GPOHammer does not manage; only Start a program is " +
                 'built')
         }
@@ -1262,14 +1280,14 @@ $script:PreferenceScheduledTaskHeldTask = {
         }
 
         if ($action['execute'].Length -eq 0) {
-            & $Refuse -Text 'has an empty Task/Actions/Exec/Command'
+            & $Refuse -Code 'task.empty-command' -Text 'has an empty Task/Actions/Exec/Command'
         }
 
         $actions.Add($action)
     }
 
     if ($actions.Count -eq 0) {
-        & $Refuse -Text 'has no action; every scheduled task captured has one'
+        & $Refuse -Code 'task.no-action' -Text 'has no action; every scheduled task captured has one'
     }
 
     $task = [ordered]@{ description = $description; principal = $principal }
@@ -1291,21 +1309,21 @@ $script:PreferenceScheduledTaskHeldTask = {
 # listed or misses one.
 $script:PreferenceScheduledTaskMap = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Path, [string[]]$Key, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Path, [string[]]$Key, [scriptblock]$Reject)
 
     if ($Value -isnot [System.Collections.IDictionary]) {
-        & $Refuse -Text "has $Path '$Value', which is not a map"
+        & $Reject -Text "has $Path '$Value', which is not a map"
     }
 
     foreach ($one in $Value.Keys) {
         if ([string]$one -cnotin $Key) {
-            & $Refuse -Text "has $Path.$one, which $Path does not have"
+            & $Reject -Text "has $Path.$one, which $Path does not have"
         }
     }
 
     foreach ($one in $Key) {
         if (-not $Value.Contains($one)) {
-            & $Refuse -Text "has no $Path.$one; every field is stated"
+            & $Reject -Text "has no $Path.$one; every field is stated"
         }
     }
 }
@@ -1314,13 +1332,13 @@ $script:PreferenceScheduledTaskMap = {
 # whole number, an account, or a name from a table. Returns the value as held reads give it.
 $script:PreferenceScheduledTaskCheck = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Path, [string]$As, [bool]$Blank, [object]$Range, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Path, [string]$As, [bool]$Blank, [object]$Range, [scriptblock]$Reject)
 
     $name = @($Path -split '\.')[-1]
 
     if ($As -ceq 'flag') {
         if ($Value -isnot [bool]) {
-            & $Refuse -Text "has $Path '$Value', which is not true or false"
+            & $Reject -Text "has $Path '$Value', which is not true or false"
         }
 
         $Value
@@ -1330,13 +1348,13 @@ $script:PreferenceScheduledTaskCheck = {
         if ($Blank -and $Value -is [string] -and $Value.Length -eq 0) {
             ''
         } elseif (-not $isNumber) {
-            & $Refuse -Text "has $Path '$Value', which is not a whole number from $($Range[0]) to $($Range[1])"
+            & $Reject -Text "has $Path '$Value', which is not a whole number from $($Range[0]) to $($Range[1])"
         } else {
             [int]$Value
         }
     } else {
         if ($Value -isnot [string]) {
-            & $Refuse -Text "has $Path '$Value', which is not text"
+            & $Reject -Text "has $Path '$Value', which is not text"
         }
 
         if ($Value.Length -eq 0 -and $Blank) {
@@ -1359,7 +1377,7 @@ $script:PreferenceScheduledTaskCheck = {
             }
 
             if ($null -ne $problem) {
-                & $Refuse -Text "has $Path '$Value', $problem"
+                & $Reject -Text "has $Path '$Value', $problem"
             }
 
             $Value
@@ -1370,10 +1388,10 @@ $script:PreferenceScheduledTaskCheck = {
 # A declared list of names from a table, or of numbers to High, each once; Empty allows none.
 $script:PreferenceScheduledTaskCheckList = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Path, [object]$Table, [int]$High, [bool]$Empty, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Path, [object]$Table, [int]$High, [bool]$Empty, [scriptblock]$Reject)
 
     if ($Value -isnot [System.Collections.IList]) {
-        & $Refuse -Text "has $Path '$Value', which is not a list"
+        & $Reject -Text "has $Path '$Value', which is not a list"
     }
 
     $seen = [System.Collections.Generic.List[object]]::new()
@@ -1387,14 +1405,14 @@ $script:PreferenceScheduledTaskCheckList = {
         $what = if ($null -ne $Table) { @($Table.Keys) -join ', ' } else { "1 to $High" }
 
         if (-not $known -or $seen -contains $one) {
-            & $Refuse -Text "has $Path item '$one', which is not one of $what, each once"
+            & $Reject -Text "has $Path item '$one', which is not one of $what, each once"
         }
 
         $seen.Add($(if ($null -ne $Table) { [string]$one } else { [int]$one }))
     }
 
     if ($seen.Count -eq 0 -and -not $Empty) {
-        & $Refuse -Text "has an empty $Path; it names one at least"
+        & $Reject -Text "has an empty $Path; it names one at least"
     }
 
     Write-Output -InputObject $seen.ToArray() -NoEnumerate
@@ -1404,18 +1422,18 @@ $script:PreferenceScheduledTaskCheckList = {
 # stopAtDurationEnd.
 $script:PreferenceScheduledTaskDeclaredRepetition = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Path, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Path, [scriptblock]$Reject)
 
     if ($Value -is [string] -and $Value.Length -eq 0) {
         ''
     } else {
         $keys = $script:PreferenceScheduledTaskRepetition
-        $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path $Path -Key $keys -Refuse $Refuse
+        $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path $Path -Key $keys -Reject $Reject
         $check = {
             param ([string]$Name, [string]$As, [bool]$Blank)
 
             $checkArgs = @{ Value = $Value[$Name]; Path = "$Path.$Name"; As = $As; Blank = $Blank }
-            & $script:PreferenceScheduledTaskCheck @checkArgs -Refuse $Refuse
+            & $script:PreferenceScheduledTaskCheck @checkArgs -Reject $Reject
         }
         [ordered]@{
             interval          = & $check -Name 'interval' -As 'duration'
@@ -1428,35 +1446,35 @@ $script:PreferenceScheduledTaskDeclaredRepetition = {
 # A declared trigger (decisions 170, 173, 179, 185), in the shape held reads give.
 $script:PreferenceScheduledTaskDeclaredTrigger = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Path, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Path, [scriptblock]$Reject)
 
     if ($Value -isnot [System.Collections.IDictionary]) {
-        & $Refuse -Text "has $Path '$Value', which is not a map"
+        & $Reject -Text "has $Path '$Value', which is not a map"
     }
 
     $kind = $Value['type']
 
     if ($kind -isnot [string] -or $kind -cnotin @($script:PreferenceScheduledTaskTrigger.Keys)) {
-        & $Refuse -Text (
+        & $Reject -Text (
             "has $Path.type '$kind', which is not $(@($script:PreferenceScheduledTaskTrigger.Keys) -join ', ')")
     }
 
     $spec = $script:PreferenceScheduledTaskTrigger[$kind]
     $keys = @($script:PreferenceScheduledTaskTriggerHead) + @($spec.Field) +
     @($script:PreferenceScheduledTaskTriggerTail)
-    $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path $Path -Key $keys -Refuse $Refuse
+    $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path $Path -Key $keys -Reject $Reject
     $schedule = $kind -cin $script:PreferenceScheduledTaskScheduleKind
     $check = {
         param ([string]$Name, [string]$As, [bool]$Blank, [object]$Range)
 
         $checkArgs = @{ Value = $Value[$Name]; Path = "$Path.$Name"; As = $As; Blank = $Blank; Range = $Range }
-        & $script:PreferenceScheduledTaskCheck @checkArgs -Refuse $Refuse
+        & $script:PreferenceScheduledTaskCheck @checkArgs -Reject $Reject
     }
     $list = {
         param ([string]$Name, [object]$Table, [int]$High, [bool]$Empty)
 
         $listArgs = @{ Value = $Value[$Name]; Path = "$Path.$Name"; Table = $Table; High = $High; Empty = $Empty }
-        & $script:PreferenceScheduledTaskCheckList @listArgs -Refuse $Refuse
+        & $script:PreferenceScheduledTaskCheckList @listArgs -Reject $Reject
     }
 
     $trigger = [ordered]@{
@@ -1467,7 +1485,7 @@ $script:PreferenceScheduledTaskDeclaredTrigger = {
 
     # Decision 185: GPMC never writes an expiry without a start.
     if ($trigger['endBoundary'].Length -gt 0 -and $trigger['startBoundary'].Length -eq 0) {
-        & $Refuse -Text (
+        & $Reject -Text (
             "has $Path.endBoundary without a startBoundary, which GPMC never writes")
     }
 
@@ -1495,12 +1513,12 @@ $script:PreferenceScheduledTaskDeclaredTrigger = {
 
     foreach ($pair in @(@('daysOfMonth', 'runOnLastDayOfMonth'), @('weeksOfMonth', 'runOnLastWeekOfMonth'))) {
         if ($trigger.Contains($pair[0]) -and @($trigger[$pair[0]]).Count -eq 0 -and -not $trigger[$pair[1]]) {
-            & $Refuse -Text "has an empty $Path.$($pair[0]) and $($pair[1]) false; it names one at least"
+            & $Reject -Text "has an empty $Path.$($pair[0]) and $($pair[1]) false; it names one at least"
         }
     }
 
     $trigger['executionTimeLimit'] = & $check -Name 'executionTimeLimit' -As 'duration' -Blank $true
-    $repetitionArgs = @{ Value = $Value['repetition']; Path = "$Path.repetition"; Refuse = $Refuse }
+    $repetitionArgs = @{ Value = $Value['repetition']; Path = "$Path.repetition"; Reject = $Reject }
     $trigger['repetition'] = & $script:PreferenceScheduledTaskDeclaredRepetition @repetitionArgs
     $trigger['enabled'] = & $check -Name 'enabled' -As 'flag'
     $trigger
@@ -1509,23 +1527,23 @@ $script:PreferenceScheduledTaskDeclaredTrigger = {
 # A declared task (decision 184), in the shape held reads give.
 $script:PreferenceScheduledTaskDeclaredTask = {
     [CmdletBinding()]
-    param ([object]$Value, [string]$Kind, [scriptblock]$Refuse)
+    param ([object]$Value, [string]$Kind, [scriptblock]$Reject)
 
     $taskKeys = @($script:PreferenceScheduledTaskTaskField | Where-Object -FilterScript {
             $Kind -ceq 'scheduled' -or $_ -cne 'triggers'
         })
 
     if ($Kind -ceq 'immediate' -and $Value -is [System.Collections.IDictionary] -and $Value.Contains('triggers')) {
-        & $Refuse -Text (
+        & $Reject -Text (
             'has task.triggers, which an immediate task does not declare: GPMC fixes its trigger')
     }
 
-    $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path 'task' -Key $taskKeys -Refuse $Refuse
+    $null = & $script:PreferenceScheduledTaskMap -Value $Value -Path 'task' -Key $taskKeys -Reject $Reject
     $check = {
         param ([object]$Of, [string]$Path, [string]$As, [bool]$Blank, [object]$Range)
 
         $checkArgs = @{ Value = $Of; Path = $Path; As = $As; Blank = $Blank; Range = $Range }
-        & $script:PreferenceScheduledTaskCheck @checkArgs -Refuse $Refuse
+        & $script:PreferenceScheduledTaskCheck @checkArgs -Reject $Reject
     }
 
     $task = [ordered]@{
@@ -1536,14 +1554,14 @@ $script:PreferenceScheduledTaskDeclaredTask = {
     $logonType = if ($given -is [System.Collections.IDictionary]) { $given['logonType'] } else { $null }
 
     if ($logonType -isnot [string] -or $logonType -cnotin @($script:PreferenceScheduledTaskLogonType.Keys)) {
-        & $Refuse -Text (
+        & $Reject -Text (
             "has task.principal.logonType '$logonType', which is not interactive, s4u or group; a stored " +
             'password is never managed')
     }
 
     $account = if ($logonType -ceq 'group') { 'groupId' } else { 'userId' }
     $keys = @('logonType', $account, 'runLevel')
-    $null = & $script:PreferenceScheduledTaskMap -Value $given -Path 'task.principal' -Key $keys -Refuse $Refuse
+    $null = & $script:PreferenceScheduledTaskMap -Value $given -Path 'task.principal' -Key $keys -Reject $Reject
     $task['principal'] = [ordered]@{
         logonType = $logonType
         $account  = & $check -Of $given[$account] -Path "task.principal.$account" -As 'account'
@@ -1555,13 +1573,13 @@ $script:PreferenceScheduledTaskDeclaredTask = {
         $given = $Value['triggers']
 
         if ($given -isnot [System.Collections.IList]) {
-            & $Refuse -Text "has task.triggers '$given', which is not a list"
+            & $Reject -Text "has task.triggers '$given', which is not a list"
         }
 
         $triggers = [System.Collections.Generic.List[object]]::new()
 
         for ($index = 0; $index -lt $given.Count; $index++) {
-            $triggerArgs = @{ Value = $given[$index]; Path = "task.triggers[$($index + 1)]"; Refuse = $Refuse }
+            $triggerArgs = @{ Value = $given[$index]; Path = "task.triggers[$($index + 1)]"; Reject = $Reject }
             $triggers.Add((& $script:PreferenceScheduledTaskDeclaredTrigger @triggerArgs))
         }
 
@@ -1571,7 +1589,7 @@ $script:PreferenceScheduledTaskDeclaredTask = {
     $given = $Value['actions']
 
     if ($given -isnot [System.Collections.IList] -or $given.Count -eq 0) {
-        & $Refuse -Text 'has task.actions that are not a list of one action at least'
+        & $Reject -Text 'has task.actions that are not a list of one action at least'
     }
 
     $actions = [System.Collections.Generic.List[object]]::new()
@@ -1582,16 +1600,16 @@ $script:PreferenceScheduledTaskDeclaredTask = {
         $type = if ($one -is [System.Collections.IDictionary]) { $one['type'] } else { $null }
 
         if ($type -cin 'sendEmail', 'showMessage', 'comHandler') {
-            & $Refuse -Text (
+            & $Reject -Text (
                 "has $path.type $type, which GPOHammer does not manage; only exec is built")
         }
 
         if ($type -cne 'exec') {
-            & $Refuse -Text "has $path.type '$type', which is not exec"
+            & $Reject -Text "has $path.type '$type', which is not exec"
         }
 
         $keys = $script:PreferenceScheduledTaskActionField
-        $null = & $script:PreferenceScheduledTaskMap -Value $one -Path $path -Key $keys -Refuse $Refuse
+        $null = & $script:PreferenceScheduledTaskMap -Value $one -Path $path -Key $keys -Reject $Reject
         $field = {
             param ([string]$Name, [string]$As)
 
@@ -1615,13 +1633,13 @@ $script:PreferenceScheduledTaskDeclaredTask = {
     if ($Kind -ceq 'immediate' -and $given -is [System.Collections.IDictionary]) {
         foreach ($name in $script:PreferenceScheduledTaskImmediateFixed) {
             if ($given.Contains($name)) {
-                & $Refuse -Text (
+                & $Reject -Text (
                     "has task.settings.$name, which an immediate task does not declare: GPMC fixes it")
             }
         }
     }
 
-    $mapArgs = @{ Value = $given; Path = 'task.settings'; Key = $settingKeys; Refuse = $Refuse }
+    $mapArgs = @{ Value = $given; Path = 'task.settings'; Key = $settingKeys; Reject = $Reject }
     $null = & $script:PreferenceScheduledTaskMap @mapArgs
     $settings = [ordered]@{}
 
@@ -1649,7 +1667,7 @@ $script:PreferenceScheduledTaskDeclaredTask = {
                 'idleSettings' {
                     $idle = $given[$name]
                     $idleArgs = @{ Value = $idle; Path = $path; Key = $script:PreferenceScheduledTaskIdle }
-                    $null = & $script:PreferenceScheduledTaskMap @idleArgs -Refuse $Refuse
+                    $null = & $script:PreferenceScheduledTaskMap @idleArgs -Reject $Reject
                     $idleField = {
                         param ([string]$Name, [string]$As)
 
@@ -1668,7 +1686,7 @@ $script:PreferenceScheduledTaskDeclaredTask = {
 
     # Decision 180: Task Scheduler sets both restart fields or neither.
     if (($settings['restartCount'] -is [string]) -ne ($settings['restartInterval'].Length -eq 0)) {
-        & $Refuse -Text (
+        & $Reject -Text (
             'has one of task.settings.restartCount and restartInterval without the other; both are set or both ' +
             'are empty')
     }
@@ -2130,13 +2148,13 @@ $script:PreferenceScheduledTaskAccountCheck = {
                     $account -notmatch $script:PreferenceScheduledTaskVariable) {
                     if (-not $NtAccountSid.Contains($account)) {
                         $text = "No SID lookup result for '$account'"
-                        throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr, 'task.no-lookup', $null)
                     }
 
                     if ($null -eq $NtAccountSid[$account]) {
                         $text = "$Part[$($one.Position)] '$($one.Name)': $($pair[0]) '$account' resolves to no" +
                         ' account; a client could not register the task'
-                        throw [GpoHammerException]::new($text, 'Precondition', $adr)
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr, 'task.account-no-sid', $null)
                     }
                 }
             }
@@ -2187,12 +2205,14 @@ $script:PreferenceScheduledTaskXpWhole = {
     $held = & $script:PreferenceScheduledTaskValue -Node $Node -Name $Field
 
     if ($null -eq $held -and $Needed) {
-        & $Refuse -Text "has $Path with no $Field, which every Windows XP item captured has"
+        & $Refuse -Code 'task.xp-missing-field' -Text (
+            "has $Path with no $Field, which every Windows XP item captured has")
     }
 
     if ($null -ne $held) {
         if ($held -cnotmatch '^[0-9]{1,10}$' -or [long]$held -lt $Low -or [long]$held -gt $High) {
-            & $Refuse -Text "has $Path $Field '$held', which is not a whole number from $Low to $High"
+            & $Refuse -Code 'task.xp-not-number' -Text (
+                "has $Path $Field '$held', which is not a whole number from $Low to $High")
         }
 
         [long]$held
@@ -2207,7 +2227,7 @@ $script:PreferenceScheduledTaskXpFlag = {
     $held = & $script:PreferenceScheduledTaskValue -Node $Node -Name $Field
 
     if ($null -ne $held -and $held -cnotin '0', '1') {
-        & $Refuse -Text "has $Path $Field '$held', which is not 0 or 1"
+        & $Refuse -Code 'task.xp-not-flag' -Text "has $Path $Field '$held', which is not 0 or 1"
     }
 
     if ($null -eq $held) {
@@ -2295,7 +2315,7 @@ $script:PreferenceScheduledTaskXpTrigger = {
     }
 
     if ($null -eq $kind) {
-        & $Refuse -Text (
+        & $Refuse -Code 'task.xp-schedule-type' -Text (
             "has $path type '$word', which is not DAILY, WEEKLY, MONTHLY, ONCE, STARTUP, LOGON or IDLE")
     }
 
@@ -2329,7 +2349,7 @@ $script:PreferenceScheduledTaskXpTrigger = {
         $problem = & $script:PreferenceScheduledTaskTimeProblem -Time $text -Zone $false
 
         if ($null -ne $problem) {
-            & $Refuse -Text "has $path $Clock date '$text', $problem"
+            & $Refuse -Code 'task.xp-bad-date' -Text "has $path $Clock date '$text', $problem"
         }
 
         $text
@@ -2349,7 +2369,8 @@ $script:PreferenceScheduledTaskXpTrigger = {
         $unit = & $script:PreferenceScheduledTaskValue -Node $Node -Name 'repeatUnit'
 
         if ($unit -cnotin $script:PreferenceScheduledTaskXpRepeatUnit) {
-            & $Refuse -Text "has $path repeatUnit '$unit', which is not MINUTES or HOURS"
+            & $Refuse -Code 'task.xp-repeat-unit' -Text (
+                "has $path repeatUnit '$unit', which is not MINUTES or HOURS")
         }
 
         # Intervals and durations are in minutes whatever repeatUnit says (probe stage 4).
@@ -2365,7 +2386,8 @@ $script:PreferenceScheduledTaskXpTrigger = {
             $problem = & $script:PreferenceScheduledTaskDurationProblem -Duration $repetition[$field] -Name $field
 
             if ($null -ne $problem) {
-                & $Refuse -Text "has $path repeat $field '$($repetition[$field])', $problem"
+                & $Refuse -Code 'task.xp-repeat-value' -Text (
+                    "has $path repeat $field '$($repetition[$field])', $problem")
             }
         }
     }
@@ -2391,14 +2413,15 @@ $script:PreferenceScheduledTaskXpTrigger = {
             $kind = 'monthlyDOW'
 
             if ($week -cnotin $script:PreferenceScheduledTaskXpWeek) {
-                & $Refuse -Text "has $path week '$week', which is not FIRST or LAST"
+                & $Refuse -Code 'task.xp-week' -Text "has $path week '$week', which is not FIRST or LAST"
             }
 
             $dayName = [string](& $script:PreferenceScheduledTaskValue -Node $Node -Name 'days')
 
             if ($dayName -cnotmatch '^[A-Z]+$' -or $dayName.ToLowerInvariant() -cnotin
                 $script:PreferenceScheduledTaskXpDayBit) {
-                & $Refuse -Text "has $path days '$dayName', which is not a day name such as MONDAY"
+                & $Refuse -Code 'task.xp-day-name' -Text (
+                    "has $path days '$dayName', which is not a day name such as MONDAY")
             }
 
             $more['daysOfWeek'] = [object[]]@($dayName.ToLowerInvariant())
@@ -2474,7 +2497,8 @@ $script:PreferenceScheduledTaskXpSettings = {
 
     if ($null -ne $limit) {
         if ($limit % 1000 -ne 0) {
-            & $Refuse -Text "has $path maxRunTime '$limit', which is not a whole number of seconds in milliseconds"
+            & $Refuse -Code 'task.xp-max-run-time' -Text (
+                "has $path maxRunTime '$limit', which is not a whole number of seconds in milliseconds")
         }
 
         $Settings['executionTimeLimit'] = & $script:PreferenceScheduledTaskXpDuration -Seconds ($limit / 1000)
@@ -2565,38 +2589,42 @@ $script:PreferenceScheduledTaskXpItem = {
     }
 
     if ([string]::IsNullOrEmpty($Side)) {
-        & $Refuse -Text "is a Windows XP $label; reading it needs -Side, its account depends on the side"
+        & $Refuse -Code 'task.xp-needs-side' -Text (
+            "is a Windows XP $label; reading it needs -Side, its account depends on the side")
     }
 
     foreach ($attribute in $node.Attribute) {
         $known = $attribute.Name -cin $script:PreferenceScheduledTaskAttribute
 
         if (-not $known -or ($immediate -and $attribute.Name -ceq 'image')) {
-            & $Refuse -Text "has attribute '$($attribute.Name)', which no Windows XP $label captured has"
+            & $Refuse -Code 'task.xp-unknown-attribute' -Text (
+                "has attribute '$($attribute.Name)', which no Windows XP $label captured has")
         }
     }
 
     if (-not $immediate -and $null -eq (& $value -Of $node -Field 'image')) {
-        & $Refuse -Text 'has no image; every Windows XP scheduled task captured has one'
+        & $Refuse -Code 'task.xp-no-image' -Text 'has no image; every Windows XP scheduled task captured has one'
     }
 
     foreach ($child in $node.Child) {
         if ($child.Name -cnotin 'Properties', 'Filters') {
-            & $Refuse -Text "holds a '$($child.Name)', which no Windows XP $label captured has"
+            & $Refuse -Code 'task.xp-unknown-element' -Text (
+                "holds a '$($child.Name)', which no Windows XP $label captured has")
         }
     }
 
     $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
     if ($properties.Count -ne 1) {
-        & $Refuse -Text "has $($properties.Count) Properties elements; every Windows XP $label captured has one"
+        & $Refuse -Code 'task.xp-properties-count' -Text (
+            "has $($properties.Count) Properties elements; every Windows XP $label captured has one")
     }
 
     $held = $properties[0]
 
     foreach ($field in 'runAs', 'cpassword') {
         if ($null -ne (& $value -Of $held -Field $field)) {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.xp-run-as' -Text (
                 "has Properties $field; GPMC writes none for a Windows XP item and the account it ran as is " +
                 'unmeasured (a password is MS14-025): recreate it as a Windows 7 task')
         }
@@ -2605,7 +2633,8 @@ $script:PreferenceScheduledTaskXpItem = {
     if ($immediate) {
         foreach ($field in $script:PreferenceScheduledTaskXpImmediateAbsent) {
             if ($null -ne (& $value -Of $held -Field $field)) {
-                & $Refuse -Text "has Properties $field; a Windows XP immediate task has none"
+                & $Refuse -Code 'task.xp-immediate-properties' -Text (
+                    "has Properties $field; a Windows XP immediate task has none")
             }
         }
     }
@@ -2616,7 +2645,7 @@ $script:PreferenceScheduledTaskXpItem = {
         $code = & $value -Of $held -Field 'action'
 
         if ($code -ceq 'D') {
-            & $Refuse -Text (
+            & $Refuse -Code 'task.xp-delete' -Text (
                 'is a Windows XP Delete: converted, it would delete tasks of that name on every targeted ' +
                 'machine. Delete it in GPMC, or recreate it as a Windows 7 Delete')
         }
@@ -2625,7 +2654,7 @@ $script:PreferenceScheduledTaskXpItem = {
     $action = @($script:PreferenceScheduledTaskAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
     if ($action.Count -eq 0) {
-        & $Refuse -Text "has action '$code', which is not C, R, U or D"
+        & $Refuse -Code 'task.xp-action-code' -Text "has action '$code', which is not C, R, U or D"
     }
 
     $action = $action[0]
@@ -2644,17 +2673,18 @@ $script:PreferenceScheduledTaskXpItem = {
     $name = & $value -Of $held -Field 'name'
 
     if ($null -eq $name -or $name.Length -eq 0) {
-        & $Refuse -Text 'has no Properties name; every Windows XP item captured has one'
+        & $Refuse -Code 'task.xp-no-name' -Text 'has no Properties name; every Windows XP item captured has one'
     }
 
     if ((& $value -Of $node -Field 'name') -cne $name) {
-        & $Refuse -Text "has name '$(& $value -Of $node -Field 'name')'; GPMC writes '$name', the Properties name"
+        & $Refuse -Code 'task.xp-name-mismatch' -Text (
+            "has name '$(& $value -Of $node -Field 'name')'; GPMC writes '$name', the Properties name")
     }
 
     $program = & $value -Of $held -Field 'appName'
 
     if ($null -eq $program -or $program.Length -eq 0) {
-        & $Refuse -Text 'has no Properties appName; every Windows XP item captured has one'
+        & $Refuse -Code 'task.xp-no-app' -Text 'has no Properties appName; every Windows XP item captured has one'
     }
 
     if (-not $immediate) {
@@ -2890,7 +2920,8 @@ function Get-PreferenceScheduledTask {
 
         if ($PreferenceFile.Type -cne $script:PreferenceScheduledTaskType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a ScheduledTasks file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceScheduledTaskAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceScheduledTaskAdr,
+                'task.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
@@ -2898,9 +2929,10 @@ function Get-PreferenceScheduledTask {
             $taskWhere = "$file scheduled task $($item.Position)"
             $node = $item.Node
             $refuse = {
-                param ([string]$Text)
+                param ([Parameter(Mandatory)][string]$Code, [string]$Text)
 
-                throw [GpoHammerException]::new("$taskWhere $Text", 'Codec', $script:PreferenceScheduledTaskAdr)
+                throw [GpoHammerException]::new("$taskWhere $Text", 'Codec', $script:PreferenceScheduledTaskAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -2923,31 +2955,33 @@ function Get-PreferenceScheduledTask {
             }
 
             if ($null -eq $kind) {
-                & $refuse -Text (
+                & $refuse -Code 'task.kind' -Text (
                     "is a $($item.Kind), which GPOHammer does not manage; only Task, ImmediateTask, TaskV2 " +
                     'and ImmediateTaskV2 are built')
             }
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceScheduledTaskAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no scheduled task captured has"
+                    & $refuse -Code 'task.unknown-attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no scheduled task captured has")
                 }
             }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every scheduled task captured has one'
+                & $refuse -Code 'task.no-image' -Text 'has no image; every scheduled task captured has one'
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no scheduled task captured has"
+                    & $refuse -Code 'task.unknown-element' -Text (
+                        "holds a '$($child.Name)', which no scheduled task captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text (
+                & $refuse -Code 'task.properties-count' -Text (
                     "has $($properties.Count) Properties elements; every scheduled task captured has one")
             }
 
@@ -2955,7 +2989,7 @@ function Get-PreferenceScheduledTask {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceScheduledTaskProperty) {
-                    & $refuse -Text (
+                    & $refuse -Code 'task.unknown-attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which no scheduled task captured has")
                 }
             }
@@ -2966,7 +3000,8 @@ function Get-PreferenceScheduledTask {
                 $written[$name] = & $value -Of $held -Name $name
 
                 if ($null -eq $written[$name]) {
-                    & $refuse -Text "has no Properties attribute '$name'; every scheduled task captured has it"
+                    & $refuse -Code 'task.missing-attribute' -Text (
+                        "has no Properties attribute '$name'; every scheduled task captured has it")
                 }
             }
 
@@ -2974,32 +3009,32 @@ function Get-PreferenceScheduledTask {
             $action = @($script:PreferenceScheduledTaskAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text (
+                & $refuse -Code 'task.action-code' -Text (
                     "has action '$code', which is not C, R, U or D")
             }
 
             $action = $action[0]
 
             if ($kind -cnotin $action.Kind) {
-                & $refuse -Text (
+                & $refuse -Code 'task.immediate-action' -Text (
                     "is an immediate task with action $code; GPMC offers an immediate task create alone")
             }
 
             $name = $written['name']
 
             if ($name.Length -eq 0) {
-                & $refuse -Text 'has an empty Properties name'
+                & $refuse -Code 'task.empty-name' -Text 'has an empty Properties name'
             }
 
             if ((& $value -Of $node -Name 'name') -cne $name) {
-                & $refuse -Text (
+                & $refuse -Code 'task.name-mismatch' -Text (
                     "has name '$(& $value -Of $node -Name 'name')'; GPMC writes '$name', the Properties name")
             }
 
             $tasks = @($held.Child)
 
             if ($tasks.Count -ne 1 -or $tasks[0].Name -cne 'Task') {
-                & $refuse -Text (
+                & $refuse -Code 'task.properties-content' -Text (
                     'has Properties holding other than one Task; every scheduled task captured holds one')
             }
 
@@ -3019,7 +3054,7 @@ function Get-PreferenceScheduledTask {
 
             # Decision 175: GPMC derives the wrapper's account and logon type from the principal.
             if ($written['runAs'] -cne $account -or $written['logonType'] -cne $wrapperLogon) {
-                & $refuse -Text (
+                & $refuse -Code 'task.principal-mismatch' -Text (
                     "has Properties runAs '$($written['runAs'])' and logonType '$($written['logonType'])'; GPMC " +
                     "writes '$account' and '$wrapperLogon' for its principal")
             }
@@ -3128,15 +3163,16 @@ function New-PreferenceScheduledTask {
         $part = $script:PreferenceScheduledTaskPart[$Side]
         # Named apart: the refuse reads it when called, from helpers that have locals of their own.
         $taskAt = "$part[$Position]"
-        $refuse = {
+        $reject = {
             param ([string]$Text)
 
-            throw [GpoHammerException]::new("$taskAt $Text", 'Schema', $script:PreferenceScheduledTaskAdr)
+            throw [GpoHammerException]::new("$taskAt $Text", 'Schema', $script:PreferenceScheduledTaskAdr,
+                'task.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceScheduledTaskField) {
-                & $refuse -Text "has field '$key', which a scheduled task does not have"
+                & $reject -Text "has field '$key', which a scheduled task does not have"
             }
         }
 
@@ -3148,19 +3184,19 @@ function New-PreferenceScheduledTask {
 
         foreach ($name in $stated) {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every scheduled task states it"
+                & $reject -Text "has no $name; every scheduled task states it"
             }
         }
 
         # Decision 188: a delete is its name; apply writes the task GPMC would keep with it.
         if ($deleted -and $Content.Contains('task')) {
-            & $refuse -Text 'has task, which a delete does not state'
+            & $reject -Text 'has task, which a delete does not state'
         }
 
         $kind = $Content['type']
 
         if ($kind -isnot [string] -or $kind -cnotin @($script:PreferenceScheduledTaskKind.Keys)) {
-            & $refuse -Text "has type '$kind', which is not scheduled or immediate"
+            & $reject -Text "has type '$kind', which is not scheduled or immediate"
         }
 
         $action = $Content['action']
@@ -3174,16 +3210,16 @@ function New-PreferenceScheduledTask {
             } else {
                 'create, replace, update or delete for a scheduled'
             }
-            & $refuse -Text "has action '$action', which is not $allowed task"
+            & $reject -Text "has action '$action', which is not $allowed task"
         }
 
         $name = $Content['name']
 
         if ($name -isnot [string] -or $name.Length -eq 0 -or $name.Trim() -cne $name) {
-            & $refuse -Text "has name '$name', which is not a name without whitespace at its edges"
+            & $reject -Text "has name '$name', which is not a name without whitespace at its edges"
         }
 
-        $taskArgs = @{ Value = $Content['task']; Kind = $kind; Refuse = $refuse }
+        $taskArgs = @{ Value = $Content['task']; Kind = $kind; Reject = $reject }
         $field = [ordered]@{
             Type   = $kind
             Name   = $name
@@ -3195,7 +3231,7 @@ function New-PreferenceScheduledTask {
             Content = $Content
             Action  = $action
             Where   = "$part[$Position]"
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

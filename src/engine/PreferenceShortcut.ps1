@@ -442,16 +442,18 @@ function Get-PreferenceShortcut {
 
         if ($PreferenceFile.Type -cne $script:PreferenceShortcutType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Shortcuts file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceShortcutAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceShortcutAdr,
+                'shortcut.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
             $where = "$file shortcut $($item.Position)"
             $node = $item.Node
             $refuse = {
-                param ([string]$Text)
+                param ([string]$Text, [Parameter(Mandatory)][string]$Code)
 
-                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceShortcutAdr)
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceShortcutAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -461,36 +463,41 @@ function Get-PreferenceShortcut {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceShortcutAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no shortcut captured has"
+                    & $refuse -Code 'shortcut.item-attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no shortcut captured has")
                 }
             }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every shortcut captured has one'
+                & $refuse -Code 'shortcut.image' -Text 'has no image; every shortcut captured has one'
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no shortcut captured has"
+                    & $refuse -Code 'shortcut.item-child' -Text (
+                        "holds a '$($child.Name)', which no shortcut captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text "has $($properties.Count) Properties elements; every shortcut captured has one"
+                & $refuse -Code 'shortcut.properties-count' -Text (
+                    "has $($properties.Count) Properties elements; every shortcut captured has one")
             }
 
             $held = $properties[0]
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceShortcutProperty) {
-                    & $refuse -Text "has Properties attribute '$($attribute.Name)', which no shortcut captured has"
+                    & $refuse -Code 'shortcut.properties-attribute' -Text (
+                        "has Properties attribute '$($attribute.Name)', which no shortcut captured has")
                 }
             }
 
             if (@($held.Child).Count -gt 0) {
-                & $refuse -Text "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write"
+                & $refuse -Code 'shortcut.properties-child' -Text (
+                    "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write")
             }
 
             $written = @{}
@@ -499,13 +506,15 @@ function Get-PreferenceShortcut {
                 $written[$name] = & $value -Of $held -Name $name
 
                 if ($null -eq $written[$name]) {
-                    & $refuse -Text "has no Properties attribute '$name'; every shortcut captured has it"
+                    & $refuse -Code 'shortcut.properties-missing' -Text (
+                        "has no Properties attribute '$name'; every shortcut captured has it")
                 }
             }
 
             # Decision 306: a Shell Object is refused for good, never carried forward.
             if ($written['targetType'] -ceq 'SHELL') {
-                & $refuse -Text ('is a Shell Object shortcut, which is refused for good: its target is a ' +
+                & $refuse -Code 'shortcut.shell-object' -Text (
+                    'is a Shell Object shortcut, which is refused for good: its target is a ' +
                     'shell item ID no declaration can check')
             }
 
@@ -518,25 +527,27 @@ function Get-PreferenceShortcut {
             }
 
             if ($null -eq $targetType) {
-                & $refuse -Text "has targetType '$($written['targetType'])', which is not FILESYSTEM or URL"
+                & $refuse -Code 'shortcut.target-type' -Text (
+                    "has targetType '$($written['targetType'])', which is not FILESYSTEM or URL")
             }
 
             if ($written['pidl'].Length -gt 0) {
-                & $refuse -Text "has pidl '$($written['pidl'])'; GPMC writes one for a Shell Object alone"
+                & $refuse -Code 'shortcut.pidl' -Text (
+                    "has pidl '$($written['pidl'])'; GPMC writes one for a Shell Object alone")
             }
 
             $code = $written['action']
             $action = @($script:PreferenceShortcutAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not C, R, U or D"
+                & $refuse -Code 'shortcut.action' -Text "has action '$code', which is not C, R, U or D"
             }
 
             $action = $action[0]
             $path = $written['shortcutPath']
 
             if ($path.Length -eq 0) {
-                & $refuse -Text 'has an empty shortcutPath'
+                & $refuse -Code 'shortcut.path' -Text 'has an empty shortcutPath'
             }
 
             # Decision 165: GPMC greys these out, and writes them empty or 0.
@@ -553,7 +564,7 @@ function Get-PreferenceShortcut {
 
                 if ($written[$stored[0]] -cne $stored[1]) {
                     $kind = if ($action.Name -ceq 'delete') { 'a delete' } else { 'a URL' }
-                    & $refuse -Text (
+                    & $refuse -Code 'shortcut.target-field' -Text (
                         "has $($stored[0]) '$($written[$stored[0]])'; GPMC greys it out for $kind and writes " +
                         "'$($stored[1])'")
                 }
@@ -575,18 +586,19 @@ function Get-PreferenceShortcut {
 
             if ($action.Name -cne 'delete') {
                 if ($written['targetPath'].Length -eq 0) {
-                    & $refuse -Text 'has an empty targetPath'
+                    & $refuse -Code 'shortcut.target-path' -Text 'has an empty targetPath'
                 }
 
                 $keys = & $script:PreferenceShortcutKeyName -Written $written['shortcutKey']
 
                 if ($null -eq $keys) {
-                    & $refuse -Text (
+                    & $refuse -Code 'shortcut.key' -Text (
                         "has shortcutKey '$($written['shortcutKey'])', which names no keys GPOHammer names")
                 }
 
                 if ($written['iconIndex'] -cnotmatch '^(0|[1-9][0-9]{0,8})$') {
-                    & $refuse -Text "has iconIndex '$($written['iconIndex'])', which is not an index"
+                    & $refuse -Code 'shortcut.icon-index' -Text (
+                        "has iconIndex '$($written['iconIndex'])', which is not an index")
                 }
 
                 $field['TargetPath'] = $written['targetPath']
@@ -604,7 +616,8 @@ function Get-PreferenceShortcut {
                     }
 
                     if ($null -eq $run) {
-                        & $refuse -Text "has window '$($written['window'])', which is not empty, MIN or MAX"
+                        & $refuse -Code 'shortcut.window' -Text (
+                            "has window '$($written['window'])', which is not empty, MIN or MAX")
                     }
 
                     $field['Arguments'] = $written['arguments']
@@ -620,7 +633,8 @@ function Get-PreferenceShortcut {
                 $stamped = & $value -Of $node -Name $name
 
                 if ($stamped -cne $leaf) {
-                    & $refuse -Text "has $name '$stamped'; GPMC writes '$leaf', the path's last part"
+                    & $refuse -Code 'shortcut.leaf' -Text (
+                        "has $name '$stamped'; GPMC writes '$leaf', the path's last part")
                 }
             }
 
@@ -710,49 +724,50 @@ function New-PreferenceShortcut {
 
     process {
         $part = $script:PreferenceShortcutPart[$Side]
-        $refuse = {
+        $reject = {
             param ([string]$Text)
 
             $at = "$part[$Position]"
-            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceShortcutAdr)
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceShortcutAdr,
+                'shortcut.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceShortcutField) {
-                & $refuse -Text "has field '$key', which a shortcut does not have"
+                & $reject -Text "has field '$key', which a shortcut does not have"
             }
         }
 
         foreach ($name in 'action', 'shortcutPath', 'targetType', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every shortcut states it"
+                & $reject -Text "has no $name; every shortcut states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -cnotin @($script:PreferenceShortcutAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $reject -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $targetType = $Content['targetType']
 
         if ($targetType -isnot [string] -or $targetType -cnotin @($script:PreferenceShortcutTargetType.Keys)) {
-            & $refuse -Text "has targetType '$targetType', which is not fileSystem or url"
+            & $reject -Text "has targetType '$targetType', which is not fileSystem or url"
         }
 
         $path = $Content['shortcutPath']
 
         if ($path -isnot [string] -or $path.Length -eq 0) {
-            & $refuse -Text "has shortcutPath '$path', which is not a path"
+            & $reject -Text "has shortcutPath '$path', which is not a path"
         }
 
         if ($path.Trim() -cne $path) {
-            & $refuse -Text "has shortcutPath '$path', which starts or ends with whitespace"
+            & $reject -Text "has shortcutPath '$path', which starts or ends with whitespace"
         }
 
         if ($path.EndsWith('\')) {
-            & $refuse -Text "has shortcutPath '$path', which ends with a backslash"
+            & $reject -Text "has shortcutPath '$path', which ends with a backslash"
         }
 
         # Decision 165: which fields the action and target type have, the rest greyed out in GPMC.
@@ -767,11 +782,11 @@ function New-PreferenceShortcut {
         foreach ($name in $script:PreferenceShortcutField[3..10]) {
             if ($name -cin $greyed) {
                 if ($Content.Contains($name)) {
-                    & $refuse -Text (
+                    & $reject -Text (
                         "has $name, which GPMC greys out for action $action and targetType $targetType")
                 }
             } elseif (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; a shortcut with action $action and targetType $targetType states it"
+                & $reject -Text "has no $name; a shortcut with action $action and targetType $targetType states it"
             }
         }
 
@@ -794,12 +809,12 @@ function New-PreferenceShortcut {
                 $given = $Content[$name]
 
                 if ($given -isnot [string]) {
-                    & $refuse -Text "has $name '$given', which is not text"
+                    & $reject -Text "has $name '$given', which is not text"
                 }
 
                 # Decision 165 item 6: the target and icon paths follow decision 154.
                 if ($name -cin 'targetPath', 'iconFilePath' -and $given.Trim() -cne $given) {
-                    & $refuse -Text (
+                    & $reject -Text (
                         "has $name '$given', which starts or ends with whitespace")
                 }
 
@@ -809,13 +824,13 @@ function New-PreferenceShortcut {
 
         if ($action -cne 'delete') {
             if ($field['TargetPath'].Length -eq 0) {
-                & $refuse -Text 'has an empty targetPath'
+                & $reject -Text 'has an empty targetPath'
             }
 
             $keys = $Content['shortcutKey']
 
             if ($keys -isnot [string]) {
-                & $refuse -Text "has shortcutKey '$keys', which is not text"
+                & $reject -Text "has shortcutKey '$keys', which is not text"
             }
 
             $keyCode = & $script:PreferenceShortcutKeyCode -Keys $keys
@@ -826,20 +841,20 @@ function New-PreferenceShortcut {
             }
 
             if ($null -eq $spelled) {
-                & $refuse -Text (
+                & $reject -Text (
                     "has shortcutKey '$keys', which is not Ctrl, Shift or Alt then one of A-Z, 0-9, F1-F24 " +
                     "or Up, or '' for none")
             }
 
             if ($spelled -cne $keys) {
-                & $refuse -Text "has shortcutKey '$keys'; write it '$spelled'"
+                & $reject -Text "has shortcutKey '$keys'; write it '$spelled'"
             }
 
             $field['ShortcutKey'] = $spelled
             $index = $Content['iconIndex']
 
             if (($index -isnot [int] -and $index -isnot [long]) -or $index -lt 0 -or $index -gt [int]::MaxValue) {
-                & $refuse -Text "has iconIndex '$index', which is not a whole number from 0"
+                & $reject -Text "has iconIndex '$index', which is not a whole number from 0"
             }
 
             $field['IconIndex'] = [int]$index
@@ -848,7 +863,7 @@ function New-PreferenceShortcut {
                 $run = $Content['run']
 
                 if ($run -isnot [string] -or $run -cnotin @($script:PreferenceShortcutRun.Keys)) {
-                    & $refuse -Text "has run '$run', which is not normalWindow, minimized or maximized"
+                    & $reject -Text "has run '$run', which is not normalWindow, minimized or maximized"
                 }
 
                 $field['Run'] = $run
@@ -859,7 +874,7 @@ function New-PreferenceShortcut {
             Content = $Content
             Action  = $action
             Where   = "$part[$Position]"
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

@@ -36,9 +36,14 @@ $script:IpsecKeyOnlyReason = 'is a key-only record, which GPMC leaves when a def
 # Throws an IPsec refusal.
 $script:IpsecRefuse = {
     [CmdletBinding()]
-    param ([string]$Text, [string]$Category)
+    param (
+        [string]$Text,
+        [string]$Category,
+        [Parameter(Mandatory)]
+        [string]$Code
+    )
 
-    throw [GpoHammerException]::new($Text, $Category, $script:IpsecAdr)
+    throw [GpoHammerException]::new($Text, $Category, $script:IpsecAdr, $Code, $null)
 }
 
 # One stored value of a set: its name and its text (every set value is a REG_SZ, probe-ipsec-04).
@@ -66,19 +71,20 @@ $script:IpsecShape = {
     $all = @($Required) + @($Optional)
 
     if ($Value -isnot [System.Collections.IDictionary] -or $Value.Count -eq 0) {
-        & $script:IpsecRefuse -Text "$ShapeWhere is not a mapping of $($all -join ', ')" -Category 'Schema'
+        $shown = "$ShapeWhere is not a mapping of $($all -join ', ')"
+        & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-shape'
     }
 
     foreach ($key in @($Value.Keys)) {
         if ($all -cnotcontains [string]$key) {
             $text = "$ShapeWhere holds '$key', which is not one of $($all -join ', ')"
-            & $script:IpsecRefuse -Text $text -Category 'Schema'
+            & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-shape'
         }
     }
 
     foreach ($key in $Required) {
         if (-not $Value.Contains($key)) {
-            & $script:IpsecRefuse -Text "$ShapeWhere has no $key" -Category 'Schema'
+            & $script:IpsecRefuse -Text "$ShapeWhere has no $key" -Category 'Schema' -Code 'ipsec.declared-shape'
         }
     }
 }
@@ -92,7 +98,7 @@ $script:IpsecWord = {
 
     if ($found.Count -ne 1) {
         $text = "$WordWhere is '$Word', not one of $(@($Row.word) -join ', ')"
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
     $found[0]
@@ -109,7 +115,7 @@ $script:IpsecStored = {
 
     if ($found.Count -eq 0) {
         $text = "$StoredWhere holds '$Stored', which no probe captured"
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
     }
 
     $found[0].word
@@ -129,7 +135,8 @@ $script:IpsecSwitch = {
     param ([object]$Value, [string]$SwitchWhere)
 
     if ($Value -isnot [bool]) {
-        & $script:IpsecRefuse -Text "$SwitchWhere is not true or false" -Category 'Schema'
+        $shown = "$SwitchWhere is not true or false"
+        & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
     $Value
@@ -142,7 +149,7 @@ $script:IpsecNumber = {
 
     if (-not ($Value -is [int] -or $Value -is [long]) -or $Value -lt $Low -or $Value -gt [int]::MaxValue) {
         $text = "$NumberWhere is not a whole number from $Low to $([int]::MaxValue)"
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
     [int]$Value
@@ -156,7 +163,8 @@ $script:IpsecStoredNumber = {
     $number = 0
 
     if ($Text -isnot [string] -or -not [int]::TryParse($Text, [ref]$number) -or "$number" -cne $Text) {
-        & $script:IpsecRefuse -Text "$StoredWhere is '$Text', not a whole number" -Category 'Precondition'
+        $shown = "$StoredWhere is '$Text', not a whole number"
+        & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
     }
 
     $number
@@ -219,7 +227,7 @@ $script:IpsecMethod = {
         $row = @($simple | Where-Object -Property word -CEQ -Value $Entry)
 
         if ($row.Count -ne 1) {
-            & $script:IpsecRefuse -Text $named -Category 'Schema'
+            & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
         }
 
         $word = $Entry
@@ -229,7 +237,7 @@ $script:IpsecMethod = {
         $row = @($certificate | Where-Object -Property word -CEQ -Value $key)
 
         if ($row.Count -ne 1) {
-            & $script:IpsecRefuse -Text $named -Category 'Schema'
+            & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
         }
 
         $kind = $row[0].certificate
@@ -247,7 +255,8 @@ $script:IpsecMethod = {
         $ca = $options['ca']
 
         if ($ca -isnot [string] -or $ca.Trim().Length -eq 0 -or $ca.Contains([char]0)) {
-            & $script:IpsecRefuse -Text "$optionsWhere.ca is not a CA name" -Category 'Schema'
+            $shown = "$optionsWhere.ca is not a CA name"
+            & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-word'
         }
 
         $flags = @{}
@@ -310,7 +319,7 @@ $script:IpsecMethod = {
 
         $word = [ordered]@{ $key = $kept }
     } else {
-        & $script:IpsecRefuse -Text $named -Category 'Schema'
+        & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
     $texts = @(foreach ($one in $value) { "$($one.Name)=$($one.Data)" })
@@ -327,7 +336,8 @@ $script:IpsecMethodWord = {
 
     foreach ($one in $Value) {
         if ($data.ContainsKey($one.Name)) {
-            & $script:IpsecRefuse -Text "$ReadWhere holds $($one.Name) twice" -Category 'Precondition'
+            $shown = "$ReadWhere holds $($one.Name) twice"
+            & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.duplicate'
         }
 
         $data[$one.Name] = $one.Data
@@ -340,14 +350,14 @@ $script:IpsecMethodWord = {
     if ($shared) {
         $text = "$ReadWhere holds a preshared key, which GPOHammer refuses for good because Registry.pol keeps " +
         'it as readable text; use Kerberos or a certificate instead'
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.preshared-key'
     }
 
     $row = @($script:IpsecData.authentication.$Side | Where-Object -Property method -CEQ -Value $method)
 
     if ($row.Count -ne 1) {
         $text = "$ReadWhere holds Method '$method', which no probe captured for the $Side authentication"
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
     }
 
     $kind = if ($null -ne $row[0].PSObject.Properties['certificate']) { $row[0].certificate } else { '' }
@@ -364,7 +374,7 @@ $script:IpsecMethodWord = {
     foreach ($name in $data.Keys) {
         if ($names -cnotcontains $name) {
             $text = "$ReadWhere holds $name beside Method $method, which no probe captured"
-            & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
         }
     }
 
@@ -373,7 +383,7 @@ $script:IpsecMethodWord = {
         $held = if ($data.ContainsKey($Name)) { $data[$Name] } else { $null }
         if ($held -cnotin 'TRUE', 'FALSE') {
             $text = "$ReadWhere holds $Name '$held', not TRUE or FALSE"
-            & $script:IpsecRefuse -Text $text -Category 'Precondition'
+            & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.malformed-value'
         }
         $held -ceq 'TRUE'
     }
@@ -384,7 +394,8 @@ $script:IpsecMethodWord = {
         $ca = if ($data.ContainsKey('CAName')) { $data['CAName'] } else { '' }
 
         if ($ca.Trim().Length -eq 0) {
-            & $script:IpsecRefuse -Text "$ReadWhere holds no CAName" -Category 'Precondition'
+            $shown = "$ReadWhere holds no CAName"
+            & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.structure'
         }
 
         $options = [ordered]@{ ca = $ca }
@@ -404,7 +415,7 @@ $script:IpsecMethodWord = {
 
             if ($data.ContainsKey('IntermediateCA') -and $data['IntermediateCA'] -cne 'TRUE') {
                 $text = "$ReadWhere holds IntermediateCA '$($data['IntermediateCA'])', which no probe captured"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             if (& $truth -Name 'CertAccountMapping') { $options.accountMapping = $true }
@@ -414,7 +425,7 @@ $script:IpsecMethodWord = {
             if ($kind -ceq 'health' -and -not (& $truth -Name 'HealthCert')) {
                 $text = "$ReadWhere is a second authentication MachineCert without HealthCert TRUE, " +
                 'which no probe captured'
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             if (& $truth -Name 'CertAccountMapping') { $options.accountMapping = $true }
@@ -431,7 +442,7 @@ $script:IpsecAuthentication = {
 
     if ($Declaration -isnot [System.Collections.IList] -or $Declaration.Count -eq 0) {
         $text = "$SetWhere is not a list of methods; GPMC will not save an empty one"
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-list'
     }
 
     $seen = [HashSet[string]]::new([StringComparer]::Ordinal)
@@ -442,7 +453,8 @@ $script:IpsecAuthentication = {
         $method = & $script:IpsecMethod -Entry $Declaration[$at] -Side $Side -MethodWhere "$SetWhere[$at]"
 
         if (-not $seen.Add($method.Meaning)) {
-            & $script:IpsecRefuse -Text "$SetWhere lists one method twice, at $at" -Category 'Schema'
+            $shown = "$SetWhere lists one method twice, at $at"
+            & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
         }
 
         $words.Add($method.Word)
@@ -473,7 +485,7 @@ $script:IpsecKeyExchange = {
 
     if ($methods -isnot [System.Collections.IList] -or $methods.Count -eq 0) {
         $text = "$SetWhere.methods is not a list of methods; GPMC will not save an empty one"
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-list'
     }
 
     $table = $script:IpsecData.mainMode
@@ -495,7 +507,8 @@ $script:IpsecKeyExchange = {
         $exchange = & $script:IpsecWord @exchangeArgs -WordWhere "$methodWhere.keyExchange"
 
         if (-not $seen.Add("$($integrity.word)/$($encryption.word)/$($exchange.word)")) {
-            & $script:IpsecRefuse -Text "$SetWhere.methods lists one method twice, at $at" -Category 'Schema'
+            $shown = "$SetWhere.methods lists one method twice, at $at"
+            & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
         }
 
         if ($null -eq $first) {
@@ -580,20 +593,20 @@ $script:IpsecDataProtection = {
 
     if ($require -and ($encryptionRequired -isnot [bool] -or -not $encryptionRequired)) {
         $text = "$SetWhere.requireEncryption is true or left out; leave it out to declare an integrity list"
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-combination'
     }
 
     if ($require -and $Declaration.Contains('integrity')) {
         $text = "$SetWhere holds requireEncryption: true and an integrity list; requireEncryption stands for no " +
         'integrity list'
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-combination'
     }
 
     if (-not $require -and -not $Declaration.Contains('integrity')) {
         $text = "$SetWhere has no integrity list; GPMC will not save an empty one, " +
         'so declare requireEncryption: ' +
         'true instead (probe-ipsec-08)'
-        & $script:IpsecRefuse -Text $text -Category 'Schema'
+        & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-combination'
     }
 
     $rows = [List[object]]::new()
@@ -613,7 +626,7 @@ $script:IpsecDataProtection = {
 
         if ($list -isnot [System.Collections.IList] -or $list.Count -eq 0) {
             $text = "$listWhere is not a list of algorithms; GPMC will not save an empty one (probe-ipsec-08)"
-            & $script:IpsecRefuse -Text $text -Category 'Schema'
+            & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-list'
         }
 
         $seen = [HashSet[string]]::new([StringComparer]::Ordinal)
@@ -660,7 +673,7 @@ $script:IpsecDataProtection = {
                     $text = "$entryWhere pairs $($integrity.word) with $($encryption.word); " +
                     'GPMC takes an AES-GCM ' +
                     'integrity only with the AES-GCM encryption of the same size (probe-ipsec-08)'
-                    & $script:IpsecRefuse -Text $text -Category 'Schema'
+                    & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-combination'
                 }
 
                 $encryptionName = 'Encryption'
@@ -704,7 +717,8 @@ $script:IpsecDataProtection = {
             $one.kilobytes = $kilobytes
 
             if (-not $seen.Add((ConvertTo-Json -InputObject $one -Compress))) {
-                & $script:IpsecRefuse -Text "$listWhere lists one algorithm twice, at $at" -Category 'Schema'
+                $shown = "$listWhere lists one algorithm twice, at $at"
+                & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
             }
 
             $words.Add($one)
@@ -745,7 +759,8 @@ $script:IpsecSetRead = {
 
     foreach ($one in $Raw.Head) {
         if ($head.ContainsKey($one.Name)) {
-            & $script:IpsecRefuse -Text "$ReadWhere holds $($one.Name) twice" -Category 'Precondition'
+            $shown = "$ReadWhere holds $($one.Name) twice"
+            & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.duplicate'
         }
 
         $head[$one.Name] = $one.Data
@@ -761,7 +776,7 @@ $script:IpsecSetRead = {
     if (-not [version]::TryParse($version, [ref]$parsedVersion) -or $parsedVersion -gt $script:IpsecNewest) {
         $text = "$ReadWhere holds Version '$version', not a version up to $($script:IpsecNewest), the newest a " +
         'probe captured'
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.newer-version'
     }
 
     $field = {
@@ -793,7 +808,7 @@ $script:IpsecSetRead = {
 
             if ($dh -cnotin 'TRUE', 'FALSE') {
                 $text = "$ReadWhere holds DoNotSkipDH '$dh', not TRUE or FALSE"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             $minutesArgs = @{
@@ -819,7 +834,7 @@ $script:IpsecSetRead = {
                 $text = "$ReadWhere holds perfect forward secrecy '$pfs', which no GPMC dialog sets; " +
                 'GPMC writes ' +
                 "PFS=$($script:IpsecData.quickMode.pfs)"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             $table = $script:IpsecData.quickMode
@@ -881,7 +896,8 @@ $script:IpsecSetRead = {
                 $emptyName = $script:IpsecData.wizardSets.empty
 
                 if ($Raw.Kind -cne 'secondAuthentication' -or $Raw.Subkey -ine $emptyName) {
-                    & $script:IpsecRefuse -Text "$ReadWhere holds no method" -Category 'Precondition'
+                    $shown = "$ReadWhere holds no method"
+                    & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.structure'
                 }
 
                 $built = & $script:IpsecEmptySet
@@ -912,7 +928,7 @@ $script:IpsecSetRead = {
 
     if ($heldText -cne $builtText) {
         $text = "$ReadWhere holds '$heldText', not what its words write ('$builtText'), which no probe captured"
-        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
     }
 
     $built.Subkey = $Raw.Subkey
@@ -1015,7 +1031,7 @@ $script:IpsecTunnelRead = {
 
     if (-not $wellFormed) {
         $refusalText = "$ReadWhere is '$Text', not O:LSD: and a list of entries, which no probe captured"
-        & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
+        & $script:IpsecRefuse -Text $refusalText -Category 'Precondition' -Code 'ipsec.uncaptured'
     }
 
     $word = [ordered]@{}
@@ -1026,23 +1042,24 @@ $script:IpsecTunnelRead = {
             $null -ne $entry.ObjectType -or $null -ne $entry.InheritedObjectType) {
             $refusalText = "$ReadWhere holds '$($entry.Raw)', not an allow or deny of CC alone, " +
             'which no probe captured'
-            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition' -Code 'ipsec.uncaptured'
         }
 
         if ($null -eq $entry.Sid) {
             $refusalText = "$ReadWhere holds '$($entry.Trustee)', a domain alias, read without the domain's SID"
-            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition' -Code 'ipsec.guard-domain-alias'
         }
 
         if (-not $Names.ContainsKey($entry.Sid)) {
-            & $script:IpsecRefuse -Text "No name lookup result for $($entry.Sid)" -Category 'Precondition'
+            $shown = "No name lookup result for $($entry.Sid)"
+            & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.guard-name-lookup'
         }
 
         $name = $Names[$entry.Sid]
 
         if ([string]::IsNullOrEmpty($name)) {
             $refusalText = "$ReadWhere names $($entry.Sid), which resolves to no account"
-            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition'
+            & $script:IpsecRefuse -Text $refusalText -Category 'Precondition' -Code 'ipsec.unknown-account'
         }
 
         $list = if ($entry.Type -ceq 'A') { 'authorized' } else { 'exceptions' }
@@ -1102,7 +1119,7 @@ $script:IpsecGlobalCheck = {
 
             if (-not $isWhole -or $Given -lt $Row.min -or $Given -gt $Row.max) {
                 $text = "$named is a whole number of seconds from $($Row.min) to $($Row.max), not $Given"
-                & $script:IpsecRefuse -Text $text -Category 'Schema'
+                & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-word'
             }
 
             [int]$Given
@@ -1112,14 +1129,15 @@ $script:IpsecGlobalCheck = {
 
             if ($Given -isnot [string] -or $words -cnotcontains $Given) {
                 $text = "$named is one of $($words -join ', '), not '$Given'"
-                & $script:IpsecRefuse -Text $text -Category 'Schema'
+                & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-word'
             }
 
             $Given
         }
         'inverted' {
             if ($Given -isnot [bool]) {
-                & $script:IpsecRefuse -Text "$named is true or false, not '$Given'" -Category 'Schema'
+                $shown = "$named is true or false, not '$Given'"
+                & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-word'
             }
 
             $Given
@@ -1129,18 +1147,21 @@ $script:IpsecGlobalCheck = {
             $listText = "$named is a list of $($words -join ', ')"
 
             if ($Given -isnot [System.Collections.IList]) {
-                & $script:IpsecRefuse -Text "$listText, not '$Given'" -Category 'Schema'
+                $shown = "$listText, not '$Given'"
+                & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
             }
 
             $seen = [List[string]]::new()
 
             foreach ($entry in $Given) {
                 if ($entry -isnot [string] -or $words -cnotcontains $entry) {
-                    & $script:IpsecRefuse -Text "$listText, not '$entry'" -Category 'Schema'
+                    $shown = "$listText, not '$entry'"
+                    & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
                 }
 
                 if ($seen.Contains($entry)) {
-                    & $script:IpsecRefuse -Text "$named lists $entry twice" -Category 'Schema'
+                    $shown = "$named lists $entry twice"
+                    & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-list'
                 }
 
                 $seen.Add($entry)
@@ -1183,14 +1204,15 @@ $script:IpsecGlobalRead = {
     $label = $Row.label
 
     if ($null -eq $number) {
-        & $script:IpsecRefuse -Text "$Named is not one DWORD ($label)" -Category 'Precondition'
+        $shown = "$Named is not one DWORD ($label)"
+        & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
     }
 
     switch ($Row.kind) {
         'number' {
             if ($number -lt $Row.min -or $number -gt $Row.max) {
                 $text = "$Named is $number, outside $($Row.min) to $($Row.max) seconds ($label)"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             [int]$number
@@ -1201,14 +1223,15 @@ $script:IpsecGlobalRead = {
             if ($found.Count -ne 1) {
                 $text = "$Named is $number, not one of $(@($Row.choices.stored) -join ', ') ($label), " +
                 'the values a probe captured'
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             $found[0].word
         }
         'inverted' {
             if ($number -gt 1) {
-                & $script:IpsecRefuse -Text "$Named is $number, not 0 or 1 ($label)" -Category 'Precondition'
+                $shown = "$Named is $number, not 0 or 1 ($label)"
+                & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             $number -eq 0
@@ -1223,7 +1246,7 @@ $script:IpsecGlobalRead = {
             if (($number -band (-bnot $mask)) -ne 0) {
                 $text = "$Named is $number, which sets a bit no probe captured (the bits are " +
                 "$(@($Row.bits.stored) -join ', ')) ($label)"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             , [string[]]@($Row.bits | Where-Object -FilterScript { ($number -band $_.stored) -ne 0 } |
@@ -1415,7 +1438,7 @@ function New-IpsecSettings {
 
             if ($crlGiven -isnot [string] -or $crlWords -cnotcontains $crlGiven) {
                 $text = "$settingsWhere.crlCheck is one of $($crlWords -join ', '), not '$crlGiven'"
-                & $script:IpsecRefuse -Text $text -Category 'Schema'
+                & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-word'
             }
 
             $crlCheck = $crlGiven
@@ -1633,7 +1656,7 @@ function Get-IpsecSettings {
                             "$named is $number, not one of $crlStored (Certificate revocation check), " +
                             'the values a probe captured'
                         }
-                        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
                     }
 
                     $crlCheck = $crlRow[0].word
@@ -1642,7 +1665,7 @@ function Get-IpsecSettings {
 
                     if ($list.Count -ne 1 -or $null -eq $text) {
                         $text = "$named is not a tunnel authorization list"
-                        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
                     }
 
                     $readArgs = @{ Text = $text; DomainSid = $DomainSid; Names = $names; ReadWhere = $named }
@@ -1656,7 +1679,7 @@ function Get-IpsecSettings {
 
             if (-not $keyKind.TryGetValue($parts[0], [ref]$kind) -or $parts.Count -gt 3) {
                 $text = "$named is not an IPsec setting a probe captured"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
             }
 
             if ($parts.Count -eq 1 -and $item.Value.Length -eq 0 -and $item.Type -eq 0 -and $data.Length -eq 0) {
@@ -1665,7 +1688,8 @@ function Get-IpsecSettings {
             }
 
             if ($null -eq $text) {
-                & $script:IpsecRefuse -Text "$named is not one REG_SZ string" -Category 'Precondition'
+                $shown = "$named is not one REG_SZ string"
+                & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.malformed-value'
             }
 
             if ($parts.Count -eq 1) {
@@ -1674,7 +1698,7 @@ function Get-IpsecSettings {
                     $text = "$named is not the index value of the $kind default, " +
                     'which names a subkey that starts ' +
                     'with its well-known ID'
-                    & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                    & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.structure'
                 }
 
                 $index[$kind] = [pscustomobject]@{ Record = $item; Subkey = $text }
@@ -1702,7 +1726,7 @@ function Get-IpsecSettings {
             } else {
                 if ($parts[2] -notmatch '^\d{4}$') {
                     $text = "$named is not under a method subkey 0000 up"
-                    & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                    & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.structure'
                 }
 
                 if (-not $group.Rows.ContainsKey($parts[2])) {
@@ -1741,7 +1765,7 @@ function Get-IpsecSettings {
                     if ($rowKeys[$at] -cne ('{0:D4}' -f $at)) {
                         $text = "$setWhere numbers its methods $($rowKeys -join ', '), " +
                         'not 0000 up with none missing'
-                        & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                        & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.structure'
                     }
                 }
 
@@ -1751,7 +1775,7 @@ function Get-IpsecSettings {
 
                 if ($kind -in 'keyExchange', 'dataProtection' -and -not $isDefault -and -not $ruleSet) {
                     $text = "$setWhere is a crypto set other than the default, which no GPMC dialog writes"
-                    & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                    & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
                 }
 
                 $rawRows = @(foreach ($rowKey in $rowKeys) {
@@ -1775,14 +1799,15 @@ function Get-IpsecSettings {
                             if ($set.Meaning -cne $expected) {
                                 $text = "$setWhere is GPMC's $wizardName set holding $($set.Meaning), " +
                                 "not $expected"
-                                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
                             }
                         }
                     }
                 }
 
                 if ($set.Row.Count -eq 0 -and $group.Subkey -ine $script:IpsecData.wizardSets.empty) {
-                    & $script:IpsecRefuse -Text "$setWhere holds no method" -Category 'Precondition'
+                    $shown = "$setWhere holds no method"
+                    & $script:IpsecRefuse -Text $shown -Category 'Precondition' -Code 'ipsec.structure'
                 }
 
                 $sets[$kind][$group.Subkey] = $set
@@ -1795,7 +1820,7 @@ function Get-IpsecSettings {
             if ($null -ne $indexed -and $null -eq $default[$kind]) {
                 $text = "IPsec setting '$($index[$kind].Record.Key)\$($index[$kind].Record.Value)' names subkey " +
                 "$indexed, which the GPO does not hold"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition'
+                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.structure'
             }
         }
 

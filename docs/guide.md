@@ -30,11 +30,12 @@ pwsh -NoProfile -File $script -Mode Apply  -Path 'C:\repos\gpo\policy'
 
 | Parameter | Meaning |
 |---|---|
-| `-Mode` | `Import` (read the domain into a new folder), `Plan` (compare a folder with the domain), `Apply` (make the domain match the folder), `Validate` (check the files with no domain), `Watch` (one watcher tick) or `Mirror` (one mirror run). See [Run modes](modes.md#run-modes-of-the-script) |
+| `-Mode` | `Import` (read the domain into a new folder), `Plan` (compare a folder with the domain), `Apply` (make the domain match the folder), `Validate` (check the files with no domain), `Watch` (one watcher tick), `Mirror` (one mirror run), `Requirements` (list what the domain must hold) or `Seed` (write a new domain's first policy from a seed file). See [Run modes](modes.md#run-modes-of-the-script) |
 | `-Path` | The policy folder. GPOHammer reads a relative path from the current location. With `Validate`, a `.yaml` file instead: a blueprint, or one definition in its policy folder |
 | `-Output` | `Table` (the default), `Json` (the full result as JSON) or, with `Plan` and `Apply`, `Markdown` (a summary for a pull request comment) |
 | `-Domain` | The domain's DNS name. If you omit it, GPOHammer uses the signed-in user's domain |
 | `-OverridePdcEmulator` | Read and write through this domain controller instead of the PDC emulator |
+| `-SeedFile` | `Requirements` and `Seed`: the seed file. `Seed` requires it. With `Requirements` it adds the file's link order scopes and placeholder accounts to the list |
 | `-Gpo`, `-Name` | `Import` only: import one GPO, by GUID or display name, into an existing folder |
 | `-Expanded` | `Import` only: write each preference item in full, its fields at their defaults included |
 | `-AllowUnboundGpo` | `Apply` only: continue although the domain holds GPOs no definition describes (apply never touches them) |
@@ -52,7 +53,7 @@ would look like a failure and a refusal would look like success.
 | Code | Meaning |
 |---|---|
 | 0 | `import` wrote the folder, `plan` found no drift, or `apply` made the domain match |
-| 2 | `plan` found drift |
+| 2 | `plan` found drift, or `Requirements` found that only items you can create are missing |
 | 4 | Refused: a declaration file is wrong, a requirement is missing, or the domain is in a state GPOHammer will not guess about. Nothing was written. The message says which and why |
 | 5 | `apply` wrote some changes but the domain does not match yet. The result lists what apply wrote and what remains |
 | 1 | A bug in GPOHammer. Please report it with the error |

@@ -786,7 +786,9 @@ $script:BlueprintImportCertificate = {
             $result.Reason = $unreadable
         } else {
             try {
-                $x509 = & $script:CertificateX509 -Der $der -Refusal $unreadable -Category 'Precondition'
+                $x509Args = @{ Der = $der; Refusal = $unreadable; Category = 'Precondition' }
+                $x509Args.Code = 'cert.not-x509'
+                $x509 = & $script:CertificateX509 @x509Args
                 $result.Der = $der
                 $result.Thumbprint = $x509.Thumbprint.ToUpperInvariant()
             } catch [GpoHammerException] {

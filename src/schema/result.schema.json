@@ -7,6 +7,8 @@
     { "$ref": "#/$defs/run" },
     { "$ref": "#/$defs/import" },
     { "$ref": "#/$defs/mirror" },
+    { "$ref": "#/$defs/requirements" },
+    { "$ref": "#/$defs/seed" },
     { "$ref": "#/$defs/validate" },
     { "$ref": "#/$defs/modeling" }
   ],
@@ -908,6 +910,90 @@
           }
         },
         "Note": { "type": "array", "items": { "type": "string" } },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "requirements": {
+      "description": "A requirements run (Get-Requirement, GPOHammer.ps1 -Mode Requirements; decision 581): what policy/ and a seed file need the domain to hold. It has no Mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["FormatVersion", "Result", "Outcome", "ExitCode", "Path", "SeedFile", "Requirement", "Refusal"],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Requirements" },
+        "Outcome": { "description": "Met, nothing is missing; Creatable, only what the caller can create is missing; Unmet, something that cannot be created is missing; Refused.", "enum": ["Met", "Creatable", "Unmet", "Refused"] },
+        "ExitCode": { "enum": [0, 2, 4] },
+        "Path": { "type": "string" },
+        "SeedFile": { "description": "The seed file as a full path; null when none was given.", "$ref": "#/$defs/text" },
+        "Requirement": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Kind", "Name", "NamedBy", "State"],
+            "properties": {
+              "Kind": { "description": "What is required: OrganizationalUnit, Domain, Site, Principal, Group, User or Computer.", "type": "string" },
+              "Name": { "description": "Its distinguished name, site name, SID or account name.", "type": "string" },
+              "NamedBy": { "description": "The definition, link order or seed file that names it.", "type": "string" },
+              "State": { "enum": ["Present", "Creatable", "NotCreatable"] }
+            }
+          }
+        },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "seed": {
+      "description": "A seed run (Invoke-Seed, GPOHammer.ps1 -Mode Seed; decisions 582 to 584): an empty policy/ folder seeded from a seed file, once. It has no Mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["FormatVersion", "Result", "Outcome", "ExitCode", "Path", "SeedFile", "Gpo", "File", "Failure", "Refusal"],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "Seed" },
+        "Outcome": { "enum": ["Seeded", "AlreadySeeded", "Refused"] },
+        "ExitCode": { "enum": [0, 4] },
+        "Path": { "type": "string" },
+        "SeedFile": { "$ref": "#/$defs/text" },
+        "Gpo": {
+          "description": "Each blueprint seeded and the definition name it became; for AlreadySeeded, the seed record's.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Blueprint", "Definition"],
+            "properties": {
+              "Blueprint": { "type": "string" },
+              "Definition": { "type": "string" }
+            }
+          }
+        },
+        "File": {
+          "description": "Each file the run wrote into policy/.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Path", "Kind", "Action"],
+            "properties": {
+              "Path": { "type": "string" },
+              "Kind": { "type": "string" },
+              "Action": { "const": "Written" }
+            }
+          }
+        },
+        "Failure": {
+          "description": "Each reason the seed was refused; the Entry is empty when no seed file entry is to blame.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Entry", "Reason"],
+            "properties": {
+              "Entry": { "type": "string" },
+              "Reason": { "type": "string" }
+            }
+          }
+        },
         "Refusal": { "$ref": "#/$defs/refusal" }
       }
     },

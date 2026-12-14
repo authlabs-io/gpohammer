@@ -75,9 +75,9 @@ $script:PreferenceDriveMapValue = {
 # A refusal of a held drive map, naming the file and the item.
 $script:PreferenceDriveMapHeldRefusal = {
     [CmdletBinding()]
-    param ([string]$Where, [string]$Text)
+    param ([string]$Where, [string]$Text, [Parameter(Mandatory)][string]$Code)
 
-    throw [GpoHammerException]::new("$Where $Text", 'Codec', $script:PreferenceDriveMapAdr)
+    throw [GpoHammerException]::new("$Where $Text", 'Codec', $script:PreferenceDriveMapAdr, $Code, $null)
 }
 
 # A refusal of a declared drive map, naming its place in the definition.
@@ -86,7 +86,8 @@ $script:PreferenceDriveMapDeclaredRefusal = {
     param ([int]$Position, [string]$Text)
 
     $where = "$($script:PreferenceDriveMapPart)[$Position]"
-    throw [GpoHammerException]::new("$where $Text", 'Schema', $script:PreferenceDriveMapAdr)
+    throw [GpoHammerException]::new("$where $Text", 'Schema', $script:PreferenceDriveMapAdr,
+        'drivemap.declared', $null)
 }
 
 # One drive map, in the shape both reads give. Image is the one GPMC writes for the action
@@ -322,7 +323,7 @@ function Get-PreferenceDriveMap {
         }
 
         if ($PreferenceFile.Type -cne $script:PreferenceDriveMapType) {
-            & $script:PreferenceDriveMapHeldRefusal -Where $file -Text (
+            & $script:PreferenceDriveMapHeldRefusal -Where $file -Code 'drivemap.wrong-file' -Text (
                 "is a $($PreferenceFile.Type) file, not a Drives file")
         }
 
@@ -337,14 +338,14 @@ function Get-PreferenceDriveMap {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceDriveMapItemAttribute) {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.item-attribute' -Text (
                         "has attribute '$($attribute.Name)', which no drive map captured has")
                 }
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.item-child' -Text (
                         "holds a '$($child.Name)', which no drive map captured has")
                 }
             }
@@ -352,7 +353,7 @@ function Get-PreferenceDriveMap {
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.properties-count' -Text (
                     "has $($properties.Count) Properties elements; every drive map captured has one")
             }
 
@@ -360,14 +361,14 @@ function Get-PreferenceDriveMap {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceDriveMapProperty) {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.prop-attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which no drive map captured has")
                 }
             }
 
             foreach ($name in $script:PreferenceDriveMapProperty) {
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.prop-missing' -Text (
                         "has no Properties attribute '$name'; every drive map captured has it")
                 }
             }
@@ -376,20 +377,20 @@ function Get-PreferenceDriveMap {
             $action = @($script:PreferenceDriveMapAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.action' -Text (
                     "has action '$code', which is not C, R, U or D")
             }
 
             $action = $action[0]
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.image' -Text (
                     'has no image; every drive map captured has one')
             }
 
             $letter = & $value -Of $held -Name 'letter'
 
             if ($letter -cnotmatch $script:PreferenceDriveMapLetter) {
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.letter' -Text (
                     "has letter '$letter', which is not one letter A to Z")
             }
 
@@ -397,7 +398,7 @@ function Get-PreferenceDriveMap {
                 $written = & $value -Of $node -Name $name
 
                 if ($written -cne "${letter}:") {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.name' -Text (
                         "has $name '$written'; GPMC writes the letter and a colon, '${letter}:'")
                 }
             }
@@ -407,7 +408,7 @@ function Get-PreferenceDriveMap {
 
             foreach ($pair in @(@('useLetter', $useLetter), @('persistent', $persistent))) {
                 if ($pair[1] -cnotin '0', '1') {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.flag' -Text (
                         "has $($pair[0]) '$($pair[1])', which is not 0 or 1")
                 }
             }
@@ -415,7 +416,7 @@ function Get-PreferenceDriveMap {
             $userName = & $value -Of $held -Name 'userName'
 
             if ($userName.Length -gt 0) {
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.connect-as' -Text (
                     "connects as '$userName', which is not supported: Connect as is not captured")
             }
 
@@ -426,7 +427,7 @@ function Get-PreferenceDriveMap {
                 $show = @($script:PreferenceDriveMapShow | Where-Object -FilterScript { $_.Code -ceq $written })
 
                 if ($show.Count -eq 0) {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.show' -Text (
                         "has $name '$written', which is not NOCHANGE, SHOW or HIDE")
                 }
 
@@ -434,9 +435,9 @@ function Get-PreferenceDriveMap {
             }
 
             $heldRefuse = {
-                param ([string]$Text)
+                param ([string]$Text, [Parameter(Mandatory)][string]$Code)
 
-                & $script:PreferenceDriveMapHeldRefusal -Where $where -Text $Text
+                & $script:PreferenceDriveMapHeldRefusal -Where $where -Code $Code -Text $Text
             }
             $commonArgs = @{
                 Node   = $node
@@ -467,7 +468,7 @@ function Get-PreferenceDriveMap {
                 $shows['thisDrive'] -cne 'noChange' -or $shows['allDrives'] -cne 'noChange'
 
                 if ($greyed) {
-                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Text (
+                    & $script:PreferenceDriveMapHeldRefusal -Where $where -Code 'drivemap.delete-field' -Text (
                         'is a Delete with a location, Reconnect, Hide/Show or the first available letter,' +
                         ' which GPMC greys out for Delete')
                 }
@@ -536,7 +537,7 @@ function New-PreferenceDriveMap {
     )
 
     process {
-        $refuse = {
+        $reject = {
             param ([string]$Text)
 
             & $script:PreferenceDriveMapDeclaredRefusal -Position $Position -Text $Text
@@ -544,7 +545,7 @@ function New-PreferenceDriveMap {
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceDriveMapField) {
-                & $refuse -Text "has field '$key', which a drive map does not have"
+                & $reject -Text "has field '$key', which a drive map does not have"
             }
         }
 
@@ -552,20 +553,20 @@ function New-PreferenceDriveMap {
         $hasFirst = $Content.Contains('firstAvailableFrom')
 
         if ($hasLetter -eq $hasFirst) {
-            & $refuse -Text 'states letter or firstAvailableFrom, exactly one'
+            & $reject -Text 'states letter or firstAvailableFrom, exactly one'
         }
 
         $letterName = if ($hasLetter) { 'letter' } else { 'firstAvailableFrom' }
         $letter = $Content[$letterName]
 
         if ($letter -cnotmatch $script:PreferenceDriveMapLetter) {
-            & $refuse -Text "has $letterName '$letter', which is not one letter A to Z"
+            & $reject -Text "has $letterName '$letter', which is not one letter A to Z"
         }
 
         $action = $Content['action']
 
         if ($action -isnot [string] -or $action -cnotin @($script:PreferenceDriveMapAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $reject -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $isDelete = $action -ceq 'delete'
@@ -574,13 +575,13 @@ function New-PreferenceDriveMap {
         if ($isDelete) {
             foreach ($name in $script:PreferenceDriveMapGreyed) {
                 if ($Content.Contains($name)) {
-                    & $refuse -Text (
+                    & $reject -Text (
                         "is a delete with $name, which GPMC greys out for Delete")
                 }
             }
 
             if ($hasFirst) {
-                & $refuse -Text 'is a delete using the first available letter, which is not captured'
+                & $reject -Text 'is a delete using the first available letter, which is not captured'
             }
         } else {
             $required = @($script:PreferenceDriveMapGreyed) + $required
@@ -588,14 +589,14 @@ function New-PreferenceDriveMap {
 
         foreach ($name in $required) {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every field of a drive map is stated"
+                & $reject -Text "has no $name; every field of a drive map is stated"
             }
         }
 
         $label = $Content['label']
 
         if ($label -isnot [string]) {
-            & $refuse -Text "has label '$label', which is not text"
+            & $reject -Text "has label '$label', which is not text"
         }
 
         $field = [ordered]@{ Action = $action; Label = $label }
@@ -605,11 +606,11 @@ function New-PreferenceDriveMap {
             $location = $Content['location']
 
             if ($location -isnot [string] -or $location.Length -eq 0) {
-                & $refuse -Text "has location '$location', which is not a path"
+                & $reject -Text "has location '$location', which is not a path"
             }
 
             if ($Content['reconnect'] -isnot [bool]) {
-                & $refuse -Text "has reconnect '$($Content['reconnect'])', which is not true or false"
+                & $reject -Text "has reconnect '$($Content['reconnect'])', which is not true or false"
             }
 
             $field['Location'] = $location
@@ -619,7 +620,7 @@ function New-PreferenceDriveMap {
                 $show = $Content[$name]
 
                 if ($show -isnot [string] -or $show -cnotin @($script:PreferenceDriveMapShow.Name)) {
-                    & $refuse -Text "has $name '$show', which is not noChange, show or hide"
+                    & $reject -Text "has $name '$show', which is not noChange, show or hide"
                 }
 
                 $field[$name.Substring(0, 1).ToUpperInvariant() + $name.Substring(1)] = $show
@@ -630,7 +631,7 @@ function New-PreferenceDriveMap {
             Content = $Content
             Action  = $action
             Where   = "$($script:PreferenceDriveMapPart)[$Position]"
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

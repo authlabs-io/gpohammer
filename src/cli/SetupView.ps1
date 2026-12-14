@@ -624,7 +624,7 @@ $script:SetupViewDomainLeft = {
 # The pages, in order. When decides whether the bare check's report needs the page; Answers names what it asks.
 # The GPO definitions the Leave alone page offers once setup has run (decision 574 item 1): every definition the
 # policy folder binds except the chosen references, as @{ Name; Kind; Part }. Kind is 'refused' or 'managed';
-# Part is a list of @{ Part; At; Reason } (empty for a managed one). Refused ones come first, then managed ones,
+# Part is a list of @{ Part; At; Reason; Code } (empty for a managed one). Refused ones come first, then managed,
 # each group in ordinal name order. A spec replaces it.
 $script:SetupViewRefused = {
     [CmdletBinding()]
@@ -663,6 +663,7 @@ $script:SetupViewRefused = {
                 $partList = @(foreach ($one in @($given['parts'])) {
                         [pscustomobject]@{
                             Part = [string]$one['part']; At = [string]$one['at']; Reason = [string]$one['reason']
+                            Code = [string]$one['code']
                         }
                     })
             }

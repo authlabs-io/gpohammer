@@ -17,6 +17,8 @@ const NOT_A_RUN = {
   Validate: 'a validate result',
   Modeling: 'a modeling report',
   Mirror: 'a mirror result',
+  Requirements: 'a requirements result',
+  Seed: 'a seed result',
 } as const
 
 /** Reads a file as a run result: checked by GPOHammer's schema, and a run, not an import or validate. */

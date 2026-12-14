@@ -10,10 +10,12 @@
 
     .DESCRIPTION
         Calls Import-DeclarationSet for -Mode Import, Invoke-GpoHammer for -Mode Plan, Apply or
-        Validate, Invoke-Watcher for -Mode Watch, or Invoke-Mirror for -Mode Mirror, writes the
+        Validate, Invoke-Watcher for -Mode Watch, Invoke-Mirror for -Mode Mirror, Get-Requirement for
+        -Mode Requirements, or Invoke-Seed for -Mode Seed, writes the
         result as a table or as JSON, and exits with the result's ExitCode
-        (ADR-0006 rule 7: 0 no drift, imported, mirrored, applied or valid, 2 drift, 4 refused or
-        invalid, 5 partial apply). A refusal is
+        (ADR-0006 rule 7: 0 no drift, imported, mirrored, applied, valid, seeded or every requirement
+        met, 2 drift or only creatable requirements missing, 4 refused, invalid or a requirement that
+        cannot be created missing, 5 partial apply). A refusal is
         also written as one error record carrying the refusal's message (ADR-0007 rule 3). Any
         other failure is a bug: it is written as an error and the script exits 1.
 
@@ -35,6 +37,15 @@
         Mirror: copy the whole domain over the policy/ folder of a mirror (role: mirror in its
         settings file); a folder set up to manage the domain is refused. Writes last-mirror.json
         in the .gpohammer folder beside policy/ (PRD-0038).
+        Requirements: list what policy/, and with -SeedFile a seed file, need the domain to hold (OUs,
+        sites, groups, accounts) and whether each is there; writes nothing. Exit 0 all present, 2 only
+        what can be created is missing, 4 something that cannot be created is missing, or refused.
+        Seed: seed an empty policy/ folder once from -SeedFile, all or nothing; a folder already seeded
+        for this domain exits 0 and is left as it is.
+
+    .PARAMETER SeedFile
+        With -Mode Requirements or Seed: the seed file, its GPO blueprint imports and link orders.
+        -Mode Seed needs it.
 
     .PARAMETER Path
         The policy/ folder. A relative path is taken from the current location. With -Mode Validate,
@@ -52,7 +63,7 @@
         With -Mode Import: import only the GPO with this display name into the existing policy/.
 
     .PARAMETER Domain
-        The domain's DNS name. Left out, the signed-in user's domain.
+        The domain's DNS name. Left out, the signed-in user's domain, or the settings file's.
 
     .PARAMETER OverridePdcEmulator
         An override of the PDC emulator (project decision 344): read from, and with -Mode Apply
@@ -104,9 +115,9 @@
 #>
 [CmdletBinding()]
 param (
-    # Import, Plan, Apply, Validate, Watch or Mirror.
+    # Import, Plan, Apply, Validate, Watch, Mirror, Requirements or Seed.
     [Parameter(Mandatory)]
-    [ValidateSet('Import', 'Plan', 'Apply', 'Validate', 'Watch', 'Mirror')]
+    [ValidateSet('Import', 'Plan', 'Apply', 'Validate', 'Watch', 'Mirror', 'Requirements', 'Seed')]
     [string]$Mode,
 
     # The policy/ folder.
@@ -168,7 +179,12 @@ param (
     # The central store copy.
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$CentralStore
+    [string]$CentralStore,
+
+    # The seed file.
+    [Parameter()]
+    [ValidateNotNullOrEmpty()]
+    [string]$SeedFile
 )
 
 Set-StrictMode -Version Latest
@@ -185,6 +201,10 @@ $usage = $null
 
 if ($validateOnly.Count -gt 0 -and $Mode -ne 'Validate') {
     $usage = [System.ArgumentException]::new("-$($validateOnly[0]) is for -Mode Validate only")
+} elseif ($PSBoundParameters.ContainsKey('SeedFile') -and $Mode -notin 'Requirements', 'Seed') {
+    $usage = [System.ArgumentException]::new('-SeedFile is for -Mode Requirements and Seed only')
+} elseif ($Mode -eq 'Seed' -and -not $PSBoundParameters.ContainsKey('SeedFile')) {
+    $usage = [System.ArgumentException]::new('-Mode Seed needs -SeedFile, the seed file to seed from')
 } elseif ($domainOnly.Count -gt 0 -and $Mode -eq 'Validate') {
     $usage = [System.ArgumentException]::new("-$($domainOnly[0]) reads a domain; -Mode Validate reads none")
 } elseif ($PSBoundParameters.ContainsKey('Draft') -ne $PSBoundParameters.ContainsKey('DraftText') -and
@@ -194,9 +214,10 @@ if ($validateOnly.Count -gt 0 -and $Mode -ne 'Validate') {
     $usage = [System.ArgumentException]::new('-Gpo and -Name import one GPO; use them with -Mode Import')
 } elseif ($PSBoundParameters.ContainsKey('Expanded') -and $Mode -ne 'Import') {
     $usage = [System.ArgumentException]::new('-Expanded is for -Mode Import only')
-} elseif ($Mode -in 'Import', 'Validate', 'Mirror' -and $PSBoundParameters.ContainsKey('AllowUnboundGpo')) {
+} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed' -and
+    $PSBoundParameters.ContainsKey('AllowUnboundGpo')) {
     $usage = [System.ArgumentException]::new('-AllowUnboundGpo is for -Mode Plan and Apply only')
-} elseif ($Mode -in 'Import', 'Validate', 'Mirror' -and $Output -eq 'Markdown') {
+} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed' -and $Output -eq 'Markdown') {
     $usage = [System.ArgumentException]::new('-Output Markdown is for -Mode Plan and Apply only')
 } elseif ($Mode -notin 'Apply', 'Watch') {
     $applyOnly = @('AllowDelete', 'BackupPath' | Where-Object -FilterScript {
@@ -240,6 +261,16 @@ $result = if ($Mode -eq 'Import') {
     Import-DeclarationSet @commandArgs
 } elseif ($Mode -eq 'Mirror') {
     Invoke-Mirror @commandArgs
+} elseif ($Mode -in 'Requirements', 'Seed') {
+    if ($PSBoundParameters.ContainsKey('SeedFile')) {
+        $commandArgs['SeedFile'] = $SeedFile
+    }
+
+    if ($Mode -eq 'Seed') {
+        Invoke-Seed @commandArgs
+    } else {
+        Get-Requirement @commandArgs
+    }
 } elseif ($Mode -eq 'Validate') {
     foreach ($bound in $validateOnly) {
         $commandArgs[$bound] = $PSBoundParameters[$bound]
@@ -274,6 +305,8 @@ if ($null -eq $result) {
 $kind = switch ($Mode) {
     'Import' { 'ImportResult' }
     'Mirror' { 'MirrorResult' }
+    'Requirements' { 'RequirementResult' }
+    'Seed' { 'SeedResult' }
     'Validate' { 'ValidationResult' }
     default { 'RunResult' }
 }

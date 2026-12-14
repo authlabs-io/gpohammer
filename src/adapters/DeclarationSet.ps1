@@ -10,8 +10,9 @@ $ErrorActionPreference = 'Stop'
 # The declaration set - ADR-0003 rule 10, ADR-0004 rules 1 and 11, project decision 75.
 #
 # One policy/ folder, read whole in three stages, each refusing with every error it finds:
-#   1. every .yaml file is bindings.yaml, scopes.yaml, gpohammer.yaml, teams.yaml or directly in gpos/,
-#      wmi-filters/ or links/; anything not a .yaml file is ignored (cites ADR-0003);
+#   1. every .yaml file is bindings.yaml, scopes.yaml, gpohammer.yaml, teams.yaml,
+#      blueprint-seed.yaml or directly in gpos/, wmi-filters/ or links/;
+#      anything not a .yaml file is ignored (cites ADR-0003);
 #   2. each file through its own reader (src/adapters/Declaration.ps1 and BindingsFile.ps1, which
 #      share this module's script scope), refusing as Get-Declaration and Get-BindingsFile do;
 #   3. what no single file can show (cites ADR-0004): a file whose kind is not its folder's, a link's
@@ -28,6 +29,8 @@ $script:DeclarationSetBindings = 'bindings.yaml'
 $script:DeclarationSetScopes = 'scopes.yaml'
 # The teams file (decision 512): admitted at the top of policy/, read by its own reader (TeamsFile.ps1).
 $script:DeclarationSetTeams = 'teams.yaml'
+# The seed record (decisions 582, 584): admitted at the top of policy/, read by its own reader (SeedRecord.ps1).
+$script:DeclarationSetSeedRecord = 'blueprint-seed.yaml'
 # The settings file (project decision 408 item 7): admitted at the top of policy/, read by its own reader.
 $script:DeclarationSetSettings = 'gpohammer.yaml'
 # Certificate files (project decision 118): *.cer directly in this folder.
@@ -72,8 +75,9 @@ $script:DeclarationSetChild = {
 
 # Stage 1 (decision 75 item 3, as the user changed it): anything that is not a .yaml file is
 # ignored, wherever it is; a .yaml file that is not bindings.yaml, scopes.yaml, gpohammer.yaml,
-# teams.yaml or directly inside gpos/, wmi-filters/ or links/ is an error record with no position. Names compare as
-# Windows compares them, ignoring case, so GPOs/ is gpos/ and a .YAML file is read. Emits one object:
+# teams.yaml, blueprint-seed.yaml or directly inside gpos/, wmi-filters/ or links/ is an error record with no
+# position. Names compare as Windows compares them, ignoring case, so GPOs/ is gpos/ and a .YAML file is
+# read. Emits one object:
 # Errors, and Files, the declaration files to read, in kind order then name order. Extra, a draft's
 # full path in one of the three folders, is read whether or not it is on disk (project decision 377).
 $script:DeclarationSetLayout = {
@@ -89,7 +93,7 @@ $script:DeclarationSetLayout = {
     "the bindings file is $script:DeclarationSetBindings, the scopes file $script:DeclarationSetScopes and the " +
     "settings file $script:DeclarationSetSettings"
     $topFile = @($script:DeclarationSetBindings, $script:DeclarationSetScopes, $script:DeclarationSetSettings,
-        $script:DeclarationSetTeams)
+        $script:DeclarationSetTeams, $script:DeclarationSetSeedRecord)
 
     foreach ($item in @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force)) {
         if ($item.Extension -ne '.yaml') {
@@ -457,7 +461,8 @@ $script:DeclarationSetReadAll = {
             $unreadable.Add($record)
         } else {
             $refusal = & $script:DeclarationRefusal -Header $header -Record @($record)
-            $null = & $script:CertificateX509 -Der $der -Refusal $refusal -Category 'Schema'
+            $x509Args = @{ Der = $der; Refusal = $refusal; Category = 'Schema'; Code = 'cert.guard-x509' }
+            $null = & $script:CertificateX509 @x509Args
             $certificateFiles[$leaf] = $der
             $certificatePaths[$leaf] = $file
         }

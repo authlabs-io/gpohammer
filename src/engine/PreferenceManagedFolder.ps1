@@ -326,16 +326,18 @@ function Get-PreferenceManagedFolder {
 
         if ($PreferenceFile.Type -cne $script:PreferenceManagedFolderType) {
             $text = "$file is a $($PreferenceFile.Type) file, not a Folders file"
-            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceManagedFolderAdr)
+            throw [GpoHammerException]::new($text, 'Codec', $script:PreferenceManagedFolderAdr,
+                'folder.wrong-file', $null)
         }
 
         foreach ($item in $PreferenceFile.Item) {
             $where = "$file managed folder $($item.Position)"
             $node = $item.Node
             $refuse = {
-                param ([string]$Text)
+                param ([string]$Text, [Parameter(Mandatory)][string]$Code)
 
-                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceManagedFolderAdr)
+                throw [GpoHammerException]::new("$where $Text", 'Codec', $script:PreferenceManagedFolderAdr,
+                    $Code, $null)
             }
             $value = {
                 param ([object]$Of, [string]$Name)
@@ -345,24 +347,26 @@ function Get-PreferenceManagedFolder {
 
             foreach ($attribute in $node.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceManagedFolderAttribute) {
-                    & $refuse -Text "has attribute '$($attribute.Name)', which no managed folder captured has"
+                    & $refuse -Code 'folder.item-attribute' -Text (
+                        "has attribute '$($attribute.Name)', which no managed folder captured has")
                 }
             }
 
             if ($null -eq (& $value -Of $node -Name 'image')) {
-                & $refuse -Text 'has no image; every managed folder captured has one'
+                & $refuse -Code 'folder.image' -Text 'has no image; every managed folder captured has one'
             }
 
             foreach ($child in $node.Child) {
                 if ($child.Name -cnotin 'Properties', 'Filters') {
-                    & $refuse -Text "holds a '$($child.Name)', which no managed folder captured has"
+                    & $refuse -Code 'folder.item-child' -Text (
+                        "holds a '$($child.Name)', which no managed folder captured has")
                 }
             }
 
             $properties = @($node.Child | Where-Object -FilterScript { $_.Name -ceq 'Properties' })
 
             if ($properties.Count -ne 1) {
-                & $refuse -Text (
+                & $refuse -Code 'folder.properties-count' -Text (
                     "has $($properties.Count) Properties elements; every managed folder captured has one")
             }
 
@@ -370,18 +374,20 @@ function Get-PreferenceManagedFolder {
 
             foreach ($attribute in $held.Attribute) {
                 if ($attribute.Name -cnotin $script:PreferenceManagedFolderProperty) {
-                    & $refuse -Text (
+                    & $refuse -Code 'folder.properties-attribute' -Text (
                         "has Properties attribute '$($attribute.Name)', which no managed folder captured has")
                 }
             }
 
             if (@($held.Child).Count -gt 0) {
-                & $refuse -Text "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write"
+                & $refuse -Code 'folder.properties-child' -Text (
+                    "holds a Properties child '$(@($held.Child)[0].Name)' GPMC does not write")
             }
 
             foreach ($name in 'action', 'path', 'readOnly', 'archive', 'hidden') {
                 if ($null -eq (& $value -Of $held -Name $name)) {
-                    & $refuse -Text "has no Properties attribute '$name'; every managed folder captured has it"
+                    & $refuse -Code 'folder.properties-missing' -Text (
+                        "has no Properties attribute '$name'; every managed folder captured has it")
                 }
             }
 
@@ -389,7 +395,7 @@ function Get-PreferenceManagedFolder {
             $action = @($script:PreferenceManagedFolderAction | Where-Object -FilterScript { $_.Code -ceq $code })
 
             if ($action.Count -eq 0) {
-                & $refuse -Text "has action '$code', which is not C, R, U or D"
+                & $refuse -Code 'folder.action' -Text "has action '$code', which is not C, R, U or D"
             }
 
             $action = $action[0]
@@ -398,7 +404,7 @@ function Get-PreferenceManagedFolder {
             $path = & $value -Of $held -Name 'path'
 
             if ($path.Length -eq 0) {
-                & $refuse -Text 'has an empty path'
+                & $refuse -Code 'folder.path' -Text 'has an empty path'
             }
 
             # Decision 156: GPMC writes the delete options for Replace and Delete alone. Decision 553: a
@@ -411,11 +417,13 @@ function Get-PreferenceManagedFolder {
                 if ($present -and $action.Name -ceq 'update') {
                     $ignored.Add($written)
                 } elseif ($present -and -not $hasOptions) {
-                    & $refuse -Text "has $written for action $code; GPMC writes it for Replace and Delete alone"
+                    & $refuse -Code 'folder.action-field' -Text (
+                        "has $written for action $code; GPMC writes it for Replace and Delete alone")
                 }
 
                 if ($hasOptions -and -not $present) {
-                    & $refuse -Text "has no Properties attribute '$written'; GPMC writes it for action $code"
+                    & $refuse -Code 'folder.action-field' -Text (
+                        "has no Properties attribute '$written'; GPMC writes it for action $code")
                 }
             }
 
@@ -425,7 +433,7 @@ function Get-PreferenceManagedFolder {
                 $written = & $value -Of $held -Name $name
 
                 if ($null -ne $written -and $written -cnotin '0', '1') {
-                    & $refuse -Text "has $name '$written', which is not 0 or 1"
+                    & $refuse -Code 'folder.flag' -Text "has $name '$written', which is not 0 or 1"
                 }
 
                 $flags[$name] = $written -ceq '1'
@@ -437,7 +445,8 @@ function Get-PreferenceManagedFolder {
                 $written = & $value -Of $node -Name $name
 
                 if ($written -cne $leaf) {
-                    & $refuse -Text "has $name '$written'; GPMC writes '$leaf', the path's last part"
+                    & $refuse -Code 'folder.leaf' -Text (
+                        "has $name '$written'; GPMC writes '$leaf', the path's last part")
                 }
             }
 
@@ -543,43 +552,44 @@ function New-PreferenceManagedFolder {
 
     process {
         $part = $script:PreferenceManagedFolderPart[$Side]
-        $refuse = {
+        $reject = {
             param ([string]$Text)
 
             $at = "$part[$Position]"
-            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceManagedFolderAdr)
+            throw [GpoHammerException]::new("$at $Text", 'Schema', $script:PreferenceManagedFolderAdr,
+                'folder.declared', $null)
         }
 
         foreach ($key in $Content.Keys) {
             if ([string]$key -cnotin $script:PreferenceManagedFolderField) {
-                & $refuse -Text "has field '$key', which a managed folder does not have"
+                & $reject -Text "has field '$key', which a managed folder does not have"
             }
         }
 
         foreach ($name in 'action', 'path', 'options', 'targets') {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; every managed folder states it"
+                & $reject -Text "has no $name; every managed folder states it"
             }
         }
 
         $action = $Content['action']
 
         if ($action -cnotin @($script:PreferenceManagedFolderAction.Name)) {
-            & $refuse -Text "has action '$action', which is not create, replace, update or delete"
+            & $reject -Text "has action '$action', which is not create, replace, update or delete"
         }
 
         $path = $Content['path']
 
         if ($path -isnot [string] -or $path.Length -eq 0) {
-            & $refuse -Text "has path '$path', which is not a path"
+            & $reject -Text "has path '$path', which is not a path"
         }
 
         if ($path.Trim() -cne $path) {
-            & $refuse -Text "has path '$path', which starts or ends with whitespace"
+            & $reject -Text "has path '$path', which starts or ends with whitespace"
         }
 
         if ($path.EndsWith('\')) {
-            & $refuse -Text "has path '$path', which ends with a backslash"
+            & $reject -Text "has path '$path', which ends with a backslash"
         }
 
         # Decision 156: which fields the action has, the rest being greyed out in GPMC.
@@ -595,7 +605,7 @@ function New-PreferenceManagedFolder {
 
         foreach ($name in $script:PreferenceManagedFolderField[2..9]) {
             if ($Content.Contains($name) -and -not $wanted.Contains($name)) {
-                & $refuse -Text "has $name, which GPMC greys out for action $action"
+                & $reject -Text "has $name, which GPMC greys out for action $action"
             }
         }
 
@@ -603,13 +613,13 @@ function New-PreferenceManagedFolder {
 
         foreach ($name in $wanted) {
             if (-not $Content.Contains($name)) {
-                & $refuse -Text "has no $name; a managed folder with action $action states it"
+                & $reject -Text "has no $name; a managed folder with action $action states it"
             }
 
             $given = $Content[$name]
 
             if ($given -isnot [bool]) {
-                & $refuse -Text "has $name '$given', which is not true or false"
+                & $reject -Text "has $name '$given', which is not true or false"
             }
 
             $field[(& $script:PreferenceManagedFolderKey -Name $name)] = $given
@@ -619,7 +629,7 @@ function New-PreferenceManagedFolder {
             Content = $Content
             Action  = $action
             Where   = "$part[$Position]"
-            Refuse  = $refuse
+            Refuse  = $reject
         }
         $common = & $script:PreferenceFileEngineDeclaredCommon @commonArgs
 

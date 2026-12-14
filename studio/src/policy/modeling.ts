@@ -17,6 +17,8 @@ const NOT_MODELING = {
   Import: 'an import result',
   Validate: 'a validate result',
   Mirror: 'a mirror result',
+  Requirements: 'a requirements result',
+  Seed: 'a seed result',
 } as const
 
 /** Reads a file as a modeling report: checked by GPOHammer's schema, and a modeling report, not another result. */
