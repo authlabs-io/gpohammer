@@ -48,16 +48,7 @@ $script:ModelingReportRead = {
     # run's own default (the signed-in user's) does not count as one the user gave.
     $dcFile = Join-Path -Path $Path -ChildPath $script:SettingsFileLeaf
     $givenDomain = if ($DomainGiven) { $Domain } else { '' }
-    $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-    if ([string]::IsNullOrEmpty($domainName)) {
-        $domainName = $Domain
-    }
-
-    if ([string]::IsNullOrEmpty($domainName)) {
-        $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS name'
-        throw [GpoHammerException]::new($text, 'Precondition', $script:ModelingReportCommandAdr)
-    }
+    $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
     $set = Get-DeclarationSet -Path $Path
     $dcName = & $script:SettingsFileController -Path $dcFile -Override $Override
@@ -216,7 +207,8 @@ function Get-ModelingReport {
             The computer's Active Directory site, by name.
 
         .PARAMETER Domain
-            The domain's DNS name; the signed-in user's domain when left out.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             A domain controller to read from in place of the PDC emulator.
@@ -256,7 +248,7 @@ function Get-ModelingReport {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]

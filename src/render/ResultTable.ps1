@@ -122,7 +122,12 @@ $script:ResultTableHeader = {
         $outcome += " ($($Result.Refusal.Category))"
     }
 
-    "$Verb of ${where}: $outcome, exit $($Result.ExitCode)"
+    # A refusal before the path is known (a central store whose domain was never found) names none.
+    if ([string]::IsNullOrEmpty($where)) {
+        "${Verb}: $outcome, exit $($Result.ExitCode)"
+    } else {
+        "$Verb of ${where}: $outcome, exit $($Result.ExitCode)"
+    }
 }
 
 # Registry.pol data, as its type reads it (MS-GPREG 2.2.1).
@@ -189,6 +194,27 @@ $script:ResultTableValue = {
 
         if ($null -ne $Value.KeyProvider) {
             $text += ", key container $($Value.KeyProvider.Container)"
+        }
+
+        # The Properties dialog's settings (decision 608), each when set, in write order.
+        foreach ($setting in $script:CertificateDialog) {
+            $shown = $null
+
+            if ($null -ne $Value.PSObject.Properties[$setting.Field]) {
+                $shown = $Value.PSObject.Properties[$setting.Field].Value
+            }
+
+            if ($null -eq $shown) {
+                continue
+            }
+
+            $word = $setting.Field.Substring(0, 1).ToLowerInvariant() + $setting.Field.Substring(1)
+
+            if ($shown -is [bool]) {
+                $text += ", $word"
+            } else {
+                $text += ", $word $(@($shown) -join ', ')"
+            }
         }
 
         $text
@@ -984,6 +1010,33 @@ $script:ResultTableRequirement = {
     }
 }
 
+# A central store result's table (decision 591): the header, a count, then each file written by its path in
+# the store. A refused result is its header alone.
+$script:ResultTableCentralStore = {
+    [CmdletBinding()]
+    param ([object]$Result)
+
+    & $script:ResultTableHeader -Verb 'Central store' -Path $Result.Path -Preposition 'on' -Result $Result
+
+    $written = @($Result.File)
+
+    if ($null -eq $Result.Refusal) {
+        if ($written.Count -eq 0) {
+            '  nothing to add'
+        } else {
+            '  ' + (& $script:ResultTableCount -Count $written.Count -Noun 'file') + ' written'
+            ''
+            'Files written in the central store'
+
+            foreach ($file in $written) {
+                $relative = [System.IO.Path]::GetRelativePath($Result.Path, $file.Path) -replace '\\', '/'
+                $kind = & $script:ResultTableTag -Text $file.Kind
+                "$script:ResultTableIndent$kind $relative"
+            }
+        }
+    }
+}
+
 # A seed result's table (decision 582): the header, a count, the GPOs seeded and the files written; or, for
 # a refusal, the header and each failure.
 $script:ResultTableSeed = {
@@ -1020,6 +1073,31 @@ $script:ResultTableSeed = {
             $relative = [System.IO.Path]::GetRelativePath($Result.Path, $file.Path) -replace '\\', '/'
             $kind = & $script:ResultTableTag -Text ($file.Kind -creplace '(?<=[a-z])(?=[A-Z])', '-')
             "$script:ResultTableIndent$kind $relative"
+        }
+    }
+
+    # Decision 589: the links a seeded scope held and keeps, then what apply will remove.
+    $kept = @($Result.Kept)
+
+    if ($kept.Count -gt 0) {
+        ''
+        "Links kept: $($kept.Count)"
+
+        foreach ($one in $kept) {
+            $marks = @(if ($one.Enabled) { 'enabled' } else { 'disabled' })
+            $marks += @(if ($one.NoOverride) { 'enforced' })
+            "$script:ResultTableIndent$($one.Scope): $($one.Gpo) ($($marks -join ', '))"
+        }
+    }
+
+    $cleanups = @($Result.Cleanup)
+
+    if ($cleanups.Count -gt 0) {
+        ''
+        "Cleanup: $($cleanups.Count)"
+
+        foreach ($one in $cleanups) {
+            "$script:ResultTableIndent$($one.Subject): $($one.Reason)"
         }
     }
 
@@ -1168,6 +1246,9 @@ function ConvertTo-ResultTable {
         .PARAMETER SeedResult
             A GpoHammer.SeedResult, from Invoke-Seed.
 
+        .PARAMETER CentralStoreResult
+            A GpoHammer.CentralStoreResult, from Set-CentralStore.
+
         .PARAMETER ValidationResult
             A GpoHammer.ValidationResult, from Invoke-GpoHammer -Mode Validate.
 
@@ -1203,6 +1284,11 @@ function ConvertTo-ResultTable {
         [Parameter(Mandatory, ParameterSetName = 'Seed')]
         [PSTypeName('GpoHammer.SeedResult')]
         [object]$SeedResult,
+
+        # A central store result.
+        [Parameter(Mandatory, ParameterSetName = 'CentralStore')]
+        [PSTypeName('GpoHammer.CentralStoreResult')]
+        [object]$CentralStoreResult,
 
         # A validation result.
         [Parameter(Mandatory, ParameterSetName = 'Validate')]
@@ -1463,6 +1549,10 @@ function ConvertTo-ResultTable {
 
         if ($PSCmdlet.ParameterSetName -eq 'Seed') {
             & $script:ResultTableSeed -Result $SeedResult
+        }
+
+        if ($PSCmdlet.ParameterSetName -eq 'CentralStore') {
+            & $script:ResultTableCentralStore -Result $CentralStoreResult
         }
 
         if ($PSCmdlet.ParameterSetName -eq 'Validate') {

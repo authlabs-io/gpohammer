@@ -82,6 +82,7 @@
     "SeUndockPrivilege",
     "SeAssignPrimaryTokenPrivilege",
     "SeRestorePrivilege",
+    "SeDelegateSessionUserImpersonatePrivilege",
     "SeShutdownPrivilege",
     "SeSyncAgentPrivilege",
     "SeTakeOwnershipPrivilege",

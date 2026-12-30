@@ -31,6 +31,7 @@ Logs events that applications write through the Windows auditing APIs.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -47,6 +48,7 @@ Logs Active Directory Certificate Services operations: requests, issues, revocat
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -63,6 +65,7 @@ Logs each access to each file or folder on a shared folder. Verbose.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -79,6 +82,7 @@ Logs each connection to a shared folder, and shares added, changed or removed.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -95,6 +99,7 @@ Logs access to files and folders whose SACL asks for auditing, or that the globa
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -111,6 +116,7 @@ Logs connections the Windows Filtering Platform (the firewall) allows or blocks.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -127,6 +133,7 @@ Logs packets the Windows Filtering Platform drops.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -143,6 +150,7 @@ Logs when a handle to an object is opened, duplicated or closed, for objects the
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -159,6 +167,7 @@ Logs access to kernel objects such as mutexes and semaphores whose SACL asks for
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -175,6 +184,7 @@ Logs other object access: scheduled tasks created, changed, enabled, disabled or
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -191,6 +201,7 @@ Logs access to registry keys whose SACL asks for auditing, or that the global re
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -207,6 +218,7 @@ Logs each access to a file or folder on removable storage, such as a USB drive.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -223,6 +235,7 @@ Logs access to objects in the local Security Accounts Manager (SAM) database.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -239,6 +252,7 @@ Logs where a staged central access policy would decide differently from the one 
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 

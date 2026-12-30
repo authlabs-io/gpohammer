@@ -13,10 +13,12 @@ $ErrorActionPreference = 'Stop'
 #
 # AppLocker owns the whole SOFTWARE\Policies\Microsoft\Windows\SrpV2 key of a Machine Registry.pol
 # (ADR-0008 rule 20). Under it each rule collection is a key, Appx, Dll, Exe, Msi or Script, holding
-# its enforcement mode (EnforcementMode 1 enforce, 0 audit, none for notConfigured), on Exe the two
-# Windows 10 extensions (ServiceEnforcementMode 1, AllowWindows 1), AllowWindows 0 elsewhere, and
-# one subkey per AppLocker rule (src/engine/AppLockerRule.ps1). Anything else there is refused by
-# name. Declared, all five collections are written, as GPMC writes them (decision 297 item 2).
+# its enforcement mode (EnforcementMode 1 enforce, 0 audit, none for notConfigured), on Exe and Dll
+# the two Windows 10 extensions (ServiceEnforcementMode 1, AllowWindows 1), AllowWindows 0 elsewhere,
+# and one subkey per AppLocker rule (src/engine/AppLockerRule.ps1). A sixth key, ManagedInstaller,
+# is optional: GPMC never writes it but keeps one it finds. Anything else there is refused by name.
+# Declared, the five collections are written, as GPMC writes them (decision 297 item 2), and the
+# managed installer when it is declared (decision 625).
 
 $script:RuleCollectionAdr = 'docs/adr/0008-registry-setting-declarations.md'
 $script:RuleCollectionRoot = 'Software\Policies\Microsoft\Windows\SrpV2'
@@ -29,9 +31,15 @@ $script:RuleCollectionStored = [ordered]@{
     script           = 'Script'
     dll              = 'Dll'
     packagedApp      = 'Appx'
+    managedInstaller = 'ManagedInstaller'
 }
 # The order GPMC writes them in: by stored name (every capture).
-$script:RuleCollectionWriteOrder = @('packagedApp', 'dll', 'executable', 'windowsInstaller', 'script')
+$script:RuleCollectionWriteOrder = @('packagedApp', 'dll', 'executable', 'managedInstaller',
+    'windowsInstaller', 'script')
+# The collections a declaration may leave out: no key, no record, no drift while it is not held.
+$script:RuleCollectionOptional = @('managedInstaller')
+# The collections Windows takes services and systemApps on; on any other it refuses them.
+$script:RuleCollectionExtended = @('executable', 'dll')
 $script:RuleCollectionEnforcement = [ordered]@{ enforce = 1; audit = 0; notConfigured = $null }
 $script:RuleCollectionField = @('enforcement', 'services', 'systemApps', 'rules')
 $script:RuleCollectionShapeReason = 'are not in the shape GPMC writes (a collection without AllowWindows, ' +
@@ -169,13 +177,14 @@ function New-RuleCollection {
             AppLocker rules, from New-AppLockerRule, in declaration order) and Word (the declaration
             as import writes it).
 
-            Refused, Category Schema, naming the collection (decision 297 items 1 and 5): a
+            Refused, Category Schema, naming the collection (decision 297 items 1 and 5, 625): a
             declaration that is not a mapping; a field it does not have, or enforcement or rules
             missing; an enforcement mode but the three; services but enforce, or systemApps but
-            allow, or either outside executable; rules other than a list.
+            allow, or either outside executable and dll; rules other than a list.
 
         .PARAMETER Name
-            The collection's word: executable, windowsInstaller, script, dll or packagedApp.
+            The collection's word: executable, windowsInstaller, script, dll, packagedApp or
+            managedInstaller.
 
         .PARAMETER Declaration
             The collection's declaration, a dictionary.
@@ -195,7 +204,7 @@ function New-RuleCollection {
     param (
         # The collection's word.
         [Parameter(Mandatory)]
-        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp')]
+        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp', 'managedInstaller')]
         [string]$Name,
 
         # The collection's declaration.
@@ -241,9 +250,8 @@ function New-RuleCollection {
                 continue
             }
 
-            if ($Name -cne 'executable') {
-                & $refuseCollection ("has $field, which only executable may declare until another collection's " +
-                    'is captured')
+            if ($script:RuleCollectionExtended -cnotcontains $Name) {
+                & $refuseCollection "has $field, which Windows takes on executable and dll only"
             }
 
             # A switch compares equal to any text, so the type is checked first.
@@ -275,19 +283,21 @@ function New-RuleCollection {
 function Get-RuleCollection {
     <#
         .SYNOPSIS
-            Reads AppLocker's five rule collections from a Machine Registry.pol's SrpV2 records.
+            Reads AppLocker's rule collections from a Machine Registry.pol's SrpV2 records.
 
         .DESCRIPTION
             Emits five GpoHammer.RuleCollection objects (see New-RuleCollection), in declaration
             order, each notConfigured with no rules unless the records say otherwise; each rule from
-            Get-AppLockerRule, in record order. A key-only record, on SrpV2 or on a collection, reads
-            as nothing: import lists it as a cleanup (decision 297 item 9).
+            Get-AppLockerRule, in record order. A sixth, managedInstaller, follows them only when
+            the records hold a value under the ManagedInstaller key (decision 625). A key-only
+            record, on SrpV2 or on a collection, reads as nothing: import lists it as a cleanup
+            (decision 297 item 9).
 
             Refused, Category Precondition, naming the key and value (decision 297 item 8): a
-            Registry.pol instruction; a value on SrpV2 itself; a collection key no probe captured
-            (ManagedInstaller); EnforcementMode but DWORD 0 or 1; AllowWindows but DWORD 0, or 1
-            outside Exe; ServiceEnforcementMode but DWORD 1 on Exe; any other value; a rule key
-            without one REG_SZ Value; a key deeper than a rule's; one rule ID twice.
+            Registry.pol instruction; a value on SrpV2 itself; a collection key Windows has no
+            collection for; EnforcementMode but DWORD 0 or 1; AllowWindows but DWORD 0, or 1
+            outside Exe and Dll; ServiceEnforcementMode but DWORD 1 on Exe and Dll; any other
+            value; a rule key without one REG_SZ Value; a key deeper than a rule's; one rule ID twice.
 
         .PARAMETER Record
             The SrpV2 records of a Machine Registry.pol, in file order.
@@ -332,6 +342,7 @@ function Get-RuleCollection {
         }
 
         $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $heldWord = [HashSet[string]]::new([StringComparer]::Ordinal)
 
         foreach ($item in $Record) {
             $rest = $item.Key.Substring($script:RuleCollectionRoot.Length).TrimStart('\')
@@ -366,6 +377,10 @@ function Get-RuleCollection {
 
             $one = $state[$word]
 
+            if ($item.Value.Length -gt 0) {
+                $null = $heldWord.Add($word)
+            }
+
             if ($parts.Count -eq 1) {
                 $number = & $script:RuleCollectionNumber -Record $item
 
@@ -379,16 +394,18 @@ function Get-RuleCollection {
                         $one.Enforcement = if ($number -eq 1) { 'enforce' } else { 'audit' }
                     }
                     'AllowWindows' {
-                        if ($number -eq 1 -and $word -ceq 'executable') {
+                        if ($number -eq 1 -and $script:RuleCollectionExtended -ccontains $word) {
                             $one.SystemApps = 'allow'
                         } elseif ($number -ne 0) {
-                            & $refuseHeld ('is not DWORD 0, or 1 on Exe, the values a probe captured (decision ' +
-                                '297 item 5)') -Code 'applocker.uncaptured'
+                            $shown = ('is not DWORD 0, or 1 on Exe or Dll, the only collections Windows takes ' +
+                                'it on')
+                            & $refuseHeld $shown -Code 'applocker.uncaptured'
                         }
                     }
                     'ServiceEnforcementMode' {
-                        if ($number -ne 1 -or $word -cne 'executable') {
-                            $shown = ('is not DWORD 1 on Exe, the only value GPMC was seen to write')
+                        if ($number -ne 1 -or $script:RuleCollectionExtended -cnotcontains $word) {
+                            $shown = ('is not DWORD 1 on Exe or Dll, the only value and collections Windows ' +
+                                'takes it on')
                             & $refuseHeld $shown -Code 'applocker.uncaptured'
                         }
 
@@ -418,6 +435,11 @@ function Get-RuleCollection {
         }
 
         foreach ($word in $script:RuleCollectionStored.Keys) {
+            # An optional collection is read only when its key holds a value.
+            if ($script:RuleCollectionOptional -ccontains $word -and -not $heldWord.Contains($word)) {
+                continue
+            }
+
             $one = $state[$word]
             $objectArgs = @{
                 Name        = $word
@@ -441,17 +463,19 @@ function Compare-RuleCollection {
             Emits GpoHammer.DriftItem objects, collection by collection in declaration order: Part
             computer.applocker.<collection>, Subject enforcement, services or systemApps, one item
             per setting that differs; then the collection's rules from Compare-AppLockerRule. With
-            no collection declared, each held setting and rule is a Remove.
+            no collection declared, each held setting and rule is a Remove. An optional collection
+            (managedInstaller) neither held nor declared has no item, and one held but not declared
+            has a Remove for each setting and rule it holds (decision 625).
 
         .PARAMETER Gpo
             The GPO, by definition name.
 
         .PARAMETER Current
-            The GPO's five rule collections, from Get-RuleCollection.
+            The GPO's rule collections, from Get-RuleCollection.
 
         .PARAMETER Desired
-            The definition's five rule collections, from New-RuleCollection; none when the
-            definition declares no computer.applocker.
+            The definition's rule collections, from New-RuleCollection; none when the definition
+            declares no computer.applocker.
 
         .EXAMPLE
             $drift = Compare-RuleCollection -Gpo 'tier0-dc' -Current $held -Desired $declared
@@ -502,7 +526,9 @@ function Compare-RuleCollection {
                         $now = 'notConfigured'
                     }
 
-                    if ($null -eq $next -and $declaredBlock) {
+                    $optional = $script:RuleCollectionOptional -ccontains $word
+
+                    if ($null -eq $next -and $declaredBlock -and -not $optional) {
                         $next = 'notConfigured'
                     }
 
@@ -564,7 +590,14 @@ $script:RuleCollectionBlock = {
     }
 
     foreach ($word in @(if (@($Collection).Count -gt 0) { $script:RuleCollectionWriteOrder })) {
-        $one = @($Collection | Where-Object -Property Collection -CEQ -Value $word)[0]
+        $found = @($Collection | Where-Object -Property Collection -CEQ -Value $word)
+
+        # An optional collection left out has no key.
+        if ($found.Count -eq 0) {
+            continue
+        }
+
+        $one = $found[0]
         $stored = $script:RuleCollectionStored[$word]
         $key = "$($script:RuleCollectionRoot)\$stored"
         $mode = $script:RuleCollectionEnforcement[$one.Enforcement]
@@ -666,7 +699,8 @@ $script:RuleCollectionKept = {
 # A GPO definition's computer.applocker (PRD-0023): Collection, the five declared collections in
 # declaration order (none when it is left out); Record, the block as a GPO holding nothing gets it,
 # which extension names are derived from. Refused, Category Schema: a block that is not a mapping of
-# exactly the five collections (decision 297 item 2); one rule ID twice; a block holding no rule,
+# the five collections, and the managed installer if wanted (decision 297 item 2, 625); one rule ID
+# twice; a block holding no rule,
 # enforcement mode or extension, which writes only the leftovers import lists as a cleanup (item 9).
 $script:RuleCollectionDeclared = {
     [CmdletBinding()]
@@ -680,20 +714,23 @@ $script:RuleCollectionDeclared = {
     }
     $collections = [List[object]]::new()
     $words = @($script:RuleCollectionStored.Keys)
+    $mandatory = @($words | Where-Object -FilterScript { $script:RuleCollectionOptional -cnotcontains $_ })
 
     if ($Content['computer'] -is $map -and $Content['computer'].Contains('applocker')) {
         $keys = @(if ($block -is $map) { $block.Keys })
         $unknown = @($keys | Where-Object -FilterScript { $words -cnotcontains $_ })
+        $missing = @($mandatory | Where-Object -FilterScript { $keys -cnotcontains $_ })
 
-        if ($block -isnot $map -or $keys.Count -ne $words.Count -or $unknown.Count -gt 0) {
+        if ($block -isnot $map -or $missing.Count -gt 0 -or $unknown.Count -gt 0) {
+            $optionalText = $script:RuleCollectionOptional -join ', '
             $text = "$($script:RuleCollectionWhere) is not a mapping of the five rule collections, " +
-            "$($words -join ', '); declare all five"
+            "$($mandatory -join ', '), and $optionalText if wanted; declare all five"
             & $script:RuleCollectionRefuse -Text $text -Category 'Schema'
         }
 
         $ids = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
-        foreach ($word in $words) {
+        foreach ($word in @($words | Where-Object -FilterScript { $keys -ccontains $_ })) {
             $one = New-RuleCollection -Name $word -Declaration $block[$word]
 
             foreach ($rule in $one.Rule) {

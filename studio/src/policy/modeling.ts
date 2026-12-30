@@ -19,6 +19,7 @@ const NOT_MODELING = {
   Mirror: 'a mirror result',
   Requirements: 'a requirements result',
   Seed: 'a seed result',
+  CentralStore: 'a central store result',
 } as const
 
 /** Reads a file as a modeling report: checked by GPOHammer's schema, and a modeling report, not another result. */

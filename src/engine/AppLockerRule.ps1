@@ -426,7 +426,7 @@ function New-AppLockerRule {
 
         .PARAMETER Collection
             The rule collection the rule is declared in, by its word (executable, windowsInstaller,
-            script, dll or packagedApp).
+            script, dll, packagedApp or managedInstaller).
 
         .PARAMETER Declaration
             The rule's declaration, a dictionary.
@@ -446,7 +446,7 @@ function New-AppLockerRule {
     param (
         # The rule collection's word.
         [Parameter(Mandatory)]
-        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp')]
+        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp', 'managedInstaller')]
         [string]$Collection,
 
         # The rule's declaration.
@@ -502,7 +502,7 @@ function Get-AppLockerRule {
     param (
         # The rule collection's word.
         [Parameter(Mandatory)]
-        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp')]
+        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp', 'managedInstaller')]
         [string]$Collection,
 
         # The rule's record.
@@ -795,7 +795,7 @@ function Compare-AppLockerRule {
 
         # The rule collection's word.
         [Parameter(Mandatory)]
-        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp')]
+        [ValidateSet('executable', 'windowsInstaller', 'script', 'dll', 'packagedApp', 'managedInstaller')]
         [string]$Collection,
 
         # The GPO's rules.

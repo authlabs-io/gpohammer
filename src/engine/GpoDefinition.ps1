@@ -632,8 +632,10 @@ $script:GpoDefinitionRegistry = {
 }
 
 # One side's certificates as content entries (project decision 118), in Get-Certificate's order:
-# store, file, thumbprint, and an EFS agent's owner and keyProvider when it has them. An owner whose
-# SID is dead is left out and added to Cleanup, as a dead SID is elsewhere (decision 56).
+# store, file, thumbprint, an EFS agent's owner and keyProvider when it has them, then the settings
+# of GPMC's Properties dialog a trust store certificate holds (decision 608), in the order apply
+# writes them. An owner whose SID is dead is left out and added to Cleanup, as a dead SID is
+# elsewhere (decision 56).
 $script:GpoDefinitionCertificateContent = {
     [CmdletBinding()]
     param ([object[]]$Certificate, [string]$Block, [List[object]]$Cleanup)
@@ -664,6 +666,21 @@ $script:GpoDefinitionCertificateContent = {
             $entry.keyProvider = [ordered]@{
                 container = $one.KeyProvider.Container
                 provider  = $one.KeyProvider.Provider
+            }
+        }
+
+        foreach ($setting in $script:CertificateDialog) {
+            $held = $one.($setting.Field)
+
+            if ($null -ne $held) {
+                $word = $setting.Field.Substring(0, 1).ToLowerInvariant() + $setting.Field.Substring(1)
+
+                # A list is written one item per line, a text or a true as it is.
+                if ($held -is [string] -or $held -is [bool]) {
+                    $entry[$word] = $held
+                } else {
+                    $entry[$word] = [string[]]@($held)
+                }
             }
         }
 
@@ -725,6 +742,21 @@ $script:GpoDefinitionCertificate = {
             Owner       = $owner
             KeyProvider = $keyProvider
             Order       = 0
+        }
+
+        # The Properties dialog's settings (decision 608): text, 'none' or a list of strings, or true.
+        foreach ($setting in $script:CertificateDialog) {
+            $word = $setting.Field.Substring(0, 1).ToLowerInvariant() + $setting.Field.Substring(1)
+
+            if ($item.Contains($word)) {
+                $given = $item[$word]
+
+                if ($given -is [System.Collections.IEnumerable] -and $given -isnot [string]) {
+                    $given = [string[]]@($given | ForEach-Object -Process { [string]$_ })
+                }
+
+                $buildArgs[$setting.Field] = $given
+            }
         }
 
         if ($buildArgs.Store -eq 'EFS') {
@@ -1426,9 +1458,11 @@ $script:GpoDefinitionScriptEvent = @{
 # each a file: entry's bytes from ScriptFile. A side without a scripts block declares none.
 $script:GpoDefinitionScripts = {
     [CmdletBinding()]
-    param ([object]$Block, [string]$Name, [string]$Side, [System.Collections.IDictionary]$ScriptFile)
+    param ([object]$Block, [string]$Name, [string]$Side, [System.Collections.IDictionary]$ScriptFile,
+        [System.Collections.IDictionary]$ScriptFolder)
 
     $adr = $script:GpoDefinitionDeclarationAdr
+    $folderOf = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
     $events = $script:GpoDefinitionScriptEvent[$Side]
     $tabEvents = @{ scripts = [List[object]]::new(); powerShellScripts = [List[object]]::new() }
     $order = @{ StartPowerShellOrder = 'NotConfigured'; EndPowerShellOrder = 'NotConfigured' }
@@ -1439,6 +1473,20 @@ $script:GpoDefinitionScripts = {
 
     foreach ($pair in $ScriptFile.GetEnumerator()) {
         $bytesOf[[string]$pair.Key] = [byte[]]$pair.Value
+    }
+
+    $foldersOf = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+
+    if ($null -ne $ScriptFolder) {
+        foreach ($pair in $ScriptFolder.GetEnumerator()) {
+            $inside = [Dictionary[string, byte[]]]::new([StringComparer]::OrdinalIgnoreCase)
+
+            foreach ($inner in $pair.Value.GetEnumerator()) {
+                $inside[[string]$inner.Key] = [byte[]]$inner.Value
+            }
+
+            $foldersOf[[string]$pair.Key] = $inside
+        }
     }
 
     if ($declared -and $Block['scripts'] -isnot [System.Collections.IDictionary]) {
@@ -1478,7 +1526,56 @@ $script:GpoDefinitionScripts = {
 
                 $commandLine = [string]$item['commandLine']
 
-                if ($item.Contains('file')) {
+                if ($item.Contains('folder')) {
+                    $repoFolder = [string]$item['folder']
+                    $commandLine = [string]$item['name']
+                    $segment = @($commandLine -split '\\')
+                    $first = $segment[0]
+                    $rest = ($segment | Select-Object -Skip 1) -join '\'
+                    $folderFile = [Dictionary[string, byte[]]]::new([StringComparer]::OrdinalIgnoreCase)
+
+                    if ($foldersOf.ContainsKey($repoFolder)) {
+                        $folderFile = $foldersOf[$repoFolder]
+                    }
+
+                    if ($folderFile.Count -eq 0) {
+                        $text = "$where names the folder '$repoFolder', which policy/scripts/ does not hold"
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                            'definition.scripts-folder', $null)
+                    }
+
+                    if ($segment.Count -lt 2 -or -not $folderFile.ContainsKey($rest)) {
+                        $text = "$where names '$commandLine', which is not a file in the folder '$repoFolder'"
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                            'definition.scripts-folder', $null)
+                    }
+
+                    $folderKey = "$eventName\$first"
+
+                    if ($folderOf.ContainsKey($folderKey) -and $folderOf[$folderKey] -ne $repoFolder) {
+                        $text = "$where stores '$first' in $eventName from the folder '$repoFolder', which" +
+                        " another entry stores from '$($folderOf[$folderKey])'; one folder in the GPT holds one" +
+                        ' repo folder'
+                        throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                            'definition.scripts-folder-clash', $null)
+                    }
+
+                    if (-not $folderOf.ContainsKey($folderKey)) {
+                        $folderOf[$folderKey] = $repoFolder
+
+                        foreach ($pair in $folderFile.GetEnumerator()) {
+                            $storedName = "$first\$($pair.Key)"
+                            $held = "$Side\Scripts\$eventName\$storedName"
+                            $stored[$held] = [pscustomobject]@{
+                                PSTypeName  = 'GpoHammer.StoredScript'
+                                ScriptEvent = $eventName
+                                Name        = $storedName
+                                File        = $held
+                                Content     = $pair.Value
+                            }
+                        }
+                    }
+                } elseif ($item.Contains('file')) {
                     $file = [string]$item['file']
                     $commandLine = [string]$item['name']
                     $held = "$Side\Scripts\$eventName\$commandLine"
@@ -1561,9 +1658,17 @@ $script:GpoDefinitionScripts = {
 $script:GpoDefinitionScriptsContent = {
     [CmdletBinding()]
     param ([object]$ScriptsIni, [object]$PsScriptsIni, [object[]]$StoredScript,
-        [System.Collections.IDictionary]$ScriptFileName, [string]$Block, [string]$Side, [object]$Cleanup)
+        [System.Collections.IDictionary]$ScriptFileName, [string]$Block, [string]$Side, [object]$Cleanup,
+        [System.Collections.IDictionary]$ScriptFolderName = @{}, [object[]]$ScriptFolder = @(),
+        [string]$GpoId = '')
 
     $adr = $script:GpoDefinitionDeclarationAdr
+    $ownedFolder = [System.Collections.Generic.List[string]]::new()
+    $ownGuid = $null
+
+    if ($GpoId.Length -gt 0) {
+        $ownGuid = $GpoId.Trim('{', '}')
+    }
     $ignoreCase = [StringComparer]::OrdinalIgnoreCase
     $fileOf = [Dictionary[string, string]]::new($ignoreCase)
     $storedOf = [Dictionary[string, object]]::new($ignoreCase)
@@ -1604,6 +1709,29 @@ $script:GpoDefinitionScriptsContent = {
 
                         $stored = $storedOf[$gptFile]
 
+                        # Decision 616 item 1: a held file under a folder in the name is a folder: entry.
+                        if ($stored.Name.Contains('\')) {
+                            $prefix = $stored.File.Substring(0, $stored.File.Length - $stored.Name.Length)
+                            $owned = $prefix + $stored.Name.Split('\')[0]
+
+                            if (@($ScriptFolderName.Keys) -notcontains $owned) {
+                                $text = "Stored script folder $owned has no script folder name; import names it"
+                                throw [GpoHammerException]::new($text, 'Precondition', $adr,
+                                    'definition.scripts-name', $null)
+                            }
+
+                            if (-not $ownedFolder.Contains($owned)) {
+                                $ownedFolder.Add($owned)
+                            }
+
+                            [ordered]@{
+                                folder     = [string]$ScriptFolderName[$owned]
+                                name       = $entry.CommandLine
+                                parameters = $entry.Parameters
+                            }
+                            continue
+                        }
+
                         if (-not $fileOf.ContainsKey($stored.File)) {
                             $text = "Stored script $($stored.File) has no script file name; import names it"
                             throw [GpoHammerException]::new($text, 'Precondition', $adr,
@@ -1621,6 +1749,24 @@ $script:GpoDefinitionScriptsContent = {
                         }
                     }
                 })
+
+            # Decision 616 item 7: a full UNC path into the GPO's own script folder stays a commandLine:.
+            if ($null -ne $ownGuid) {
+                $unc = '^\\\\[^\\]+\\SysVol\\[^\\]+\\Policies\\\{' + [regex]::Escape($ownGuid) + '\}\\' +
+                [regex]::Escape($Side) + '\\Scripts\\'
+
+                foreach ($entry in $entries) {
+                    if ($entry.Contains('commandLine') -and $entry['commandLine'] -match $unc) {
+                        $Cleanup.Add([pscustomobject]@{
+                                PSTypeName = 'GpoHammer.Cleanup'
+                                Part       = "$Block.scripts.$($eventName.ToLowerInvariant())"
+                                Subject    = $entry['commandLine']
+                                Reason     = 'a full path into the GPO''s own script folder stays a ' +
+                                'commandLine; the file it names is drift, and apply removes it'
+                            })
+                    }
+                }
+            }
 
             if ($entries.Count -gt 0) {
                 $anyScripts = $true
@@ -1645,6 +1791,17 @@ $script:GpoDefinitionScriptsContent = {
 
     foreach ($one in $StoredScript) {
         $reason = $null
+        $under = $false
+
+        foreach ($owned in $ownedFolder) {
+            if ($one.File.StartsWith("$owned\", [System.StringComparison]::OrdinalIgnoreCase)) {
+                $under = $true
+            }
+        }
+
+        if ($under) {
+            continue
+        }
 
         if (-not $spelling.ContainsKey($one.File)) {
             $reason = 'no script entry names it; apply removes it'
@@ -1660,6 +1817,16 @@ $script:GpoDefinitionScriptsContent = {
                     Reason     = $reason
                 })
         }
+    }
+
+    # Decision 616 item 6: a folder with no file at any depth cannot be held in git; apply removes it.
+    foreach ($empty in $ScriptFolder) {
+        $Cleanup.Add([pscustomobject]@{
+                PSTypeName = 'GpoHammer.Cleanup'
+                Part       = "$Block.scripts.$($empty.ScriptEvent.ToLowerInvariant())"
+                Subject    = $empty.Folder
+                Reason     = 'an empty script folder cannot be held in the repo; apply removes it'
+            })
     }
 
     if ($anyScripts) {
@@ -2043,6 +2210,23 @@ function ConvertTo-GpoDefinition {
         .PARAMETER ScriptFileName
             Each stored script's script file name in policy/scripts/, keyed by its GPT file.
 
+        .PARAMETER MachineScriptFolder
+            The Machine side's empty script folders, from Get-GroupPolicyTemplate; each is a cleanup
+            (decision 616 item 6).
+
+        .PARAMETER UserScriptFolder
+            The User side's empty script folders, likewise.
+
+        .PARAMETER ScriptFolderName
+            Each owned stored script folder's name in policy/scripts/, keyed by its GPT folder
+            (Machine\Scripts\Startup\sub). A stored script whose file is held and whose command line
+            has a backslash is written as a folder: entry naming it (decision 616 item 1); a file
+            under an owned folder is no cleanup.
+
+        .PARAMETER GpoId
+            The GPO's ID. A command line that is a full path into the GPO's own script folder stays a
+            commandLine: and is listed as a cleanup naming decision 616 item 7.
+
         .PARAMETER UserPreferenceDriveMap
             The drive maps of the GPO's User Drives preference file, from Get-PreferenceDriveMap.
 
@@ -2406,6 +2590,24 @@ function ConvertTo-GpoDefinition {
         [Parameter()]
         [System.Collections.IDictionary]$ScriptFileName = @{},
 
+        # The Machine side's empty script folders.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]$MachineScriptFolder = @(),
+
+        # The User side's empty script folders.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]$UserScriptFolder = @(),
+
+        # Each owned stored script folder's repo folder name, by its GPT folder (decision 616).
+        [Parameter()]
+        [System.Collections.IDictionary]$ScriptFolderName = @{},
+
+        # The GPO's ID, so a command line into its own script folder is found (decision 616 item 7).
+        [Parameter()]
+        [string]$GpoId = '',
+
         # The GPO's display name.
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
@@ -2612,12 +2814,14 @@ function ConvertTo-GpoDefinition {
                 ScriptsIni   = $MachineScriptsIni
                 PsScriptsIni = $MachinePsScriptsIni
                 StoredScript = $MachineStoredScript
+                ScriptFolder = $MachineScriptFolder
                 Side         = 'Machine'
             }
             user     = @{
                 ScriptsIni   = $UserScriptsIni
                 PsScriptsIni = $UserPsScriptsIni
                 StoredScript = $UserStoredScript
+                ScriptFolder = $UserScriptFolder
                 Side         = 'User'
             }
         }
@@ -2625,6 +2829,8 @@ function ConvertTo-GpoDefinition {
         foreach ($block in $blocks.Keys) {
             $scriptsArgs = $sideScriptsArgs[$block]
             $scriptsArgs['ScriptFileName'] = $ScriptFileName
+            $scriptsArgs['ScriptFolderName'] = $ScriptFolderName
+            $scriptsArgs['GpoId'] = $GpoId
             $scriptsArgs['Block'] = $block
             $scriptsArgs['Cleanup'] = $cleanup
             $sideScripts = & $script:GpoDefinitionScriptsContent @scriptsArgs
@@ -3015,6 +3221,13 @@ function ConvertFrom-GpoDefinition {
             The declaration set's script files, from Get-DeclarationSet: each file name to its
             bytes. Names compare ignoring case.
 
+        .PARAMETER ScriptFolder
+            The declaration set's script folders, from Get-DeclarationSet: each repo folder name to
+            its files, a relative path (with a backslash) to bytes. A folder entry stores every file
+            of its folder in the GPO's script event folder. Refused, Category Precondition: a folder
+            ScriptFolder does not hold, a name that is not a file in it, and two entries storing
+            one GPT folder from two repo folders.
+
         .PARAMETER ApplyGroup
             The apply group the settings file names (Get-SettingsFile's ApplyGroup, decision 489), a
             GpoHammer.Principal, or null for none, which changes nothing.
@@ -3056,6 +3269,11 @@ function ConvertFrom-GpoDefinition {
         # The script files, by file name, each its bytes. Empty when policy/scripts/ holds none.
         [AllowEmptyCollection()]
         [System.Collections.IDictionary]$ScriptFile = @{},
+
+        # The script folders, by repo folder name, each its files by relative path and bytes. Empty
+        # when policy/scripts/ holds no folder.
+        [AllowEmptyCollection()]
+        [System.Collections.IDictionary]$ScriptFolder = @{},
 
         # The apply group the settings file names (decision 489), or null for none.
         [Parameter()]
@@ -3304,7 +3522,13 @@ function ConvertFrom-GpoDefinition {
 
         foreach ($block in $script:GpoDefinitionSide.Keys) {
             $side = $script:GpoDefinitionSide[$block]
-            $scriptsArgs = @{ Block = $Content[$block]; Name = $block; Side = $side; ScriptFile = $ScriptFile }
+            $scriptsArgs = @{
+                Block        = $Content[$block]
+                Name         = $block
+                Side         = $side
+                ScriptFile   = $ScriptFile
+                ScriptFolder = $ScriptFolder
+            }
             $scripts[$side] = & $script:GpoDefinitionScripts @scriptsArgs
         }
 

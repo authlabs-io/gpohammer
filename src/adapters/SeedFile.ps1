@@ -10,9 +10,10 @@ $ErrorActionPreference = 'Stop'
 # The seed file reader - PRD-0043, ADR-0003, project decisions 583 and 584 item 7.
 #
 # A seed file (kind: seed) holds gpos, GPO blueprint import requests, and linkOrders, link orders on
-# OUs. It is parsed and checked by the declaration reader's own blocks (src/adapters/Declaration.ps1,
-# which shares this module's script scope). src/schema/seed.schema.json checks the outer shape only; each
-# entry is then checked against the schema of the file it becomes, with its kind added, so no field list
+# OUs or the domain head. It is parsed and checked by the declaration reader's own blocks
+# (src/adapters/Declaration.ps1, which shares this module's script scope).
+# src/schema/seed.schema.json checks the outer shape only; each entry is then
+# checked against the schema of the file it becomes, with its kind added, so no field list
 # is copied and the schemas cannot drift: a gpos entry against gpo-blueprint-import.schema.json, a
 # linkOrders entry against gpohammer.schema.json. A value still holding a template's variable is refused
 # too (decision 581 item 6). Every fault of every entry is collected and refused together.
@@ -81,6 +82,21 @@ $script:SeedFileEntryError = {
 
             foreach ($name in @($item.get_Keys())) {
                 $typed[$name] = $item[$name]
+            }
+
+            # A link order may leave blockInheritance out (decision 589 item 5): the schema of the file it
+            # becomes requires it, so the copy it judges gets one; the entry returned stays without.
+            # A site's link order refuses it, so only an OU's or a domain's gets the copy's value.
+            $scope = if ($typed.Contains('scope')) { [string]$typed['scope'] } else { '' }
+            $isHead = $scope -match '^(?:[Oo][Uu]|[Dd][Cc])=' -or $scope -ceq '${domainDn}'
+
+            # The reserved name is filled after the read; the copy judged stands in a domain head for it.
+            if ($List -eq 'linkOrders' -and $scope -ceq '${domainDn}') {
+                $typed['scope'] = 'DC=domain,DC=example'
+            }
+
+            if ($List -eq 'linkOrders' -and $isHead -and -not $typed.Contains('blockInheritance')) {
+                $typed['blockInheritance'] = $false
             }
 
             $nodeArgs = @{ Root = $Seed.Root; List = $List; Index = $index }
@@ -317,10 +333,11 @@ function Get-SeedFile {
             Any fault refuses the read with one GpoHammerException, Category Schema, that lists every
             fault as 'file:line:column  message', by position: the file's outer shape
             (src/schema/seed.schema.json: kind, a gpos list of one or more, a linkOrders list whose
-            scopes are OUs); each gpos entry against gpo-blueprint-import.schema.json and each
-            linkOrders entry against gpohammer.schema.json, each with its kind added; and every string
-            holding a template's '{{' or '}}' or a '${' other than ${domainNetBios}, ${domainDns} and
-            ${domainDn}. A YAML syntax error is one more fault in the list.
+            scopes are OUs or the domain head, a site refused); each gpos entry against
+            gpo-blueprint-import.schema.json and each linkOrders entry against gpohammer.schema.json,
+            each with its kind added (a link order may leave blockInheritance out: decision 589); and
+            every string holding a template's '{{' or '}}' or a '${' other than ${domainNetBios},
+            ${domainDns} and ${domainDn}. A YAML syntax error is one more fault in the list.
 
             Refused with Category Precondition when the loaded powershell-yaml is not exactly 0.4.12.
 

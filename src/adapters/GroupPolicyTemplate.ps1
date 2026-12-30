@@ -135,9 +135,11 @@ $script:GroupPolicyTemplateFile = {
     }
 }
 
-# One side's stored scripts: every file in its script events' folders, in event order then by name,
-# each a GpoHammer.StoredScript with its bytes. Anything else under <side>\Scripts\ is a shape GPMC
-# was not seen to write, refused by name: another file or folder, or a folder in an event folder.
+# One side's stored scripts: every file in its script events' folders and their subfolders (decision
+# 616), in event order then by name, each a GpoHammer.StoredScript with its bytes, and every folder
+# holding no file at any depth a GpoHammer.StoredScriptFolder. Returns Script and Folder arrays.
+# Anything else under <side>\Scripts\ is a shape GPMC was not seen to write, refused by name:
+# another file or folder.
 $script:GroupPolicyTemplateStoredScript = {
     [CmdletBinding()]
     param ([string]$Folder, [string]$Side, [string]$Gpo)
@@ -145,6 +147,7 @@ $script:GroupPolicyTemplateStoredScript = {
     $scriptsFolder = $Folder + '\' + $Side + '\Scripts'
     $events = $script:GroupPolicyTemplateScriptEvent[$Side]
     $found = [System.Collections.Generic.List[object]]::new()
+    $folders = [System.Collections.Generic.List[object]]::new()
 
     if (Test-Path -LiteralPath $scriptsFolder -PathType Container) {
         try {
@@ -177,23 +180,30 @@ $script:GroupPolicyTemplateStoredScript = {
                     'gpt.scripts-folder', $null)
             }
 
+            $eventFolder = $child.FullName
+
             try {
-                $inner = @(Get-ChildItem -LiteralPath $child.FullName -Force -ErrorAction Stop)
+                $inner = @(Get-ChildItem -LiteralPath $eventFolder -Force -Recurse -ErrorAction Stop)
             } catch {
-                $text = "Cannot list '$($child.FullName)' of GPO $($Gpo): $($_.Exception.Message)"
+                $text = "Cannot list '$eventFolder' of GPO $($Gpo): $($_.Exception.Message)"
                 $adr = $script:GroupPolicyTemplateAdr
                 throw [GpoHammerException]::new($text, 'Precondition', $adr, 'gpt.file-unreadable', $_.Exception)
             }
 
+            $fileNames = [System.Collections.Generic.List[string]]::new()
+            $directories = [System.Collections.Generic.List[string]]::new()
+
             foreach ($item in $inner) {
-                $file = "$Side\Scripts\$($named[0])\$($item.Name)"
+                $relative = $item.FullName.Substring($eventFolder.Length).TrimStart('\', '/')
+                $file = "$Side\Scripts\$($named[0])\$relative"
 
                 if ($item.PSIsContainer) {
-                    $text = "GPO $Gpo holds the folder '$file' in a script event's folder; " +
-                    'GPMC stores scripts flat'
-                    throw [GpoHammerException]::new($text, 'Codec', $script:GroupPolicyTemplateAdr,
-                        'gpt.scripts-nested', $null)
+                    $directories.Add($relative)
+
+                    continue
                 }
+
+                $fileNames.Add($relative)
 
                 try {
                     $content = [System.IO.File]::ReadAllBytes($item.FullName)
@@ -207,10 +217,33 @@ $script:GroupPolicyTemplateStoredScript = {
                 $found.Add([pscustomobject]@{
                         PSTypeName  = 'GpoHammer.StoredScript'
                         ScriptEvent = $named[0]
-                        Name        = $item.Name
+                        Name        = $relative
                         File        = $file
                         Content     = $content
                     })
+            }
+
+            # An empty folder holds no file at any depth below it.
+            foreach ($directory in $directories) {
+                $prefix = $directory + '\'
+                $holds = $false
+
+                foreach ($fileName in $fileNames) {
+                    if ($fileName.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        $holds = $true
+
+                        break
+                    }
+                }
+
+                if (-not $holds) {
+                    $folders.Add([pscustomobject]@{
+                            PSTypeName  = 'GpoHammer.StoredScriptFolder'
+                            ScriptEvent = $named[0]
+                            Folder      = $directory
+                            File        = "$Side\Scripts\$($named[0])\$directory"
+                        })
+                }
             }
         }
     }
@@ -227,7 +260,19 @@ $script:GroupPolicyTemplateStoredScript = {
                 [string]::CompareOrdinal($Left.Name, $Right.Name)
             }
         })
-    Write-Output -InputObject $sorted.ToArray() -NoEnumerate
+    $sortedFolders = [System.Collections.Generic.List[object]]::new($folders)
+    $sortedFolders.Sort([System.Comparison[object]] {
+            param ($Left, $Right)
+
+            $byEvent = [array]::IndexOf($events, $Left.ScriptEvent) - [array]::IndexOf($events, $Right.ScriptEvent)
+
+            if ($byEvent -ne 0) {
+                $byEvent
+            } else {
+                [string]::Compare($Left.Folder, $Right.Folder, [System.StringComparison]::OrdinalIgnoreCase)
+            }
+        })
+    [pscustomobject]@{ Script = $sorted.ToArray(); Folder = $sortedFolders.ToArray() }
 }
 
 
@@ -254,9 +299,12 @@ function Get-GroupPolicyTemplate {
             (MachineServicesXml, <Side>\Preferences\<Type>\<Type>.xml, likewise; project decision
             205), MachineScriptsIni, MachinePsScriptsIni, UserScriptsIni and UserPsScriptsIni (each
             side's Scripts\scripts.ini and Scripts\psscripts.ini, a GpoHammer.ScriptsIni; PRD-0014),
-            MachineStoredScript and UserStoredScript (every file in the side's script event folders,
-            each a GpoHammer.StoredScript: ScriptEvent, Name, File and Content, the bytes; none is
-            an empty list), FdeployIni (User\Documents & Settings\fdeploy1.ini, a
+            MachineStoredScript and UserStoredScript (every file in the side's script event folders
+            and their subfolders, each a GpoHammer.StoredScript: ScriptEvent, Name, the path
+            relative to the event folder, File and Content, the bytes; none is an empty list),
+            MachineScriptFolder and UserScriptFolder (each folder in an event folder holding no
+            file at any depth, a GpoHammer.StoredScriptFolder: ScriptEvent, Folder and File;
+            decision 616), FdeployIni (User\Documents & Settings\fdeploy1.ini, a
             GpoHammer.FdeployIni; PRD-0016), FdeployStub (fdeploy.ini beside it, a
             GpoHammer.FdeployStub: Path, Gpmc and VersionZero). With fdeploy1.ini absent, a
             fdeploy.ini that holds a setting is read as version zero (decision 526): FdeployIni is
@@ -501,7 +549,8 @@ function Get-GroupPolicyTemplate {
                 }
 
                 $stored = & $script:GroupPolicyTemplateStoredScript -Folder $folder -Side $side -Gpo $gpo
-                $template["$($side)StoredScript"] = $stored
+                $template["$($side)StoredScript"] = $stored.Script
+                $template["$($side)ScriptFolder"] = $stored.Folder
             }
 
             $template['AccessList'] = $accessList
@@ -553,10 +602,33 @@ $script:GroupPolicyTemplateHidden = @(
     $script:GroupPolicyTemplateFdeployStub
 )
 $script:GroupPolicyTemplateReadOnly = @($script:GroupPolicyTemplateFdeployStub)
-# A stored script: one file name, flat in its side's script event folder (PRD-0014).
+# A stored script, or a folder of one: a relative path in its side's script event folder, each segment
+# a name that is not all dots (PRD-0014, decision 616).
 $script:GroupPolicyTemplateStoredScriptPattern = (
-    '(?i)^(Machine\\Scripts\\(Startup|Shutdown)|User\\Scripts\\(Logon|Logoff))\\(?!\.+$)[^\\/:*?"<>|]+$'
+    '(?i)^(Machine\\Scripts\\(Startup|Shutdown)|User\\Scripts\\(Logon|Logoff))' +
+    '(\\(?!\.+(\\|$))[^\\/:*?"<>|]+)+$'
 )
+
+# Deletes a script folder that holds no file at any depth, then each ancestor below the event folder
+# that is empty of files in turn (decision 616).
+$script:GroupPolicyTemplatePruneFolder = {
+    [CmdletBinding()]
+    param ([string]$Folder, [string]$EventFolder)
+
+    $next = $Folder
+
+    while ($next.Length -gt $EventFolder.Length -and
+        (Test-Path -LiteralPath $next -PathType Container)) {
+        $files = @(Get-ChildItem -LiteralPath $next -Recurse -File -Force -ErrorAction Stop)
+
+        if ($files.Count -gt 0) {
+            break
+        }
+
+        Remove-Item -LiteralPath $next -Recurse -Force -ErrorAction Stop
+        $next = Split-Path -Path $next -Parent
+    }
+}
 
 # Refuses a folder or a file outside rule 9's scope.
 $script:GroupPolicyTemplateScope = {
@@ -673,6 +745,22 @@ function Set-GroupPolicyTemplate {
                 if ($null -eq $Content) {
                     if (Test-Path -LiteralPath $target -PathType Leaf) {
                         Remove-Item -LiteralPath $target -Force -ErrorAction Stop
+                    }
+
+                    # Decision 616: a script folder left holding no file goes, and so does one named.
+                    if ($File -match $script:GroupPolicyTemplateStoredScriptPattern) {
+                        $eventPart = $File -replace '^((Machine|User)\\Scripts\\[^\\]+)\\.*$', '$1'
+                        $eventFolder = $Path + '\' + $eventPart
+                        $pruneArgs = @{
+                            Folder      = (Split-Path -Path $target -Parent)
+                            EventFolder = $eventFolder
+                        }
+
+                        if (Test-Path -LiteralPath $target -PathType Container) {
+                            $pruneArgs['Folder'] = $target
+                        }
+
+                        & $script:GroupPolicyTemplatePruneFolder @pruneArgs
                     }
                 } else {
                     $folder = Split-Path -Path $target -Parent

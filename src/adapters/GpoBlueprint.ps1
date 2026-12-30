@@ -162,6 +162,125 @@ $script:GpoBlueprintUse = {
     }
 }
 
+# Each file of a script folder's tree, at any depth (decision 628 item 5.4): Tree, the path inside the
+# folder with backslashes to its bytes, sorted; and Link, each file or folder that is a reparse point,
+# which is neither followed nor read.
+$script:GpoBlueprintFolderTree = {
+    [CmdletBinding()]
+    param ([string]$Path)
+
+    $tree = [ordered]@{}
+    $link = [System.Collections.Generic.List[string]]::new()
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push((Convert-Path -LiteralPath $Path))
+    $root = $pending.Peek().TrimEnd('\') + '\'
+
+    while ($pending.Count -gt 0) {
+        $here = [System.IO.DirectoryInfo]::new($pending.Pop())
+
+        foreach ($item in $here.EnumerateFileSystemInfos()) {
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                $link.Add($item.FullName)
+            } elseif ($item -is [System.IO.DirectoryInfo]) {
+                $pending.Push($item.FullName)
+            } else {
+                $tree[$item.FullName.Substring($root.Length)] = [System.IO.File]::ReadAllBytes($item.FullName)
+            }
+        }
+    }
+
+    $sorted = [ordered]@{}
+
+    foreach ($key in @($tree.Keys | Sort-Object -CaseSensitive)) {
+        $sorted[$key] = $tree[$key]
+    }
+
+    [pscustomobject]@{ Tree = $sorted; Link = $link.ToArray() }
+}
+
+# Each script folder the body names, read beside the blueprint (decision 628 item 5): Folder, its tree by
+# folder name, and Errors: a folder that does not exist, a link inside one, an entry whose name: is not a
+# file in the tree, and two entries of one event whose name: shares a first part but whose folders differ.
+$script:GpoBlueprintFolderRead = {
+    [CmdletBinding()]
+    param ([string]$Path, [object]$Entry)
+
+    $beside = Split-Path -Path $Path -Parent
+    $read = [pscustomobject]@{
+        Folder = [ordered]@{}
+        Errors = [System.Collections.Generic.List[object]]::new()
+    }
+    $tried = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $owner = [System.Collections.Generic.Dictionary[string, string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $content = $Entry.Content
+    $fail = {
+        param ([string]$At, [string]$Message)
+        $read.Errors.Add((& $script:DeclarationError -File 0 -Path $At -Line 0 -Column 0 -Message $Message))
+    }
+
+    foreach ($side in 'computer', 'user') {
+        if (-not ($content.Contains($side) -and $content[$side].Contains('scripts'))) {
+            continue
+        }
+
+        foreach ($scriptEvent in $content[$side]['scripts'].GetEnumerator()) {
+            foreach ($list in $scriptEvent.Value.Values) {
+                if ($list -isnot [System.Collections.IList]) {
+                    continue
+                }
+
+                foreach ($one in $list) {
+                    if (-not $one.Contains('folder')) {
+                        continue
+                    }
+
+                    $name = [string]$one['folder']
+                    $folderPath = Join-Path -Path $beside -ChildPath $name
+
+                    if ($tried.Add($name)) {
+                        if (Test-Path -LiteralPath $folderPath -PathType Container) {
+                            $found = & $script:GpoBlueprintFolderTree -Path $folderPath
+                            $read.Folder[$name] = $found.Tree
+
+                            foreach ($linked in $found.Link) {
+                                $message = "script folder '$name' holds a link, which is not followed or read"
+                                & $fail -At $linked -Message $message
+                            }
+                        } else {
+                            $message = "script folder '$name', which the blueprint names, does not exist"
+                            & $fail -At $folderPath -Message $message
+                        }
+                    }
+
+                    $segment = @(([string]$one['name']) -split '\\')
+                    $rest = ($segment | Select-Object -Skip 1) -join '\'
+
+                    if ($read.Folder.Contains($name) -and ($segment.Count -lt 2 -or
+                            -not $read.Folder[$name].Contains($rest))) {
+                        $message = "script '$($one['name'])', which the blueprint names, is not a file in the" +
+                        " folder '$name'"
+                        & $fail -At $folderPath -Message $message
+                    }
+
+                    $key = "$side\$($scriptEvent.Key)\$($segment[0])"
+
+                    if ($owner.ContainsKey($key) -and $owner[$key] -ne $name) {
+                        $message = "script '$($one['name'])' stores '$($segment[0])' in $($scriptEvent.Key)" +
+                        " from the folder '$name', which another entry stores from '$($owner[$key])';" +
+                        ' one folder in the GPT holds one repo folder'
+                        & $fail -At $folderPath -Message $message
+                    } elseif (-not $owner.ContainsKey($key)) {
+                        $owner[$key] = $name
+                    }
+                }
+            }
+        }
+    }
+
+    $read
+}
+
 # Each script file the body names, read beside the blueprint (decision 350 item 4): ScriptFile, its
 # bytes by file name, and Errors, a record at each name whose file is missing.
 $script:GpoBlueprintScriptRead = {
@@ -219,7 +338,8 @@ $script:GpoBlueprintScriptUse = {
 # (decision 350 item 4). Emits error records.
 $script:GpoBlueprintCheck = {
     [CmdletBinding()]
-    param ([string]$Path, [object]$Entry, [System.Collections.IDictionary]$ScriptFile)
+    param ([string]$Path, [object]$Entry, [System.Collections.IDictionary]$ScriptFile,
+        [System.Collections.IDictionary]$ScriptFolder = ([ordered]@{}))
 
     $content = $Entry.Content
     $header = $content['placeholders']
@@ -227,7 +347,23 @@ $script:GpoBlueprintCheck = {
     $found = [System.Collections.Generic.List[object]]::new()
     $folder = Split-Path -Path $Path -Parent
 
+    # A folder's text files are read as a loose script is; a binary is not read (decision 628 item 5).
+    $scan = [System.Collections.Generic.List[object]]::new()
+
     foreach ($pair in $ScriptFile.GetEnumerator()) {
+        $scan.Add([pscustomobject]@{ Key = $pair.Key; Value = $pair.Value })
+    }
+
+    foreach ($one in $ScriptFolder.GetEnumerator()) {
+        foreach ($file in $one.Value.GetEnumerator()) {
+            if (-not (& $script:BlueprintScriptBinary -Byte $file.Value)) {
+                $key = Join-Path -Path $one.Key -ChildPath $file.Key
+                $scan.Add([pscustomobject]@{ Key = $key; Value = $file.Value })
+            }
+        }
+    }
+
+    foreach ($pair in $scan) {
         foreach ($use in @(& $script:GpoBlueprintScriptUse -Byte $pair.Value)) {
             if ($use.Name -cnotin $script:GpoBlueprintReservedName) {
                 [void]$used.Add($use.Name)
@@ -307,6 +443,7 @@ $script:GpoBlueprintReadAll = {
     $errors.AddRange([object[]]$one.Errors)
     $entry = $one.Read
     $scripts = $null
+    $folders = $null
 
     if ($null -ne $entry) {
         $loaded = & $script:DeclarationSchemaLoad -Path $script:GpoBlueprintSchemaPath
@@ -318,7 +455,14 @@ $script:GpoBlueprintReadAll = {
         if ($errors.Count -eq 0) {
             $scripts = & $script:GpoBlueprintScriptRead -Path $Path -Entry $entry
             $errors.AddRange([object[]]$scripts.Errors)
-            $checkArgs = @{ Path = $Path; Entry = $entry; ScriptFile = $scripts.ScriptFile }
+            $folders = & $script:GpoBlueprintFolderRead -Path $Path -Entry $entry
+            $errors.AddRange([object[]]$folders.Errors)
+            $checkArgs = @{
+                Path         = $Path
+                Entry        = $entry
+                ScriptFile   = $scripts.ScriptFile
+                ScriptFolder = $folders.Folder
+            }
 
             foreach ($record in @(& $script:GpoBlueprintCheck @checkArgs)) {
                 $errors.Add($record)
@@ -327,7 +471,13 @@ $script:GpoBlueprintReadAll = {
     }
 
     $scriptFile = if ($null -ne $scripts) { $scripts.ScriptFile } else { [ordered]@{} }
-    [pscustomobject]@{ Errors = $errors.ToArray(); Entry = $entry; ScriptFile = $scriptFile }
+    $scriptFolder = if ($null -ne $folders) { $folders.Folder } else { [ordered]@{} }
+    [pscustomobject]@{
+        Errors       = $errors.ToArray()
+        Entry        = $entry
+        ScriptFile   = $scriptFile
+        ScriptFolder = $scriptFolder
+    }
 }
 
 # Reads and checks one GPO blueprint, and emits its parse (Entry: Path, Root, Content) and ScriptFile.
@@ -344,7 +494,7 @@ $script:GpoBlueprintRead = {
         throw [GpoHammerException]::new($refusal, 'Schema', $script:GpoBlueprintReader.Adr)
     }
 
-    [pscustomobject]@{ Entry = $all.Entry; ScriptFile = $all.ScriptFile }
+    [pscustomobject]@{ Entry = $all.Entry; ScriptFile = $all.ScriptFile; ScriptFolder = $all.ScriptFolder }
 }
 
 # A GPO blueprint request (decision 421): a file asking for one import or one export, read like a
@@ -437,9 +587,11 @@ function Get-GpoBlueprint {
             GPO's display name), Placeholders (the header, each placeholder to its value, in the
             order written; a cert's value is { file, thumbprint }), PlaceholderNote (each
             placeholder to its Description and UsedAt, as written in its entry, else $null and
-            none), Content (the values, as ConvertFrom-Yaml -Ordered reads them) and
+            none) and Content (the values, as ConvertFrom-Yaml -Ordered reads them),
             ScriptFile (each script file the body names, read beside the blueprint, its bytes by
-            file name). Nothing is looked up: whether each placeholder resolves is
+            file name) and ScriptFolder (each folder a folder: entry names, read beside the
+            blueprint as a tree: the folder's name to each file's path inside it, with backslashes,
+            to its bytes). Nothing is looked up: whether each placeholder resolves is
             the import step's.
 
             Any error refuses the read with one GpoHammerException, Category Schema, that lists
@@ -456,7 +608,13 @@ function Get-GpoBlueprint {
                 header entry, at each use; and a header entry the body never uses;
               - a script file the body names that does not exist beside the blueprint, and a
                 ${valueNN} in a script file with no header entry, at its line and column there; a
-                header entry a script file alone uses is used. Any other '${' in a script is its own.
+                header entry a script file alone uses is used. Any other '${' in a script is its own;
+              - for a folder: entry: a folder that does not exist beside the
+                blueprint, a name: that is not a file in it, two entries of one event whose name:
+                shares a first part but whose folders differ, a symbolic link or junction inside it
+                (never followed), and a ${valueNN} with no header entry in any text file of it, at
+                its line and column. A file holding a NUL byte and no UTF-16 BOM is a binary and is
+                not read for placeholders.
             A YAML syntax error or duplicate key refuses at once, at YamlDotNet's position, and two
             keys differing only in case are an error at the later key.
 
@@ -497,6 +655,7 @@ function Get-GpoBlueprint {
             PlaceholderNote = $headerRead.Note
             Content         = $entry.Content
             ScriptFile      = $read.ScriptFile
+            ScriptFolder    = $read.ScriptFolder
         }
     }
 }
@@ -512,14 +671,16 @@ function Set-GpoBlueprint {
             Writes the content as declaration text (Set-DeclarationText, comments included), UTF-8
             without a BOM, creating the file's folder, then each certificate file beside it under its
             own name, as PEM with LF line ends, as import writes one (project decision 118), then each
-            script file beside it, its bytes as given (decision 350). Then reads
+            script file beside it, its bytes as given (decision 350), then each script folder as a
+            tree of its files beside it, each file's bytes as given. Then reads
             the blueprint back with Get-GpoBlueprint and emits what it read, one
             GpoHammer.GpoBlueprint (project decision 119 item 26.10).
 
             Refused with a GpoHammerException:
               - Precondition: any of the files already exists, every one listed, before anything is
                 written (item 26.2), except a file -Replace names; two files to write share a name,
-                ignoring case; or a file cannot be written;
+                ignoring case, a script folder's name being one; a link in a script folder -Replace
+                names; or a file cannot be written;
               - Codec: content Set-DeclarationText refuses, or a blueprint that reads back
                 differently from the content written, naming the first difference (an export bug;
                 the files are left for inspection);
@@ -536,6 +697,13 @@ function Set-GpoBlueprint {
 
         .PARAMETER ScriptFile
             Each script file to write beside the blueprint, by its file name, to its bytes.
+
+        .PARAMETER ScriptFolder
+            Each script folder to write beside the blueprint, by its name, to its files: the path
+            inside the folder, with backslashes, to its bytes. A folder name in -Replace replaces
+            that folder whole: its files are written over, and a file it holds that the tree does
+            not is removed, with any subfolder left empty. A link in such a folder is refused
+            (Precondition), before anything is written.
 
         .PARAMETER Replace
             The file names, in the blueprint's folder, that may be written over: export's -Update
@@ -570,6 +738,9 @@ function Set-GpoBlueprint {
         # Each script file's bytes, by file name.
         [System.Collections.IDictionary]$ScriptFile = @{},
 
+        # Each script folder's files, by folder name, then by path inside it, to bytes.
+        [System.Collections.IDictionary]$ScriptFolder = @{},
+
         # The file names that may be written over.
         [string[]]$Replace = @()
     )
@@ -583,8 +754,23 @@ function Set-GpoBlueprint {
         $folder = Split-Path -Path $Path -Parent
         $names = [string[]]@($CertificateFile.Keys)
         $scriptNames = [string[]]@($ScriptFile.Keys)
-        $beside = @($names) + @($scriptNames)
-        $targets = @($Path) + @($beside | ForEach-Object -Process { Join-Path -Path $folder -ChildPath $_ })
+        $folderNames = [string[]]@($ScriptFolder.Keys)
+        $beside = @($names) + @($scriptNames) + @($folderNames)
+        $folderTarget = [System.Collections.Generic.List[object]]::new()
+
+        foreach ($one in $folderNames) {
+            foreach ($file in $ScriptFolder[$one].Keys) {
+                $folderTarget.Add([pscustomobject]@{
+                        Folder = $one
+                        Path   = Join-Path -Path (Join-Path -Path $folder -ChildPath $one) -ChildPath $file
+                        Byte   = [byte[]]$ScriptFolder[$one][$file]
+                    })
+            }
+        }
+
+        $targets = @($Path) + @($names + $scriptNames | ForEach-Object -Process {
+                Join-Path -Path $folder -ChildPath $_
+            }) + @($folderTarget | ForEach-Object -Process { $_.Path })
         $distinct = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
         [void]$distinct.Add((Split-Path -Path $Path -Leaf))
 
@@ -595,8 +781,18 @@ function Set-GpoBlueprint {
             }
         }
 
+        $replaceable = [System.Collections.Generic.HashSet[string]]::new(
+            [System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($one in $folderTarget) {
+            if ($over.Contains($one.Folder)) {
+                [void]$replaceable.Add($one.Path)
+            }
+        }
+
         $existing = @($targets | Where-Object -FilterScript {
-                (Test-Path -LiteralPath $_) -and -not $over.Contains((Split-Path -Path $_ -Leaf))
+                (Test-Path -LiteralPath $_) -and -not $over.Contains((Split-Path -Path $_ -Leaf)) -and
+                -not $replaceable.Contains($_)
             })
 
         if ($existing.Count -gt 0) {
@@ -613,7 +809,51 @@ function Set-GpoBlueprint {
             throw [GpoHammerException]::new($message, 'Precondition', $script:GpoBlueprintAdr)
         }
 
+        # Decision 629: a folder -Replace names is replaced whole, so a file its tree no longer holds goes.
+        $stale = [System.Collections.Generic.List[string]]::new()
+        $staleFolder = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($one in $folderNames) {
+            $treePath = Join-Path -Path $folder -ChildPath $one
+
+            if ($over.Contains($one) -and (Test-Path -LiteralPath $treePath -PathType Container)) {
+                $held = & $script:GpoBlueprintFolderTree -Path $treePath
+
+                if ($held.Link.Count -gt 0) {
+                    $message = "'$($held.Link[0])' is a link in script folder '$one'; export does not replace it"
+                    throw [GpoHammerException]::new($message, 'Precondition', $script:GpoBlueprintAdr)
+                }
+
+                $kept = [System.Collections.Generic.HashSet[string]]::new([string[]]@($ScriptFolder[$one].Keys),
+                    [System.StringComparer]::OrdinalIgnoreCase)
+
+                foreach ($inner in $held.Tree.Keys) {
+                    if (-not $kept.Contains($inner)) {
+                        $stale.Add((Join-Path -Path $treePath -ChildPath $inner))
+                    }
+                }
+
+                $staleFolder.Add($treePath)
+            }
+        }
+
         if ($PSCmdlet.ShouldProcess($Path, 'Write GPO blueprint')) {
+            foreach ($one in $stale) {
+                Remove-Item -LiteralPath $one -Force
+            }
+
+            # A subfolder left empty goes too, deepest first.
+            foreach ($one in $staleFolder) {
+                $inside = @(Get-ChildItem -LiteralPath $one -Directory -Recurse |
+                        Sort-Object -Property { $_.FullName.Length } -Descending)
+
+                foreach ($sub in $inside) {
+                    if (@(Get-ChildItem -LiteralPath $sub.FullName -Force).Count -eq 0) {
+                        Remove-Item -LiteralPath $sub.FullName -Force
+                    }
+                }
+            }
+
             $writeArgs = @{
                 Cmdlet = $PSCmdlet
                 Path   = $Path
@@ -637,6 +877,13 @@ function Set-GpoBlueprint {
                 $writeArgs.Path = $targets[$names.Count + $index + 1]
                 $writeArgs.New = -not $over.Contains($scriptNames[$index])
                 $writeArgs.Byte = [byte[]]$ScriptFile[$scriptNames[$index]]
+                & $script:DeclarationWrite @writeArgs
+            }
+
+            foreach ($one in $folderTarget) {
+                $writeArgs.Path = $one.Path
+                $writeArgs.New = -not $replaceable.Contains($one.Path)
+                $writeArgs.Byte = $one.Byte
                 & $script:DeclarationWrite @writeArgs
             }
 

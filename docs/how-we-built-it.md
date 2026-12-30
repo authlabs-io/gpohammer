@@ -75,7 +75,7 @@ So by the time GPOHammer started, I already knew the hard questions, and a lot o
 
 ### Me in charge, an AI on the keyboard
 
-I wrote GPOHammer with Claude Code, Anthropic's AI coding agent, and I ran it the way a lead runs a team. I set the direction, made every call that mattered, and checked the work. What makes that hold up over 78,000 lines isn't good intentions, it's the harness.
+I wrote GPOHammer with Claude Code, Anthropic's AI coding agent, and I ran it the way a lead runs a team. I set the direction, made every call that mattered, and checked the work. What makes that hold up over 100,000 lines isn't good intentions, it's the harness.
 
 I treat the documentation as a harness the machine enforces, not prose nobody reads. Each layer has one job:
 
@@ -98,31 +98,33 @@ Every feature then goes round the same loop:
 
 Inside that loop, the split between me and the agent is simple:
 
-- **I took every decision,** with the agent bringing a recommendation and the alternatives. I wrote down all 496, along with what I rejected.
-- **I made every probe** by hand, in the GPMC, on my own domain. The agent doesn't decide what the GPMC writes. The captures decide.
+- **The agent wrote the code,** the codecs included. The codecs are the small part. Most of the code is for each kind of setting: how to read it, compare it and write it the way the GPMC does.
+- **I took every decision,** with the agent bringing a recommendation and the alternatives. I wrote down more than 600, along with what I rejected.
+- **I made every probe** by hand, in the GPMC, on my own domain. The agent copied each capture into the test fixtures the same way every time. The agent doesn't decide what the GPMC writes. The captures decide.
 - **I did every live run on my own domain** on the PDC emulator, and checked the result in the GPMC. In the throwaway lab the agent runs applies too, and I check what it did.
 - **I take nothing on trust, the agent's work included.** An early scaffold contained invented GUIDs and an attribute that doesn't exist. I caught it, and that's where the project's first rule came from: verify every fact against the spec, a capture or a live run.
 
 ## Evenings and weekends
 
-I built GPOHammer in my evenings and weekends, from 6 October to the middle of November: just over a month, on top of the day job. Most of that time went on testing, not on writing code. I read the Microsoft specification for each format, captured real files from a domain controller, and made the code reproduce those captures byte for byte. I didn't guess a single byte layout. Then I built a lab of three domains (a forest root, a child domain and a separate forest joined by a trust). In it I could run plan and apply against real Active Directory, across domains and across a trust, without risking a production domain. Every bug the lab found became a test. There are now more than 5,000 of them, and they all run before every commit.
+I built GPOHammer in my evenings and weekends, from 6 October to late December: about two and a half months, on top of the day job. Most of that time went on testing, not on writing code. I read the Microsoft specification for each format, captured real files from a domain controller, and made the code reproduce those captures byte for byte. I didn't guess a single byte layout. Then I built a lab of three domains (a forest root, a child domain and a separate forest joined by a trust). In it I could run plan and apply against real Active Directory, across domains and across a trust, without risking a production domain. Every bug the lab found became a test. There are now more than 5,000 of them, and they all run before every commit.
 
 ## By the numbers
 
 | | |
 |---|---|
-| Time | Just over a month of evenings and weekends |
+| Time | About two and a half months of evenings and weekends |
 | Microsoft Open Specifications read and kept | 26, chosen from the full set of 451 |
-| Probe GPOs made by hand in the GPMC and captured | 78 |
-| Probe and live-run entries in the measurement record | more than 170 |
+| Probe GPOs made by hand and captured | about 200 |
+| Settings and registry values in the captured probes | more than 2,000 |
+| Probe and live-run entries in the measurement record | more than 200 |
 | Domains in the test lab | 3: a forest root, a child domain and a trusted forest |
 | Real files captured from a domain as test fixtures | 405 |
-| Decisions taken and written down, one file each | 496 |
+| Decisions taken and written down, one file each | more than 600 |
 | Architectural decision records (ADRs) | 15 |
 | Feature designs (PRDs) | 36 |
 | Pester spec files / specs | 144 / more than 5,000 |
 | Custom lint rules on top of PSScriptAnalyzer | 18 |
-| Lines of PowerShell in the module | about 78,000 |
+| Lines of PowerShell in the module | about 100,000 |
 | Lines of TypeScript in the Studio, the web front end | about 27,500 |
 
 ## 1. Start from Microsoft's specifications
@@ -156,21 +158,21 @@ Specs leave gaps, and my own early notes were wrong in places. Some things the c
 
 ## 3. Probe the GPMC: make one setting, capture the result
 
-Where a spec was silent or ambiguous, I got the answer from the GPMC itself. A *probe* is a GPO made by hand in the GPMC with one setting in one state. I copy its files and directory attributes byte for byte into the test fixtures, and the code has to reproduce them exactly.
+Where a spec was silent or ambiguous, I got the answer from the GPMC itself. A *probe* is a GPO made by hand in the GPMC to answer a question: what does the GPMC write for this setting, in this state? Most probes hold many settings, each set to a known state, so one capture answers many questions. A firewall probe holds about 40 registry values on average, and a preference probe about five items. I copy the files and directory attributes byte for byte into the test fixtures, and the code has to reproduce them exactly.
 
-I made 78 probe GPOs this way, covering:
+I made about 200 probe GPOs this way. Between them they hold more than 2,000 settings and registry values, covering:
 
 - **Administrative Templates:** enabled, disabled and not-configured states, lists, enums and deletions.
-- **Raw registry values,** firewall, AppLocker and certificate content in `Registry.pol`.
+- **Raw registry values,** firewall, IPsec, AppLocker and certificate content in `Registry.pol`. The firewall and IPsec probes alone hold more than 1,000 values.
 - **Security templates,** advanced audit policy, permissions, links, WMI filters and `gpt.ini`.
-- **Every Group Policy Preference type** and its item-level targeting: 90 captured files. I worked out the default value the GPMC gives every field of a new preference item from these captures, a 424-row table.
+- **Every Group Policy Preference type** and its item-level targeting: about 590 preference items in 125 captured files. I worked out the default value the GPMC gives every field of a new preference item from these captures, a 424-row table.
 - **Scripts** and **Folder Redirection**.
 
 I wrote scripts of my own to read a domain's GPOs and check the captures.
 
 ## 4. Measure it live, then write it down
 
-Before I called any kind of write done, I ran it against a real domain on the PDC emulator. Then I compared the result with what the GPMC writes. A measurement record holds every probe and live run. It is about 5,000 lines and more than 170 entries. The code and fixtures cite those entries as the evidence for each write's exact shape.
+Before I called any kind of write done, I ran it against a real domain on the PDC emulator. Then I compared the result with what the GPMC writes. A measurement record holds every probe and live run. It is more than 6,000 lines and more than 200 entries. The code and fixtures cite those entries as the evidence for each write's exact shape.
 
 A few things the live runs turned up:
 
@@ -188,7 +190,7 @@ Surveys of real domains sized the work before it began. A survey of preference u
 
 I wrote down each choice the same day I made it, along with what I rejected:
 
-- **496 decisions,** one file each.
+- **More than 600 decisions,** one file each.
 - **15 ADRs** for the hard-to-reverse ones: the SYSVOL write model, GPO identity, output and errors, and more.
 - **36 PRDs,** one per feature, from the `Registry.pol` codec to modeling reports and the installer.
 - **A glossary** of every domain term. Function names can only use its nouns, and a lint rule fails the build otherwise.

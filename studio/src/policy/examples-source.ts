@@ -4,7 +4,7 @@
 // Development only: the real files in examples/, read as if they were a clone of the policy repo,
 // so the Studio can be built and screenshot without the folder picker. Loaded only when
 // import.meta.env.DEV, so examples/ (real domain data) never reaches a production build.
-import { examplesPath, listExamples } from './examples-layout'
+import { examplesPath, listExampleFolders, listExamples } from './examples-layout'
 import type { PolicySource } from './source'
 
 // The glob only lists the files; their bytes are fetched from the dev server unchanged.
@@ -14,6 +14,9 @@ export const examplesSource: PolicySource = {
   name: 'examples',
   async list(dir) {
     return listExamples(files, dir)
+  },
+  async folders(dir) {
+    return listExampleFolders(files, dir)
   },
   async read(path) {
     const file = examplesPath(path)

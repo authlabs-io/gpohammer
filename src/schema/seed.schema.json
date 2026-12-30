@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:gpohammer:schema:seed:1",
   "title": "GPOHammer seed file",
-  "description": "The file a seed is made from (kind: seed, project decision 583): gpos, GPO blueprint import requests, and linkOrders, link orders on OUs. This schema checks the outer shape only. Get-SeedFile checks each entry against the schema of the file it becomes: a gpos entry against gpo-blueprint-import.schema.json, a linkOrders entry against gpohammer.schema.json, each with its kind added (decision 584 item 7).",
+  "description": "The file a seed is made from (kind: seed, project decision 583): gpos, GPO blueprint import requests, and linkOrders, link orders on OUs or the domain head. This schema checks the outer shape only. Get-SeedFile checks each entry against the schema of the file it becomes: a gpos entry against gpo-blueprint-import.schema.json, a linkOrders entry against gpohammer.schema.json, each with its kind added (decision 584 item 7).",
   "type": "object",
   "additionalProperties": false,
   "required": ["kind", "gpos"],
@@ -18,16 +18,16 @@
       "items": { "type": "object" }
     },
     "linkOrders": {
-      "description": "Where the GPOs are linked: each entry is a link order without its kind, on an OU.",
+      "description": "Where the GPOs are linked: each entry is a link order without its kind, on an OU or the domain head. A blockInheritance left out keeps the scope's current value (decision 589).",
       "type": "array",
       "items": {
         "type": "object",
         "required": ["scope"],
         "properties": {
           "scope": {
-            "description": "an OU's distinguished name (a seed links only OUs: the domain root and a site are linked after seeding)",
+            "description": "an OU's or the domain head's distinguished name, or ${domainDn} for the domain head (a site is refused: decision 589)",
             "type": "string",
-            "pattern": "^[Oo][Uu]="
+            "pattern": "^(([Oo][Uu]|[Dd][Cc])=|\\$\\{domainDn\\}$)"
           }
         }
       }

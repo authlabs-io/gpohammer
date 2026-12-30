@@ -37,11 +37,21 @@ $script:DeclarationSetIdentityAdr = 'docs/adr/0004-gpo-identity.md'
 $script:DeclarationSetStoredFile = {
     [CmdletBinding()]
     param ([string]$Root, [System.Collections.IDictionary]$CertificateFile,
-        [System.Collections.IDictionary]$ScriptFile)
+        [System.Collections.IDictionary]$ScriptFile, [System.Collections.IDictionary]$ScriptFolder)
+
+    # Decision 616: an owned script folder's files list as script files, by path from scripts/.
+    $folderFile = [System.Collections.Generic.Dictionary[string, byte[]]]::new([System.StringComparer]::Ordinal)
+
+    foreach ($folderName in @($ScriptFolder.Keys)) {
+        foreach ($inner in @($ScriptFolder[$folderName].Keys)) {
+            $folderFile[(Join-Path -Path $folderName -ChildPath $inner)] = $ScriptFolder[$folderName][$inner]
+        }
+    }
 
     $folders = @(
         , @('certificates', 'certificate', $CertificateFile)
         , @('scripts', 'script', $ScriptFile)
+        , @('scripts', 'script', $folderFile)
     )
 
     foreach ($folder in $folders) {
@@ -173,8 +183,8 @@ function Import-DeclarationSet {
             The GPO to import into the existing policy/, by its display name.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN); an import with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain
@@ -228,7 +238,7 @@ function Import-DeclarationSet {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -266,17 +276,7 @@ function Import-DeclarationSet {
             # folder with none yet takes the run's.
             $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
             $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name
@@ -350,7 +350,15 @@ function Import-DeclarationSet {
                         }
                     }
 
-                    $storedArgs = @{ CertificateFile = $content.CertificateFile; ScriptFile = $content.ScriptFile }
+                    $storedArgs = @{
+                        CertificateFile = $content.CertificateFile
+                        ScriptFile      = $content.ScriptFile
+                        ScriptFolder    = if ($content.PSObject.Properties['ScriptFolder']) {
+                            $content.ScriptFolder
+                        } else {
+                            @{}
+                        }
+                    }
                     & $script:DeclarationSetStoredFile -Root $full @storedArgs
                     $action = if ($hadBindings) { 'Edited' } else { 'Written' }
                     & $script:DeclarationSetFile -Path $set.Bindings.Path -Kind 'bindings' -Action $action
@@ -415,7 +423,15 @@ function Import-DeclarationSet {
                         }
                     }
 
-                    $storedArgs = @{ CertificateFile = $content.CertificateFile; ScriptFile = $content.ScriptFile }
+                    $storedArgs = @{
+                        CertificateFile = $content.CertificateFile
+                        ScriptFile      = $content.ScriptFile
+                        ScriptFolder    = if ($content.PSObject.Properties['ScriptFolder']) {
+                            $content.ScriptFolder
+                        } else {
+                            @{}
+                        }
+                    }
                     & $script:DeclarationSetStoredFile -Root $full @storedArgs
                     & $script:DeclarationSetFile -Path $set.Bindings.Path -Kind 'bindings' -Action 'Written'
                     & $script:DeclarationSetFile -Path $scopesPath -Kind 'scopes' -Action 'Written'

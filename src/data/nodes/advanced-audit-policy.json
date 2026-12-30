@@ -6,7 +6,7 @@
     "parent": "computer.policies.windows.security.advanced-audit.audit-policies",
     "label": "Account Logon",
     "page": true,
-    "note": "Account Logon events are logged where the account is checked: on a domain controller for a domain account, on the computer itself for a local account. A subcategory left out is not configured, and a subcategory set to No Auditing cannot be declared (PRD-0020). Every subcategory in all nine categories goes in the one map, auditPolicies.",
+    "note": "Account Logon events are logged where the account is checked: on a domain controller for a domain account, on the computer itself for a local account. A subcategory left out is not configured; one set to noAuditing logs nothing and turns off what a lower-precedence GPO sets. Every subcategory in all nine categories goes in the one map, auditPolicies.",
     "example": { "at": "$.computer.advancedAuditPolicy.auditPolicies", "value": { "Audit Credential Validation": "successAndFailure", "Audit Kerberos Authentication Service": "failure" } }
   },
   {

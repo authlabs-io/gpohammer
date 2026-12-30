@@ -7,7 +7,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The seed - PRD-0043, project decisions 582, 583 and 584 items 1, 2 and 6.
+# The seed - PRD-0043, project decisions 582, 583, 584 items 1, 2 and 6, and 589 items 2 to 5.
 #
 # A seed writes the first policy of a domain a pipeline builds, once, into a policy folder that holds no GPO
 # definition: every GPO blueprint import request and every link order of a seed file, all or nothing. It
@@ -52,6 +52,8 @@ $script:SeedRunFileKind = {
         }
     } elseif ($Relative -ceq 'bindings.yaml') {
         $kind = 'bindings'
+    } elseif ($Relative -ceq $script:SettingsFileLeaf) {
+        $kind = 'settings'
     } elseif ($Relative -ceq $script:SeedRunRecordLeaf) {
         $kind = 'seed-record'
     }
@@ -59,7 +61,9 @@ $script:SeedRunFileKind = {
     $kind
 }
 
-# A linkOrders entry as the link order file it becomes, keys in the declaration's order.
+# A linkOrders entry as New-SeedLinkOrder takes it, each link's keys in the declaration's order, and
+# blockInheritance only when the entry states it: left out, the scope's current value is kept (decision 589
+# item 5).
 $script:SeedRunLinkContent = {
     [CmdletBinding()]
     param ([System.Collections.IDictionary]$Entry)
@@ -74,12 +78,70 @@ $script:SeedRunLinkContent = {
             })
     }
 
-    [ordered]@{
-        kind             = 'link-order'
-        scope            = [string]$Entry['scope']
-        blockInheritance = [bool]$Entry['blockInheritance']
-        links            = $links
+    $given = [ordered]@{ scope = [string]$Entry['scope'] }
+
+    if ($Entry.Contains('blockInheritance')) {
+        $given['blockInheritance'] = [bool]$Entry['blockInheritance']
     }
+
+    $given['links'] = $links
+    $given
+}
+
+# Decision 589 item 3: a chosen reference definition for each GPO of this domain a seed keeps a link to,
+# its note 'Linked when seeded' and no WMI filter, written into the staged policy/ with its binding in the
+# bindings file's reference section, beside any binding an import wrote there. Two GPOs kept on different
+# scopes that give one definition name are refused (New-SeedLinkOrder refuses them on one scope).
+$script:SeedRunReference = {
+    [CmdletBinding()]
+    param ([string]$Stage, [object[]]$Reference, [object[]]$Container)
+
+    $idByDefinition = [System.Collections.Generic.Dictionary[string, guid]]::new([System.StringComparer]::Ordinal)
+
+    foreach ($one in $Reference) {
+        $definitionName = [string]$one.Definition
+
+        if ($idByDefinition.ContainsKey($definitionName) -and $idByDefinition[$definitionName] -ne [guid]$one.Id) {
+            $text = "GPOs {$($idByDefinition[$definitionName])} and {$($one.Id)} both give the definition name" +
+            " '$definitionName'; rename one in the directory before Seed links them"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:SeedRunAdr)
+        }
+
+        $idByDefinition[$definitionName] = [guid]$one.Id
+    }
+
+    $gposAt = Join-Path -Path $Stage -ChildPath 'gpos'
+    $bindingsAt = Join-Path -Path $Stage -ChildPath 'bindings.yaml'
+    $gpoBound = [ordered]@{}
+    $filterBound = [ordered]@{}
+
+    if (Test-Path -LiteralPath $bindingsAt -PathType Leaf) {
+        $before = Get-BindingsFile -Path $bindingsAt
+
+        foreach ($pair in $before.Gpo.GetEnumerator()) {
+            $gpoBound[[string]$pair.Key] = $pair.Value
+        }
+
+        foreach ($pair in $before.WmiFilter.GetEnumerator()) {
+            $filterBound[[string]$pair.Key] = $pair.Value
+        }
+    }
+
+    foreach ($one in $Reference) {
+        $gpoContainer = @($Container | Where-Object -FilterScript { [guid]$_.Id -eq [guid]$one.Id })[0]
+        $contentArgs = @{
+            Container  = $gpoContainer
+            Held       = @{ name = [string]$one.DisplayName }
+            Note       = 'Linked when seeded'
+            FilterName = ''
+        }
+        $content = & $script:ReferenceDefinitionContent @contentArgs
+        $definitionAt = Join-Path -Path $gposAt -ChildPath "$($one.Definition).yaml"
+        $null = Set-Declaration -Path $definitionAt -Content $content -Confirm:$false
+        $gpoBound[[string]$one.Definition] = [guid]$one.Id
+    }
+
+    $null = Set-BindingsFile -Path $bindingsAt -Gpo $gpoBound -WmiFilter $filterBound -Confirm:$false
 }
 
 # Each file of the staged policy/ that policy/ lacks, relative to the folder. A staged file that policy/
@@ -117,8 +179,12 @@ function Invoke-Seed {
             0, 0 or 4; Path, the policy/ folder, and SeedFile, the seed file, as full paths; Gpo, each
             blueprint seeded and the definition name it became (Blueprint, Definition), as the seed
             record holds them; Files, one GpoHammer.ImportFile (Path, Kind, Action Written) per file
-            written into policy/; Failures, one GpoHammer.SeedFailure (Entry, Reason) per failure;
-            Refusal, null or the refusal record, its message listing every failure.
+            written into policy/; Kept, one GpoHammer.KeptLink (Scope, Gpo, Id, Enabled, NoOverride)
+            per link a seeded scope already held and keeps; Cleanup, one GpoHammer.Cleanup per link
+            to a GPO that no longer exists, and per leftover gPLink or gPOptions, which apply
+            removes; Failures, one GpoHammer.SeedFailure (Entry, Reason) per failure; Refusal, null
+            or the refusal record, its message listing every failure. Kept and Cleanup are empty
+            unless the outcome is Seeded.
 
             Finds the PDC emulator (Get-PdcEmulator) and reads the folder's seed record
             (Test-SeedRecord). A seed record of this domain: AlreadySeeded, the record's GPOs listed,
@@ -127,13 +193,39 @@ function Invoke-Seed {
             seed record and a GPO definition in gpos/ (Import-GpoBlueprint adds one blueprint to such
             a folder). GPOHammer never clears a folder.
 
+            Refused, Precondition, once and before any blueprint is read, when the domain has no
+            central store (the SYSVOL PolicyDefinitions folder on the PDC emulator): the message
+            names the store's path and the SetCentralStore mode (Set-CentralStore), which makes it.
+
             Then reads the seed file (Get-SeedFile) and copies policy/ into a staging folder
             (New-StagingFolder). Imports each gpos entry into the copy (Import-GpoBlueprint), its
             blueprint taken from the folder holding policy/, with its name, placeholders,
             noPermission and noWmiFilter. Each refused import, and each placeholder whose value came
-            from the blueprint's header rather than the seed file, is a failure. Then each link of
-            each linkOrders entry must name a GPO this seed makes; any other is a failure. Any
-            failure refuses the seed, Precondition, every one listed, and writes nothing.
+            from the blueprint's header rather than the seed file, is a failure. A blueprint named
+            like a GPO the domain holds takes that GPO over, settings and all. Then each link of
+            each linkOrders entry must name a GPO this seed makes, and a linkOrders scope that is a
+            domain head must be this domain's; any other is a failure. Any failure refuses the
+            seed, Precondition, every one listed, and writes nothing.
+
+            When the seed file has linkOrders, reads every GPO (Get-GroupPolicyContainer) and every
+            scope holding links (Get-Scope) once. Each link order keeps the links its scope holds,
+            below the seed's links, in their order, with their enabled and noOverride as held
+            (New-SeedLinkOrder): a GPO of this domain by its definition name, a GPO of another
+            domain by domain and gpoId; a link to a GPO this seed makes is not kept twice, and a
+            link to a GPO that no longer exists is left out and listed in Cleanup. blockInheritance
+            is the seed file's when it states one, else the scope's, else false for a scope that
+            does not exist yet. For each GPO of this domain kept and not made by the seed, writes a
+            chosen reference definition into the copy's gpos/ (its name, the note 'Linked when
+            seeded', its version numbers, no WMI filter) and its binding in the bindings file's
+            reference section, so plan and apply keep its link and never change its settings.
+            Refused, Precondition, when two GPOs kept give one definition name, or a GPO kept gives
+            the definition name of one the seed makes.
+
+            Then, when policy/ holds no settings file (gpohammer.yaml), writes into the copy the one
+            Set-SettingsFile -Domain would make for this domain: the working mode by place, the default
+            reapply interval, and overridePdcEmulator when -OverridePdcEmulator is given. It is copied
+            with the other files and listed in Files, Kind settings. A settings file policy/ holds is
+            not touched.
 
             Then writes each link order into the copy's links/ (Set-Declaration), named as import
             names one (New-LinkOrderFileName), and the seed record (Set-SeedRecord: the domain's
@@ -153,9 +245,8 @@ function Invoke-Seed {
             The seed file: kind seed, gpos and linkOrders.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. The folder's settings file names it
-            when it names a domain, and another is refused. Left out, the signed-in user's domain
-            (USERDNSDOMAIN); a seed with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain controller of the domain
@@ -166,6 +257,13 @@ function Invoke-Seed {
 
             Writes every GPO definition and link order the seed file names, and the seed record, or
             lists every failure and writes nothing. A second run returns AlreadySeeded.
+
+        .EXAMPLE
+            $result = Invoke-Seed -Path '.\policy' -SeedFile '.\seed.yaml' -Domain 'lab.example'
+            $result.Kept | Format-Table -Property Scope, Gpo, Enabled, NoOverride
+
+            Seeds the lab.example domain, then lists the links its scopes already held, such as the
+            Default Domain Controllers Policy, which the seed keeps below its own.
     #>
 
     # No SupportsShouldProcess: -WhatIf belongs to the adapters (ADR-0001 rule 8), and the writers it
@@ -185,7 +283,7 @@ function Invoke-Seed {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -200,6 +298,8 @@ function Invoke-Seed {
         $held = [object[]]@()
         $files = [System.Collections.Generic.List[object]]::new()
         $failures = [System.Collections.Generic.List[object]]::new()
+        $kept = [System.Collections.Generic.List[object]]::new()
+        $cleanup = [System.Collections.Generic.List[object]]::new()
         $refusal = $null
         $stage = $null
         $staged = $null
@@ -215,17 +315,7 @@ function Invoke-Seed {
             $settingsPath = [System.IO.Path]::Combine($full, $script:SettingsFileLeaf)
             # The domain setting (decision 521): a folder's settings file that names a domain, names this run's.
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $settingsPath -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $settingsPath -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $settingsPath -Override $OverridePdcEmulator
             $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
@@ -252,6 +342,14 @@ function Invoke-Seed {
                     $text = "'$full' holds $($definitions.Count) GPO definition(s) and no seed record; a seed" +
                     ' writes only into a folder without GPO definitions. To add one GPO blueprint to this' +
                     ' folder, use Import-GpoBlueprint'
+                    throw [GpoHammerException]::new($text, 'Precondition', $script:SeedRunAdr)
+                }
+
+                $storePath = & $script:CentralStoreCopySysvol -Server $pdc.Name -DnsRoot $pdc.Domain
+
+                if (-not (Test-Path -LiteralPath $storePath -PathType Container)) {
+                    $text = "The domain has no central store at '$storePath', and a seed's blueprints need its" +
+                    ' templates. Run the SetCentralStore mode (Set-CentralStore) first, then seed again'
                     throw [GpoHammerException]::new($text, 'Precondition', $script:SeedRunAdr)
                 }
 
@@ -364,6 +462,21 @@ function Invoke-Seed {
                     }
                 }
 
+                # Decision 589 item 2: a seed links in the domain it seeds; a domain head is this domain's.
+                $number = 0
+
+                foreach ($linkOrder in $seedRead.LinkOrder) {
+                    $number++
+                    $scopeGiven = [string]$linkOrder['scope']
+
+                    if ($scopeGiven -match '^[Dd][Cc]=' -and $scopeGiven -ne $pdc.DistinguishedName) {
+                        $reason = "'$scopeGiven' is the head of another domain, not '$($pdc.DistinguishedName)';" +
+                        ' a seed links only in the domain it seeds'
+                        $failure = & $script:SeedRunFailure -Entry "linkOrders[$number]" -Reason $reason
+                        $failures.Add($failure)
+                    }
+                }
+
                 if ($failures.Count -gt 0) {
                     $noun = if ($failures.Count -eq 1) { 'failure' } else { 'failures' }
                     $text = "Seed file '$seedPath' does not seed '$full' ($($failures.Count) $noun);" +
@@ -376,13 +489,64 @@ function Invoke-Seed {
                     throw [GpoHammerException]::new($text, 'Precondition', $script:SeedRunAdr)
                 }
 
+                # Decision 589 item 3: each seed link order keeps the links its scope holds, below its own.
+                # The domain is read once, and only for a seed that links anything.
+                $seedOrders = @($seedRead.LinkOrder)
                 $linksFolder = Join-Path -Path $staged -ChildPath 'links'
+                $referenceById = [System.Collections.Generic.Dictionary[guid, object]]::new()
 
-                foreach ($linkOrder in $seedRead.LinkOrder) {
-                    $fileName = New-LinkOrderFileName -DistinguishedName ([string]$linkOrder['scope'])
-                    $linkPath = Join-Path -Path $linksFolder -ChildPath "$fileName.yaml"
-                    $linkContent = & $script:SeedRunLinkContent -Entry $linkOrder
-                    $null = Set-Declaration -Path $linkPath -Content $linkContent -Confirm:$false
+                if ($seedOrders.Count -gt 0) {
+                    $gpcList = @(Get-GroupPolicyContainer -Server $pdc.Name)
+                    $scopeList = @(Get-Scope -Server $pdc.Name)
+                    # Each GPO this seed makes, its definition name to its display name, as the import wrote it.
+                    $seededName = [ordered]@{}
+
+                    foreach ($one in $made) {
+                        $definitionAt = Join-Path -Path (Join-Path -Path $staged -ChildPath 'gpos') -ChildPath (
+                            "$($one.Definition).yaml")
+                        $seededDefinition = Get-Declaration -Path $definitionAt
+                        $seededName[$one.Definition] = [string]$seededDefinition.Content['name']
+                    }
+
+                    foreach ($linkOrder in $seedOrders) {
+                        $given = & $script:SeedRunLinkContent -Entry $linkOrder
+                        $scopeGiven = [string]$given['scope']
+                        $scopeFound = @($scopeList | Where-Object -FilterScript {
+                                $_.DistinguishedName -eq $scopeGiven
+                            })
+                        $scopeHeld = if ($scopeFound.Count -gt 0) { $scopeFound[0] } else { $null }
+                        $mergeArgs = @{
+                            SeedLinkOrder = $given
+                            Scope         = $scopeHeld
+                            Container     = $gpcList
+                            Seeded        = $seededName
+                        }
+                        $merged = New-SeedLinkOrder @mergeArgs
+                        $fileName = New-LinkOrderFileName -DistinguishedName ([string]$merged.Content['scope'])
+                        $linkPath = Join-Path -Path $linksFolder -ChildPath "$fileName.yaml"
+                        $null = Set-Declaration -Path $linkPath -Content $merged.Content -Confirm:$false
+
+                        foreach ($keptLink in @($merged.Kept)) {
+                            $kept.Add($keptLink)
+                        }
+
+                        foreach ($leftover in @($merged.Cleanup)) {
+                            $cleanup.Add($leftover)
+                        }
+
+                        foreach ($wanted in @($merged.Reference)) {
+                            $referenceById[[guid]$wanted.Id] = $wanted
+                        }
+                    }
+                }
+
+                if ($referenceById.Count -gt 0) {
+                    $referenceArgs = @{
+                        Stage     = $staged
+                        Reference = [object[]]@($referenceById.Values)
+                        Container = $gpcList
+                    }
+                    & $script:SeedRunReference @referenceArgs
                 }
 
                 $running = $ExecutionContext.SessionState.Module
@@ -394,6 +558,25 @@ function Invoke-Seed {
                     Gpo       = $made.ToArray()
                 }
                 $record = Set-SeedRecord @recordArgs -Confirm:$false
+
+                # Decision 591 item 2: a folder with no settings file gets the one Set-SettingsFile makes, written
+                # into the copy so it is copied, or refused, with the seed's other files.
+                if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
+                    $modeGiven, $null = & $script:SettingsFileSetDefault -Path $full
+                    $settingsArgs = @{
+                        Cmdlet      = $PSCmdlet
+                        Path        = Join-Path -Path $staged -ChildPath $script:SettingsFileLeaf
+                        WorkingMode = $modeGiven
+                        Interval    = $script:SettingsFileIntervalDefault
+                        Domain      = $domainName
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('OverridePdcEmulator')) {
+                        $settingsArgs.OverridePdcEmulator = $OverridePdcEmulator
+                    }
+
+                    $null = & $script:SettingsFileWrite @settingsArgs
+                }
 
                 # Read whole, so what the declaration reader refuses (a GPO linked twice in one link order,
                 # two link orders on one scope) refuses the seed with nothing written.
@@ -431,6 +614,8 @@ function Invoke-Seed {
             $refusal = New-RefusalRecord -Exception $refused
             $outcome = 'Refused'
             $held = [object[]]@()
+            $kept.Clear()
+            $cleanup.Clear()
 
             if ($failures.Count -eq 0) {
                 $failures.Add((& $script:SeedRunFailure -Entry '' -Reason $refused.Message))
@@ -449,6 +634,8 @@ function Invoke-Seed {
             SeedFile   = $seedPath
             Gpo        = $held
             Files      = $files.ToArray()
+            Kept       = $kept.ToArray()
+            Cleanup    = $cleanup.ToArray()
             Failures   = $failures.ToArray()
             Refusal    = $refusal
         }

@@ -30,6 +30,7 @@ Logs the detail of Active Directory replication between domain controllers. Verb
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -46,6 +47,7 @@ Logs access to an Active Directory object whose system access control list (SACL
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -62,6 +64,7 @@ Logs changes to Active Directory objects whose SACL asks for auditing: created, 
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -78,6 +81,7 @@ Logs when replication between two domain controllers begins and ends.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 

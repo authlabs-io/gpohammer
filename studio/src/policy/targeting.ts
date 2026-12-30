@@ -40,20 +40,20 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 // ---- Reading (ConvertFrom-PreferenceTarget) ----
 
 type ParseState = { tokens: string[]; at: number; named: Map<string, Target>; refuse: (text: string) => never }
-type List = { join: Join; items: Row[] }
 
-function parseList(s: ParseState): List {
-  const items = [parseTerm(s)]
-  let join: string | undefined
+// One level read left to right as PowerShell reads it (decision 600): an -and after an -or wraps what
+// came before into a collection row, which is then the first row of the next run. Rows keep their joins
+// (GPMC's rows); the module's inferred groups are the flat AND runs between OR rows.
+function parseList(s: ParseState): Row[] {
+  let items: Row[] = [parseTerm(s)]
   while (s.at < s.tokens.length && (s.tokens[s.at] === '-and' || s.tokens[s.at] === '-or')) {
-    const operator = s.tokens[s.at++]
-    if (join !== undefined && join !== operator)
-      s.refuse('mixing -and and -or at one level; put parentheses around one side')
-    join = operator
-    items.push(parseTerm(s))
+    const join: Join = s.tokens[s.at++] === '-or' ? 'or' : 'and'
+    const term = parseTerm(s)
+    if (join === 'and' && items.some((r) => r.join === 'or'))
+      items = [{ id: newRowId(), join: 'and', not: false, items }]
+    items.push({ ...term, join })
   }
-  const listJoin: Join = join === '-or' ? 'or' : 'and'
-  return { join: listJoin, items: items.map((r, i) => ({ ...r, join: i === 0 ? 'and' : listJoin })) }
+  return items
 }
 
 function parseTerm(s: ParseState): Row {
@@ -68,10 +68,10 @@ function parseTerm(s: ParseState): Row {
   if (token === undefined) s.refuse('ending where a target name or ( belongs')
   if (token === '(') {
     s.at++
-    const list = parseList(s)
+    const items = parseList(s)
     if (next() !== ')') s.refuse('with a ( that is never closed')
     s.at++
-    return { id: newRowId(), join: 'and', not, items: list.items }
+    return { id: newRowId(), join: 'and', not, items }
   }
   if (NAME.test(token)) {
     s.at++
@@ -126,9 +126,9 @@ export function readTargeting(item: Targeting, where = 'The item'): ReadResult {
     },
   }
   try {
-    const list = parseList(s)
+    const rows = parseList(s)
     if (s.at < tokens.length) s.refuse(`with '${tokens[s.at]}' where -and, -or or the end belongs`)
-    return { ok: true, rows: list.items }
+    return { ok: true, rows }
   } catch (e) {
     if (e instanceof Refused) return refusal(`has targets '${expression}' ${e.text}`)
     throw e
@@ -234,18 +234,40 @@ export function deriveNames(targets: Target[], taken: Set<string>): string[] {
 /** Every condition the rows hold, in order, collections walked. */
 export const leavesOf = (rows: Row[]): Row[] => rows.flatMap((r) => (r.items ? leavesOf(r.items) : [r]))
 
-/** Rows as an expression, each condition by `leaf`. */
-export function textOf(rows: Row[], leaf: (t: Target) => string): string {
-  const join = rows[1]?.join ?? 'and'
-  return rows
-    .map((r) => (r.not ? '-not ' : '') + (r.target ? leaf(r.target) : `(${textOf(r.items ?? [], leaf)})`))
-    .join(` -${join} `)
+/** The AND runs of a list: a new run starts at each OR row (the first row's join is none). */
+const runsOf = (rows: Row[]): Row[][] => {
+  const runs: Row[][] = []
+  rows.forEach((r, i) => (i === 0 || r.join === 'or' ? runs.push([r]) : runs[runs.length - 1].push(r)))
+  return runs
 }
 
-/** Why rows cannot be written: a list mixing AND and OR, or a collection holding nothing. */
+/**
+ * Rows as the shortest expression PowerShell reads back as the same value (decision 600): an AND run
+ * after an OR is in parentheses; a collection holding an OR list that opens an AND list is not.
+ */
+export function textOf(rows: Row[], leaf: (t: Target) => string): string {
+  const term = (r: Row, bare = false): string => {
+    if (r.target) return (r.not ? '-not ' : '') + leaf(r.target)
+    const inner = textOf(r.items ?? [], leaf)
+    return bare ? inner : `${r.not ? '-not ' : ''}(${inner})`
+  }
+  const runs = runsOf(rows)
+  if (runs.length === 1) {
+    const [first] = rows
+    const bare = rows.length > 1 && !first.not && !!first.items && runsOf(first.items).length > 1
+    return rows.map((r, i) => term(r, i === 0 && bare)).join(' -and ')
+  }
+  return runs
+    .map((run, i) => {
+      if (run.length === 1) return term(run[0])
+      const text = textOf(run, leaf)
+      return i === 0 ? text : `(${text})`
+    })
+    .join(' -or ')
+}
+
+/** Why rows cannot be written: a collection holding nothing. */
 function shapeProblem(rows: Row[]): string | undefined {
-  if (new Set(rows.slice(1).map((r) => r.join)).size > 1)
-    return 'The conditions at one level mix AND and OR; put one side in a collection.'
   for (const r of rows) {
     if (r.items && r.items.length === 0) return 'A collection holds no conditions; add one to it or delete it.'
     const inner = r.items && shapeProblem(r.items)

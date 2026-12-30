@@ -222,7 +222,7 @@ $script:DriftGpo = {
     param ([string]$Name, [object]$Declaration, [object]$Container, [object]$Template, [object]$Snapshot,
         [System.Collections.IDictionary]$FilterName, [System.Collections.IDictionary]$CertificateFile,
         [System.Collections.IDictionary]$ScriptFile, [object]$WiredPolicy, [object]$WirelessPolicy,
-        [object]$DeployedPrinter, [object]$ApplyGroup)
+        [object]$DeployedPrinter, [object]$ApplyGroup, [System.Collections.IDictionary]$ScriptFolder)
 
     & $script:ImportContentSoftwareInstallation -Container $Container
     # ADR-0010 rule 9: the apply group is in the declared permissions of every GPO, a new one included.
@@ -233,6 +233,11 @@ $script:DriftGpo = {
         ScriptFile      = $ScriptFile
         ApplyGroup      = $ApplyGroup
     }
+
+    if ($null -ne $ScriptFolder) {
+        $fromArgs.ScriptFolder = $ScriptFolder
+    }
+
     $declared = ConvertFrom-GpoDefinition @fromArgs
     Compare-GpoDisplayName -Gpo $Name -Current $Container.DisplayName -Desired $declared.DisplayName
     Compare-GpoStatus -Gpo $Name -Current $Container.Flags -Desired $declared.Flags
@@ -513,6 +518,13 @@ $script:DriftGpo = {
             Current = @($Template."${side}StoredScript")
             Desired = @($declared."${side}StoredScript")
         }
+        # Decision 616: the empty folders the reader found; a template without the property holds none.
+        $folderProperty = $Template.PSObject.Properties["${side}ScriptFolder"]
+
+        if ($null -ne $folderProperty -and $null -ne $folderProperty.Value) {
+            $storedArgs['Folder'] = @($folderProperty.Value)
+        }
+
         Compare-StoredScript @storedArgs
     }
 
@@ -537,8 +549,36 @@ $script:DriftGpo = {
         Gpo              = $Name
     }
     & $script:AuditCheck @auditCheckArgs
-    Compare-AuditSubcategory -Gpo $Name -Current $subcategories -Desired @($declared.AuditSubcategory)
-    Compare-GlobalAuditEntry -Gpo $Name -Current $auditEntries -Desired @($declared.GlobalAuditEntry)
+    $auditItemArgs = @{ Gpo = $Name; Current = $subcategories; Desired = @($declared.AuditSubcategory) }
+    $auditItems = @(Compare-AuditSubcategory @auditItemArgs)
+    $auditItems
+    $globalItemArgs = @{ Gpo = $Name; Current = $auditEntries; Desired = @($declared.GlobalAuditEntry) }
+    $globalItems = @(Compare-GlobalAuditEntry @globalItemArgs)
+    $globalItems
+
+    # Decision 613: a held file in another form (auditpol /backup's) holding the declared settings is one
+    # Change. When the compares above emit items, apply rewrites the whole file in GPMC's form anyway, so
+    # nothing more is added.
+    if ($null -ne $Template.AdvancedAuditPolicy) {
+        $heldForm = -join @(& $script:AuditHeldForm -AdvancedAuditPolicy $Template.AdvancedAuditPolicy)
+
+        if ($heldForm.Length -gt 0 -and $auditItems.Count -eq 0 -and $globalItems.Count -eq 0) {
+            $renderArgs = @{
+                AuditSubcategory = @($declared.AuditSubcategory)
+                GlobalAuditEntry = @($declared.GlobalAuditEntry)
+            }
+            $formArgs = @{
+                Kind       = 'gpo'
+                Definition = $Name
+                Part       = 'computer.advancedAuditPolicy'
+                Subject    = 'audit.csv'
+                Current    = $Template.AdvancedAuditPolicy
+                Desired    = New-AdvancedAuditPolicy @renderArgs
+                Cleanup    = $heldForm
+            }
+            New-DriftItem @formArgs -Action 'Change'
+        }
+    }
 
     # PRD-0016: the redirected folders, each declared group named as the directory names it.
     $redirected = @()
@@ -736,6 +776,10 @@ function Get-Drift {
                 CertificateFile = $DeclarationSet.CertificateFile
                 ScriptFile      = $DeclarationSet.ScriptFile
                 ApplyGroup      = $ApplyGroup
+            }
+
+            if ($DeclarationSet.PSObject.Properties['ScriptFolder']) {
+                $gpoArgs.ScriptFolder = $DeclarationSet.ScriptFolder
             }
 
             if ($null -eq $one.Id) {

@@ -28,6 +28,16 @@ export type BlueprintError = {
 /** A script file beside the blueprint, by the name the blueprint gives it: its text, or undefined when missing. */
 export type ScriptText = (name: string) => string | undefined
 
+/**
+ * A script folder beside the blueprint, by the name an entry's folder: gives it: every file in its
+ * tree (relative path with `/`, to bytes), or undefined when the folder is missing. Links are not
+ * seen: the browser's file access cannot see one (check 5.4 stays in the module).
+ */
+export type ScriptFolderTree = (folder: string) => ReadonlyMap<string, Uint8Array> | undefined
+
+/** One folder: entry of a script event: its folder, its name:, and the event it is in. */
+export type FolderEntry = { folder: string; name: string; event: string }
+
 const NAME = /^(group|user|computer|value|cert)[0-9]{2,}$/
 const RESERVED = ['domainNetBios', 'domainDns', 'domainDn']
 const REFERENCE = new RegExp(`^\\$\\{(value[0-9]{2,}|${RESERVED.join('|')})\\}`)
@@ -150,6 +160,35 @@ export function scriptNames(content: Record<string, unknown>): string[] {
   return names
 }
 
+/**
+ * Each folder: entry the body names, in the order written. The body is read as parsed data, not
+ * through a generated type, so an entry's folder: shows whatever the schema's types say.
+ */
+export function folderEntries(content: Record<string, unknown>): FolderEntry[] {
+  const found: FolderEntry[] = []
+  for (const side of ['computer', 'user']) {
+    const scripts = isObject(content[side]) ? (content[side] as Record<string, unknown>).scripts : undefined
+    if (!isObject(scripts)) continue
+    for (const [event, parts] of Object.entries(scripts)) {
+      if (!isObject(parts)) continue
+      for (const list of Object.values(parts)) {
+        if (!Array.isArray(list)) continue
+        for (const entry of list)
+          if (isObject(entry) && typeof entry.folder === 'string')
+            found.push({ folder: entry.folder, name: String(entry.name ?? ''), event: `${side}.${event}` })
+      }
+    }
+  }
+  return found
+}
+
+/** True when a file holds a NUL byte and does not start with a UTF-16 byte order mark: it is binary. */
+export function scriptBinary(bytes: Uint8Array): boolean {
+  if (bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)))
+    return false
+  return bytes.includes(0)
+}
+
 /** A script file's text as GPOHammer reads it: UTF-16 after a UTF-16 BOM, else byte for byte. */
 export function scriptText(bytes: Uint8Array): string {
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
@@ -159,9 +198,10 @@ export function scriptText(bytes: Uint8Array): string {
 
 /**
  * What Get-GpoBlueprint refuses in a blueprint, every error, by line and column. Script files are
- * read through `script`; without it they are not checked. An empty list: the blueprint reads.
+ * read through `script`; without it they are not checked. Script folders are read through `tree`,
+ * with the same rule. An empty list: the blueprint reads.
  */
-export function checkBlueprintRules(text: string, script?: ScriptText): BlueprintError[] {
+export function checkBlueprintRules(text: string, script?: ScriptText, tree?: ScriptFolderTree): BlueprintError[] {
   const lines = new LineCounter()
   const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true })
   const at = (offset: number) => {
@@ -236,6 +276,73 @@ export function checkBlueprintRules(text: string, script?: ScriptText): Blueprin
         }
       }
     }
+
+  if (tree) {
+    const entries = folderEntries(body)
+    const firstPart = (name: string) => name.split(/[\\/]/)[0].toLowerCase()
+    const own = (message: string, folder: string): BlueprintError => ({
+      file: folder,
+      line: null,
+      column: null,
+      path: null,
+      message,
+    })
+    // In one event, two entries sharing a first part of name: must share a folder: (a GPO folder has one source).
+    const sources = new Map<string, string>()
+    for (const e of entries) {
+      const key = `${e.event}|${firstPart(e.name)}`
+      const held = sources.get(key)
+      if (held === undefined) sources.set(key, e.folder)
+      else if (held.toLowerCase() !== e.folder.toLowerCase())
+        errors.push(
+          own(
+            `${e.event}: script '${e.name}' and another entry in the event name the folder '${firstPart(e.name)}' from different folders ('${held}', '${e.folder}'); a GPO folder has one source`,
+            e.folder,
+          ),
+        )
+    }
+    const seen = new Set<string>()
+    for (const e of entries) {
+      const files = tree(e.folder)
+      if (files === undefined) {
+        if (!seen.has(`m|${e.folder.toLowerCase()}`)) {
+          seen.add(`m|${e.folder.toLowerCase()}`)
+          errors.push(own(`script folder '${e.folder}', which the blueprint names, does not exist`, e.folder))
+        }
+        continue
+      }
+      const parts = e.name.split(/[\\/]/)
+      const rest = parts.slice(1).join('/').toLowerCase()
+      if (parts.length < 2 || ![...files.keys()].some((p) => p.replace(/\\/g, '/').toLowerCase() === rest))
+        errors.push(
+          own(
+            `script '${e.name}' names no file in the script folder '${e.folder}', which the blueprint names`,
+            e.folder,
+          ),
+        )
+      if (seen.has(`t|${e.folder.toLowerCase()}`)) continue
+      seen.add(`t|${e.folder.toLowerCase()}`)
+      // Each text file's placeholders are uses; a binary is not read (decision 628 item 5).
+      for (const [path, bytes] of files) {
+        if (scriptBinary(bytes)) continue
+        const file = scriptText(bytes)
+        for (const m of file.matchAll(new RegExp(REFERENCE.source.slice(1), 'g'))) {
+          if (RESERVED.includes(m[1])) continue
+          used.add(m[1])
+          if (!(m[1] in header)) {
+            const start = file.lastIndexOf('\n', m.index - 1) + 1
+            errors.push({
+              file: `${e.folder}/${path}`,
+              line: file.slice(0, m.index).split('\n').length,
+              column: m.index - start + 1,
+              path: null,
+              message: `placeholder '${m[1]}' has no entry in placeholders`,
+            })
+          }
+        }
+      }
+    }
+  }
 
   const found: { segment: Segment; key: boolean; message: string }[] = []
   for (const use of usesOf(body)) {

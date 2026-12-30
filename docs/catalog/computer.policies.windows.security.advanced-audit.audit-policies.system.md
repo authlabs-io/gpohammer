@@ -31,6 +31,7 @@ Logs activity of the IPsec driver, such as packets dropped on an integrity check
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -47,6 +48,7 @@ Logs other system events, such as the Windows Firewall service starting or stopp
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -63,6 +65,7 @@ Logs changes to the computer's security state: startup, shutdown, and the system
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -79,6 +82,7 @@ Logs a security system extension or service loaded, such as an authentication pa
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -95,6 +99,7 @@ Logs violations of the security subsystem's integrity, such as a file failing it
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 

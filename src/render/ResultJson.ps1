@@ -234,7 +234,7 @@ $script:ResultJsonProjection = [ordered]@{
             $provider = [ordered]@{ Container = $key.Container; Provider = $key.Provider }
         }
 
-        [ordered]@{
+        $certificate = [ordered]@{
             Side        = $Value.Side
             Store       = $Value.Store
             Thumbprint  = $Value.Thumbprint
@@ -244,6 +244,22 @@ $script:ResultJsonProjection = [ordered]@{
             KeyProvider = $provider
             Order       = $Value.Order
         }
+
+        # The Properties dialog's settings (decision 608): null when left out, a list as an array.
+        foreach ($setting in $script:CertificateDialog) {
+            $shown = $null
+
+            if ($null -ne $Value.PSObject.Properties[$setting.Field]) {
+                $shown = $Value.PSObject.Properties[$setting.Field].Value
+            }
+
+            if ($shown -is [array]) {
+                $shown = [string[]]@($shown)
+            }
+            $certificate[$setting.Field] = $shown
+        }
+
+        $certificate
     }
     'GpoHammer.PreferenceDriveMap'           = {
         param ([object]$Value)
@@ -872,7 +888,9 @@ function ConvertTo-ResultJson {
             For a requirements run (Result Requirements): Outcome, ExitCode, Path, SeedFile,
             Requirement (Kind, Name, NamedBy, State) and Refusal. For a seed run (Result Seed):
             Outcome, ExitCode, Path, SeedFile, Gpo (Blueprint, Definition), File (Path, Kind,
-            Action), Failure (Entry, Reason) and Refusal.
+            Action), Kept (Scope, Gpo, Id, Enabled, NoOverride), Cleanup (Kind, Definition, Part,
+            Subject, Reason), Failure (Entry, Reason) and Refusal. For a central store run (Result
+            CentralStore): Outcome, ExitCode, Path, Server, File (Path, Kind, Action) and Refusal.
             For a validation (Result Validate): Mode,
             Outcome, ExitCode, Path, WorkingMode, CentralStore, Error, LeftToPlan, Report and
             Refusal. For a modeling report (Result Modeling): Computer, User, Site,
@@ -900,6 +918,9 @@ function ConvertTo-ResultJson {
 
         .PARAMETER SeedResult
             A GpoHammer.SeedResult, from Invoke-Seed.
+
+        .PARAMETER CentralStoreResult
+            A GpoHammer.CentralStoreResult, from Set-CentralStore.
 
         .PARAMETER ValidationResult
             A GpoHammer.ValidationResult, from Invoke-GpoHammer -Mode Validate.
@@ -944,6 +965,11 @@ function ConvertTo-ResultJson {
         [Parameter(Mandatory, ParameterSetName = 'Seed')]
         [PSTypeName('GpoHammer.SeedResult')]
         [object]$SeedResult,
+
+        # A central store result.
+        [Parameter(Mandatory, ParameterSetName = 'CentralStore')]
+        [PSTypeName('GpoHammer.CentralStoreResult')]
+        [object]$CentralStoreResult,
 
         # A validation result.
         [Parameter(Mandatory, ParameterSetName = 'Validate')]
@@ -1113,12 +1139,50 @@ function ConvertTo-ResultJson {
 
                 [ordered]@{ Path = $One.Path; Kind = $One.Kind; Action = $One.Action }
             }
+            # Decision 589: each link a seeded scope held and keeps, and what apply will remove.
+            $document['Kept'] = & $script:ResultJsonList -Item $SeedResult.Kept -Each {
+                param ($One)
+
+                [ordered]@{
+                    Scope      = $One.Scope
+                    Gpo        = $One.Gpo
+                    Id         = & $script:ResultJsonGuid -Id $One.Id
+                    Enabled    = [bool]$One.Enabled
+                    NoOverride = [bool]$One.NoOverride
+                }
+            }
+            $document['Cleanup'] = & $script:ResultJsonList -Item $SeedResult.Cleanup -Each {
+                param ($One)
+
+                [ordered]@{
+                    Kind       = $One.Kind
+                    Definition = $One.Definition
+                    Part       = $One.Part
+                    Subject    = $One.Subject
+                    Reason     = $One.Reason
+                }
+            }
             $document['Failure'] = & $script:ResultJsonList -Item $SeedResult.Failures -Each {
                 param ($One)
 
                 [ordered]@{ Entry = $One.Entry; Reason = $One.Reason }
             }
             $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $SeedResult.Refusal
+        } elseif ($PSCmdlet.ParameterSetName -eq 'CentralStore') {
+            $document = [ordered]@{
+                FormatVersion = $script:ResultJsonFormatVersion
+                Result        = 'CentralStore'
+                Outcome       = $CentralStoreResult.Outcome
+                ExitCode      = $CentralStoreResult.ExitCode
+                Path          = $CentralStoreResult.Path
+                Server        = $CentralStoreResult.Server
+            }
+            $document['File'] = & $script:ResultJsonList -Item $CentralStoreResult.File -Each {
+                param ($One)
+
+                [ordered]@{ Path = $One.Path; Kind = $One.Kind; Action = $One.Action }
+            }
+            $document['Refusal'] = & $script:ResultJsonRefusal -Refusal $CentralStoreResult.Refusal
         } elseif ($PSCmdlet.ParameterSetName -eq 'Validate') {
             $document = & $script:ResultJsonValidation -Result $ValidationResult
         } elseif ($PSCmdlet.ParameterSetName -eq 'Modeling') {

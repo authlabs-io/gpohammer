@@ -31,6 +31,7 @@ A subcategory recent Windows lists under Logon/Logoff (auditpol /list /subcatego
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -47,6 +48,7 @@ Logs a failed logon because the account is locked out.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -63,6 +65,7 @@ Logs the user and device claims in a logon's token (Dynamic Access Control).
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -79,6 +82,7 @@ Logs the groups in a user's token at each logon.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -95,6 +99,7 @@ Logs IPsec Extended Mode negotiations (AuthIP).
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -111,6 +116,7 @@ Logs IPsec Main Mode negotiations (IKE).
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -127,6 +133,7 @@ Logs IPsec Quick Mode negotiations.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -143,6 +150,7 @@ Logs each logon session that ends, on the computer where it ran.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -159,6 +167,7 @@ Logs each attempt to log on to the computer, interactive or over the network, an
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -175,6 +184,7 @@ Logs RADIUS (IAS) and Network Access Protection requests the Network Policy Serv
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -191,6 +201,7 @@ Logs other logon and logoff events: a Remote Desktop session reconnected or disc
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -207,6 +218,7 @@ Logs a logon by an account given administrator-equivalent privileges, or by a me
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 

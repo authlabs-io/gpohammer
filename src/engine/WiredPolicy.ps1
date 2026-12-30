@@ -165,6 +165,88 @@ $script:WiredPolicyVerifyOf = {
     }
 }
 
+# The EapType element of a declared EAP-TLS method, the main one's or the one inside PEAP (decision 612
+# item 2): the certificate source, the server validation block and the TLS extensions.
+$script:WiredPolicyCertificateXml = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Method, [object]$HeldMethod)
+
+    $space = $script:WiredPolicyNamespace
+    $flag = $script:WiredPolicyFlag
+    $verify = & $script:WiredPolicyVerifyOf -Method $Method -HeldMethod $HeldMethod
+    $text = ''
+
+    $smartCard = $method['use'] -ceq 'smartCard'
+    $simple = $method['simpleCertificateSelection']
+    $selection = $method['certificateSelection']
+    $source = if ($smartCard) {
+        '<SmartCard/>'
+    } else {
+        '<CertificateStore><SimpleCertSelection>' + (& $flag -Value $simple) +
+        '</SimpleCertSelection></CertificateStore>'
+    }
+    $validationArgs = @{ Prompt = $method['dontPromptUserToAuthorizeNewServers']; Names = $verify.Names }
+    $text += "<EapType xmlns=""$($space.Tls)""><CredentialsSource>$source</CredentialsSource>" +
+    (& $script:WiredPolicyValidationXml @validationArgs -Root $verify.Root) +
+    '<DifferentUsername>' + (& $flag -Value $method['useDifferentUserName']) + '</DifferentUsername>' +
+    "<PerformServerValidation xmlns=""$($space.Tls2)"">" + (& $flag -Value $verify.Verify) +
+    '</PerformServerValidation>' +
+    "<AcceptServerName xmlns=""$($space.Tls2)"">" + (& $flag -Value $verify.Accept) + '</AcceptServerName>'
+    $filtering = $selection -is [System.Collections.IDictionary]
+
+    if ($filtering -or $smartCard) {
+        $text += "<TLSExtensions xmlns=""$($space.Tls2)"">"
+
+        if ($filtering) {
+            $usage = $selection['extendedKeyUsage']
+            $text += "<FilteringInfo xmlns=""$($space.Tls3)"">"
+
+            if ($usage['allPurpose']) {
+                $text += '<AllPurposeEnabled>true</AllPurposeEnabled>'
+            }
+
+            if ($selection['certificateIssuers'] -is [System.Collections.IList]) {
+                $heldSelection = if ($heldMethod -is [System.Collections.IDictionary]) {
+                    $heldMethod['certificateSelection']
+                }
+                $heldIssuer = @(if ($heldSelection -is [System.Collections.IDictionary] -and
+                        $heldSelection['certificateIssuers'] -is [System.Collections.IList]) {
+                        $heldSelection['certificateIssuers']
+                    })
+                $declaredIssuer = @($selection['certificateIssuers'])
+                $issuer = & $script:WiredPolicyOrder -Declared $declaredIssuer -Held $heldIssuer
+                $text += '<CAHashList Enabled="true">'
+
+                foreach ($one in $issuer) {
+                    $text += '<IssuerHash>' + (& $script:WiredPolicyHex -Thumbprint $one) + '</IssuerHash>'
+                }
+
+                $text += '</CAHashList>'
+            }
+
+            if ($usage['clientAuthentication']) {
+                $text += '<ClientAuthEKUList Enabled="true"/>'
+            }
+
+            if ($usage['anyPurpose']) {
+                $text += '<AnyPurposeEKUList Enabled="true"/>'
+            }
+
+            $text += '</FilteringInfo>'
+        }
+
+        if ($smartCard) {
+            $text += '<GroupSmartCardCerts>' + (& $flag -Value $simple) + '</GroupSmartCardCerts>'
+        }
+
+        $text += '</TLSExtensions>'
+    }
+
+    $text += '</EapType>'
+
+    $text
+}
+
 # The EAPConfig line for a declared ieee8021x block: PEAP with EAP-MSCHAP v2 inside (probes 1, 6 to
 # 9), or EAP-TLS (probes 13 to 17), on one line as GPMC writes it.
 $script:WiredPolicyEapXml = {
@@ -191,13 +273,28 @@ $script:WiredPolicyEapXml = {
     if ($peap) {
         $notification = if ($verify.Verify) { $method['notifications'] } else { $null }
         $prompt = $notification -ceq 'dontAskUser'
-        $credentials = $method['authenticationMethod']['securedPassword']['useWindowsLogonCredentials']
+        $innerMethod = $method['authenticationMethod']
+
+        if ($innerMethod.Contains('smartCardOrOtherCertificate')) {
+            $heldInner = if ($heldMethod -is [System.Collections.IDictionary] -and
+                $heldMethod['authenticationMethod'] -is [System.Collections.IDictionary]) {
+                $heldMethod['authenticationMethod']['smartCardOrOtherCertificate']
+            }
+            $innerArgs = @{ Method = $innerMethod['smartCardOrOtherCertificate']; HeldMethod = $heldInner }
+            $innerXml = "<Eap xmlns=""$($space.Base)""><Type>13</Type>" +
+            (& $script:WiredPolicyCertificateXml @innerArgs) + '</Eap>'
+        } else {
+            $credentials = $innerMethod['securedPassword']['useWindowsLogonCredentials']
+            $innerXml = "<Eap xmlns=""$($space.Base)""><Type>26</Type>" +
+            "<EapType xmlns=""$($space.Chap)""><UseWinLogonCredentials>" + (& $flag -Value $credentials) +
+            '</UseWinLogonCredentials></EapType></Eap>'
+        }
+
         $text += "<EapType xmlns=""$($space.Peap)"">" +
         (& $script:WiredPolicyValidationXml -Prompt $prompt -Names $verify.Names -Root $verify.Root) +
         '<FastReconnect>' + (& $flag -Value $method['enableFastReconnect']) + '</FastReconnect>' +
-        "<InnerEapOptional>false</InnerEapOptional><Eap xmlns=""$($space.Base)""><Type>26</Type>" +
-        "<EapType xmlns=""$($space.Chap)""><UseWinLogonCredentials>" + (& $flag -Value $credentials) +
-        '</UseWinLogonCredentials></EapType></Eap><EnableQuarantineChecks>false</EnableQuarantineChecks>' +
+        "<InnerEapOptional>false</InnerEapOptional>$innerXml" +
+        '<EnableQuarantineChecks>false</EnableQuarantineChecks>' +
         '<RequireCryptoBinding>' + (& $flag -Value $method['disconnectIfNoCryptobinding']) +
         "</RequireCryptoBinding><PeapExtensions><PerformServerValidation xmlns=""$($space.Peap2)"">" +
         (& $flag -Value $verify.Verify) + '</PerformServerValidation>' +
@@ -217,72 +314,7 @@ $script:WiredPolicyEapXml = {
 
         $text += '</PeapExtensions></EapType>'
     } else {
-        $smartCard = $method['use'] -ceq 'smartCard'
-        $simple = $method['simpleCertificateSelection']
-        $selection = $method['certificateSelection']
-        $source = if ($smartCard) {
-            '<SmartCard/>'
-        } else {
-            '<CertificateStore><SimpleCertSelection>' + (& $flag -Value $simple) +
-            '</SimpleCertSelection></CertificateStore>'
-        }
-        $validationArgs = @{ Prompt = $method['dontPromptUserToAuthorizeNewServers']; Names = $verify.Names }
-        $text += "<EapType xmlns=""$($space.Tls)""><CredentialsSource>$source</CredentialsSource>" +
-        (& $script:WiredPolicyValidationXml @validationArgs -Root $verify.Root) +
-        '<DifferentUsername>' + (& $flag -Value $method['useDifferentUserName']) + '</DifferentUsername>' +
-        "<PerformServerValidation xmlns=""$($space.Tls2)"">true</PerformServerValidation>" +
-        "<AcceptServerName xmlns=""$($space.Tls2)"">" + (& $flag -Value $verify.Accept) + '</AcceptServerName>'
-        $filtering = $selection -is [System.Collections.IDictionary]
-
-        if ($filtering -or $smartCard) {
-            $text += "<TLSExtensions xmlns=""$($space.Tls2)"">"
-
-            if ($filtering) {
-                $usage = $selection['extendedKeyUsage']
-                $text += "<FilteringInfo xmlns=""$($space.Tls3)"">"
-
-                if ($usage['allPurpose']) {
-                    $text += '<AllPurposeEnabled>true</AllPurposeEnabled>'
-                }
-
-                if ($selection['certificateIssuers'] -is [System.Collections.IList]) {
-                    $heldSelection = if ($heldMethod -is [System.Collections.IDictionary]) {
-                        $heldMethod['certificateSelection']
-                    }
-                    $heldIssuer = @(if ($heldSelection -is [System.Collections.IDictionary] -and
-                            $heldSelection['certificateIssuers'] -is [System.Collections.IList]) {
-                            $heldSelection['certificateIssuers']
-                        })
-                    $declaredIssuer = @($selection['certificateIssuers'])
-                    $issuer = & $script:WiredPolicyOrder -Declared $declaredIssuer -Held $heldIssuer
-                    $text += '<CAHashList Enabled="true">'
-
-                    foreach ($one in $issuer) {
-                        $text += '<IssuerHash>' + (& $script:WiredPolicyHex -Thumbprint $one) + '</IssuerHash>'
-                    }
-
-                    $text += '</CAHashList>'
-                }
-
-                if ($usage['clientAuthentication']) {
-                    $text += '<ClientAuthEKUList Enabled="true"/>'
-                }
-
-                if ($usage['anyPurpose']) {
-                    $text += '<AnyPurposeEKUList Enabled="true"/>'
-                }
-
-                $text += '</FilteringInfo>'
-            }
-
-            if ($smartCard) {
-                $text += '<GroupSmartCardCerts>' + (& $flag -Value $simple) + '</GroupSmartCardCerts>'
-            }
-
-            $text += '</TLSExtensions>'
-        }
-
-        $text += '</EapType>'
+        $text += & $script:WiredPolicyCertificateXml -Method $method -HeldMethod $heldMethod
     }
 
     $text + '</Eap></Config></EapHostConfig></EAPConfig>'
@@ -592,6 +624,181 @@ $script:WiredPolicyValidationOf = {
     $found
 }
 
+# The EAP-TLS method of a held EapType element as its Word: the main method, or the one inside PEAP
+# (decision 612 item 2). Returns the Word and the facts the caller's server-name check needs.
+$script:WiredPolicyCertificateOf = {
+    [CmdletBinding()]
+    param ([object]$Body, [List[string]]$Leftover)
+
+    $space = $script:WiredPolicyNamespace
+    $open = $script:WiredPolicyOpen
+    $take = $script:WiredPolicyTake
+    $end = $script:WiredPolicyEnd
+    $textOf = $script:WiredPolicyTextOf
+    $flagOf = $script:WiredPolicyFlagOf
+    $thumbprintsOf = $script:WiredPolicyThumbprintsOf
+    $validationOf = $script:WiredPolicyValidationOf
+
+    $source = & $open -Element (& $take -Cursor $body -Element 'CredentialsSource' -Space $space.Tls)
+    $smartCard = & $take -Cursor $source -Element 'SmartCard' -Space $space.Tls -Optional
+    $simple = $null
+
+    if ($null -ne $smartCard) {
+        $null = & $textOf -Element $smartCard
+
+        if ($smartCard.get_InnerText() -cne '') {
+            & $refuseHeld -Code 'wired.text' 'has text in SmartCard, which no probe captured'
+        }
+    } else {
+        $storeElement = & $take -Cursor $source -Element 'CertificateStore' -Space $space.Tls
+        $store = & $open -Element $storeElement
+        $simple = & $flagOf -Cursor $store -Element 'SimpleCertSelection' -Space $space.Tls
+        & $end -Cursor $store
+    }
+
+    & $end -Cursor $source
+    $validation = & $validationOf -Cursor $body -Space $space.Tls
+    $different = & $flagOf -Cursor $body -Element 'DifferentUsername' -Space $space.Tls
+    $perform = & $flagOf -Cursor $body -Element 'PerformServerValidation' -Space $space.Tls2
+    $accept = & $flagOf -Cursor $body -Element 'AcceptServerName' -Space $space.Tls2
+    $extensionElement = & $take -Cursor $body -Element 'TLSExtensions' -Space $space.Tls2 -Optional
+    & $end -Cursor $body
+    $filteringElement = $null
+    $group = $null
+
+    if ($null -ne $extensionElement) {
+        $extensions = & $open -Element $extensionElement
+        $filteringArgs = @{ Element = 'FilteringInfo'; Space = $space.Tls3; Optional = $true }
+        $filteringElement = & $take -Cursor $extensions @filteringArgs
+        $groupArgs = @{ Element = 'GroupSmartCardCerts'; Space = $space.Tls2; Optional = $true }
+        $group = & $flagOf -Cursor $extensions @groupArgs
+        & $end -Cursor $extensions
+
+        if ($null -eq $filteringElement -and $null -eq $group) {
+            & $refuseHeld -Code 'wired.certificate' 'has an empty TLSExtensions, which no probe captured'
+        }
+    }
+
+    if (($null -ne $smartCard) -ne ($null -ne $group)) {
+        $groupHow = if ($null -eq $group) { 'missing for' } else { 'with' }
+        $sourceWhat = if ($null -eq $smartCard) { 'certificate store' } else { 'smart card' }
+        & $refuseHeld -Code 'wired.certificate' ('has GroupSmartCardCerts ' + $groupHow + ' a ' + $sourceWhat +
+            ', which no probe captured')
+    }
+
+    if ($null -ne $group) {
+        $simple = $group
+    }
+
+    $selection = 'off'
+
+    if ($null -ne $filteringElement) {
+        if ($simple) {
+            & $refuseHeld -Code 'wired.certificate' (
+                'has FilteringInfo with simple certificate selection on, which no probe ' +
+                'captured')
+        }
+
+        $filtering = & $open -Element $filteringElement
+        $allArgs = @{ Element = 'AllPurposeEnabled'; Space = $space.Tls3; Optional = $true }
+        $allPurpose = & $flagOf -Cursor $filtering @allArgs
+
+        if ($allPurpose -eq $false) {
+            & $refuseHeld -Code 'wired.certificate' 'has AllPurposeEnabled false, which no probe captured'
+        }
+
+        $hashElement = & $take -Cursor $filtering -Element 'CAHashList' -Space $space.Tls3 -Optional
+        $issuers = 'none'
+
+        if ($null -ne $hashElement) {
+            $hash = & $open -Element $hashElement -Allowed @('Enabled')
+            $hashes = & $thumbprintsOf -Cursor $hash -Element 'IssuerHash' -Space $space.Tls3
+            & $end -Cursor $hash
+
+            if ($hash.Attribute.ContainsKey('Enabled')) {
+                if ($hash.Attribute['Enabled'] -cne 'true' -or $hashes.Count -eq 0) {
+                    & $refuseHeld -Code 'wired.certificate' (
+                        "has CAHashList Enabled '$($hash.Attribute['Enabled'])' holding " +
+                        "$($hashes.Count) issuers, which no probe captured")
+                }
+
+                $issuers = $hashes
+            } else {
+                $Leftover.Add($script:WiredPolicyIssuerReason)
+            }
+        }
+
+        $usage = [ordered]@{ allPurpose = $allPurpose -eq $true }
+
+        $usagePair = @(
+            @('ClientAuthEKUList', 'clientAuthentication'),
+            @('AnyPurposeEKUList', 'anyPurpose'))
+
+        foreach ($pair in $usagePair) {
+            $listElement = & $take -Cursor $filtering -Element $pair[0] -Space $space.Tls3 -Optional
+            $usage[$pair[1]] = $null -ne $listElement
+
+            if ($null -ne $listElement) {
+                $usageList = & $open -Element $listElement -Allowed @('Enabled')
+
+                if ($usageList.Item.Count -gt 0) {
+                    & $refuseHeld -Code 'wired.certificate' (
+                        "has entries in $($pair[0]); an EKU list entry is not built")
+                }
+
+                if ($usageList.Attribute['Enabled'] -cne 'true') {
+                    & $refuseHeld -Code 'wired.certificate' (
+                        "has $($pair[0]) without Enabled true, which no probe captured")
+                }
+            }
+        }
+
+        & $end -Cursor $filtering
+
+        if ($issuers -is [string] -and -not ($usage.Values -contains $true)) {
+            & $refuseHeld -Code 'wired.certificate' (
+                'has FilteringInfo with nothing selected, which no probe captured')
+        }
+
+        $selection = [ordered]@{ certificateIssuers = $issuers; extendedKeyUsage = $usage }
+    }
+
+    $method = [ordered]@{
+        use                        = if ($null -ne $smartCard) {
+            'smartCard'
+        } else {
+            'certificateOnThisComputer'
+        }
+        simpleCertificateSelection = $simple
+        certificateSelection       = $selection
+        verifyServerCertificate    = $perform
+    }
+
+    if ($perform) {
+        $method.connectToTheseServers = if ($accept) { $validation.Names } else { 'none' }
+        $method.trustedRootCertificationAuthorities = $validation.Root
+    } elseif ($validation.Names -cne '' -or $validation.Root.Count -gt 0) {
+        $Leftover.Add($script:WiredPolicyVerifyReason)
+    }
+
+    $method.dontPromptUserToAuthorizeNewServers = $validation.Prompt
+    $method.useDifferentUserName = $different
+
+    if ($perform -and $accept -eq ($validation.Names -ceq '')) {
+        $namesHeld = if ($accept) { 'no server names' } else { "server names '$($validation.Names)'" }
+        & $refuseHeld -Code 'wired.certificate' (
+            "has AcceptServerName $("$accept".ToLowerInvariant()) with $namesHeld, which no " +
+            'probe captured')
+    }
+
+    if (-not $perform -and $accept) {
+        & $refuseHeld -Code 'wired.certificate' ('has AcceptServerName true with PerformServerValidation ' +
+            'false, which no probe captured')
+    }
+
+    $method
+}
+
 # A held OneX block as the ieee8021x Word, wired's or a wireless profile's (PRD-0026 build choice 5):
 # the same elements in the same order, but wireless writes no supplicantMode (wireless probe 7), so
 # its advanced8021x has no eapolStartMessage. Cleanups go into Leftover; refusals through the
@@ -604,12 +811,10 @@ $script:WiredPolicyOneXOf = {
     $open = $script:WiredPolicyOpen
     $take = $script:WiredPolicyTake
     $end = $script:WiredPolicyEnd
-    $textOf = $script:WiredPolicyTextOf
     $value = $script:WiredPolicyValueOf
     $flagOf = $script:WiredPolicyFlagOf
     $numberOf = $script:WiredPolicyNumberOf
     $fixed = $script:WiredPolicyFixed
-    $thumbprintsOf = $script:WiredPolicyThumbprintsOf
     $validationOf = $script:WiredPolicyValidationOf
 
     $oneX = & $open -Element $Block
@@ -748,15 +953,21 @@ $script:WiredPolicyOneXOf = {
         $inner = & $open -Element (& $take -Cursor $body -Element 'Eap' -Space $space.Base)
         $innerType = & $numberOf -Cursor $inner -Element 'Type' -Space $space.Base
 
-        if ($innerType -ne 26) {
+        if ($innerType -ne 26 -and $innerType -ne 13) {
             & $refuseHeld -Code 'wired.peap-inner' (
-                "uses PEAP inner EAP type $innerType; only EAP-MSCHAP v2 (26) is built")
+                "uses PEAP inner EAP type $innerType; only EAP-MSCHAP v2 (26) and EAP-TLS (13) are built")
         }
 
-        $chap = & $open -Element (& $take -Cursor $inner -Element 'EapType' -Space $space.Chap)
-        & $end -Cursor $inner
-        $logon = & $flagOf -Cursor $chap -Element 'UseWinLogonCredentials' -Space $space.Chap
-        & $end -Cursor $chap
+        if ($innerType -eq 13) {
+            $innerBody = & $open -Element (& $take -Cursor $inner -Element 'EapType' -Space $space.Tls)
+            & $end -Cursor $inner
+            $innerCertificate = & $script:WiredPolicyCertificateOf -Body $innerBody -Leftover $Leftover
+        } else {
+            $chap = & $open -Element (& $take -Cursor $inner -Element 'EapType' -Space $space.Chap)
+            & $end -Cursor $inner
+            $logon = & $flagOf -Cursor $chap -Element 'UseWinLogonCredentials' -Space $space.Chap
+            & $end -Cursor $chap
+        }
         $quarantineWhy = 'which no dialog writes'
         $quarantineArgs = @{ Element = 'EnableQuarantineChecks'; Space = $space.Peap; Expected = $false }
         & $fixed -Cursor $body @quarantineArgs -Why $quarantineWhy
@@ -809,169 +1020,28 @@ $script:WiredPolicyOneXOf = {
             $Leftover.Add($script:WiredPolicyVerifyReason)
         }
 
-        $method.authenticationMethod = [ordered]@{
-            securedPassword = [ordered]@{ useWindowsLogonCredentials = $logon }
+        $method.authenticationMethod = if ($innerType -eq 13) {
+            [ordered]@{ smartCardOrOtherCertificate = $innerCertificate }
+        } else {
+            [ordered]@{ securedPassword = [ordered]@{ useWindowsLogonCredentials = $logon } }
         }
         $method.enableFastReconnect = $fast
         $method.disconnectIfNoCryptobinding = $crypto
         $method.identityPrivacy = $privacy
         $methodWord = 'peap'
     } else {
-        $source = & $open -Element (& $take -Cursor $body -Element 'CredentialsSource' -Space $space.Tls)
-        $smartCard = & $take -Cursor $source -Element 'SmartCard' -Space $space.Tls -Optional
-        $simple = $null
-
-        if ($null -ne $smartCard) {
-            $null = & $textOf -Element $smartCard
-
-            if ($smartCard.get_InnerText() -cne '') {
-                & $refuseHeld -Code 'wired.text' 'has text in SmartCard, which no probe captured'
-            }
-        } else {
-            $storeElement = & $take -Cursor $source -Element 'CertificateStore' -Space $space.Tls
-            $store = & $open -Element $storeElement
-            $simple = & $flagOf -Cursor $store -Element 'SimpleCertSelection' -Space $space.Tls
-            & $end -Cursor $store
-        }
-
-        & $end -Cursor $source
-        $validation = & $validationOf -Cursor $body -Space $space.Tls
-        $different = & $flagOf -Cursor $body -Element 'DifferentUsername' -Space $space.Tls
-        $perform = & $flagOf -Cursor $body -Element 'PerformServerValidation' -Space $space.Tls2
-        $accept = & $flagOf -Cursor $body -Element 'AcceptServerName' -Space $space.Tls2
-        $extensionElement = & $take -Cursor $body -Element 'TLSExtensions' -Space $space.Tls2 -Optional
-        & $end -Cursor $body
-        $filteringElement = $null
-        $group = $null
-
-        if ($null -ne $extensionElement) {
-            $extensions = & $open -Element $extensionElement
-            $filteringArgs = @{ Element = 'FilteringInfo'; Space = $space.Tls3; Optional = $true }
-            $filteringElement = & $take -Cursor $extensions @filteringArgs
-            $groupArgs = @{ Element = 'GroupSmartCardCerts'; Space = $space.Tls2; Optional = $true }
-            $group = & $flagOf -Cursor $extensions @groupArgs
-            & $end -Cursor $extensions
-
-            if ($null -eq $filteringElement -and $null -eq $group) {
-                & $refuseHeld -Code 'wired.certificate' 'has an empty TLSExtensions, which no probe captured'
-            }
-        }
-
-        if (($null -ne $smartCard) -ne ($null -ne $group)) {
-            $groupHow = if ($null -eq $group) { 'missing for' } else { 'with' }
-            $sourceWhat = if ($null -eq $smartCard) { 'certificate store' } else { 'smart card' }
-            & $refuseHeld -Code 'wired.certificate' ('has GroupSmartCardCerts ' + $groupHow + ' a ' + $sourceWhat +
-                ', which no probe captured')
-        }
-
-        if ($null -ne $group) {
-            $simple = $group
-        }
-
-        if (-not $perform) {
-            & $refuseHeld -Code 'wired.certificate' (
-                'has PerformServerValidation false under smartCardOrOtherCertificate, ' +
-                'which no probe captured; GPOHammer refuses it until one does')
-        }
-
-        $selection = 'off'
-
-        if ($null -ne $filteringElement) {
-            if ($simple) {
-                & $refuseHeld -Code 'wired.certificate' (
-                    'has FilteringInfo with simple certificate selection on, which no probe ' +
-                    'captured')
-            }
-
-            $filtering = & $open -Element $filteringElement
-            $allArgs = @{ Element = 'AllPurposeEnabled'; Space = $space.Tls3; Optional = $true }
-            $allPurpose = & $flagOf -Cursor $filtering @allArgs
-
-            if ($allPurpose -eq $false) {
-                & $refuseHeld -Code 'wired.certificate' 'has AllPurposeEnabled false, which no probe captured'
-            }
-
-            $hashElement = & $take -Cursor $filtering -Element 'CAHashList' -Space $space.Tls3 -Optional
-            $issuers = 'none'
-
-            if ($null -ne $hashElement) {
-                $hash = & $open -Element $hashElement -Allowed @('Enabled')
-                $hashes = & $thumbprintsOf -Cursor $hash -Element 'IssuerHash' -Space $space.Tls3
-                & $end -Cursor $hash
-
-                if ($hash.Attribute.ContainsKey('Enabled')) {
-                    if ($hash.Attribute['Enabled'] -cne 'true' -or $hashes.Count -eq 0) {
-                        & $refuseHeld -Code 'wired.certificate' (
-                            "has CAHashList Enabled '$($hash.Attribute['Enabled'])' holding " +
-                            "$($hashes.Count) issuers, which no probe captured")
-                    }
-
-                    $issuers = $hashes
-                } else {
-                    $Leftover.Add($script:WiredPolicyIssuerReason)
-                }
-            }
-
-            $usage = [ordered]@{ allPurpose = $allPurpose -eq $true }
-
-            $usagePair = @(
-                @('ClientAuthEKUList', 'clientAuthentication'),
-                @('AnyPurposeEKUList', 'anyPurpose'))
-
-            foreach ($pair in $usagePair) {
-                $listElement = & $take -Cursor $filtering -Element $pair[0] -Space $space.Tls3 -Optional
-                $usage[$pair[1]] = $null -ne $listElement
-
-                if ($null -ne $listElement) {
-                    $usageList = & $open -Element $listElement -Allowed @('Enabled')
-
-                    if ($usageList.Item.Count -gt 0) {
-                        & $refuseHeld -Code 'wired.certificate' (
-                            "has entries in $($pair[0]); an EKU list entry is not built")
-                    }
-
-                    if ($usageList.Attribute['Enabled'] -cne 'true') {
-                        & $refuseHeld -Code 'wired.certificate' (
-                            "has $($pair[0]) without Enabled true, which no probe captured")
-                    }
-                }
-            }
-
-            & $end -Cursor $filtering
-
-            if ($issuers -is [string] -and -not ($usage.Values -contains $true)) {
-                & $refuseHeld -Code 'wired.certificate' (
-                    'has FilteringInfo with nothing selected, which no probe captured')
-            }
-
-            $selection = [ordered]@{ certificateIssuers = $issuers; extendedKeyUsage = $usage }
-        }
-
-        $method = [ordered]@{
-            use                                 = if ($null -ne $smartCard) {
-                'smartCard'
-            } else {
-                'certificateOnThisComputer'
-            }
-            simpleCertificateSelection          = $simple
-            certificateSelection                = $selection
-            verifyServerCertificate             = $true
-            connectToTheseServers               = if ($accept) { $validation.Names } else { 'none' }
-            trustedRootCertificationAuthorities = $validation.Root
-            dontPromptUserToAuthorizeNewServers = $validation.Prompt
-            useDifferentUserName                = $different
-        }
+        $method = & $script:WiredPolicyCertificateOf -Body $body -Leftover $Leftover
         $methodWord = 'smartCardOrOtherCertificate'
     }
 
-    if ($perform -and $accept -eq ($validation.Names -ceq '')) {
+    if ($peap -and $perform -and $accept -eq ($validation.Names -ceq '')) {
         $namesHeld = if ($accept) { 'no server names' } else { "server names '$($validation.Names)'" }
         & $refuseHeld -Code 'wired.certificate' (
             "has AcceptServerName $("$accept".ToLowerInvariant()) with $namesHeld, which no " +
             'probe captured')
     }
 
-    if (-not $perform -and $accept) {
+    if ($peap -and -not $perform -and $accept) {
         & $refuseHeld -Code 'wired.certificate' ('has AcceptServerName true with PerformServerValidation false, ' +
             'which no probe captured')
     }
@@ -1301,6 +1371,99 @@ $script:WiredPolicyDeclaredOffOr = {
     $Value -is [string] -and $Value -ceq $Off
 }
 
+# The EAP-TLS method of a declared ieee8021x block as its Word: the main method, or the one inside PEAP
+# (decision 612 item 2). Refusals through the caller's $refuseDeclared.
+$script:WiredPolicyCertificateDeclared = {
+    [CmdletBinding()]
+    param ([object]$Certificate, [string]$CertificateWhere)
+
+    $map = [System.Collections.IDictionary]
+    $fieldsOf = $script:WiredPolicyDeclaredFields
+    $switchOf = $script:WiredPolicyDeclaredSwitch
+    $wordOf = $script:WiredPolicyDeclaredWord
+    $textOf = $script:WiredPolicyDeclaredText
+    $thumbprintsOf = $script:WiredPolicyDeclaredThumbprints
+    $offOr = $script:WiredPolicyDeclaredOffOr
+    $methodDeclared = $Certificate
+    $methodWhere = $CertificateWhere
+    $verifyField = @('connectToTheseServers', 'trustedRootCertificationAuthorities')
+    $methodArgs = @{ Block = $methodDeclared; Where = $methodWhere }
+    $verify = if ($methodDeclared -is $map) { $methodDeclared['verifyServerCertificate'] } else { $null }
+
+    $tlsField = @('use', 'simpleCertificateSelection', 'certificateSelection', 'verifyServerCertificate')
+
+    if ($verify -isnot [bool] -or $verify) {
+        $tlsField += $verifyField
+    }
+
+    $tlsField += @('dontPromptUserToAuthorizeNewServers', 'useDifferentUserName')
+    & $fieldsOf @methodArgs -Field $tlsField -What 'smartCardOrOtherCertificate'
+    $method = [ordered]@{
+        use                        = & $wordOf @methodArgs -Field 'use' -Allowed (
+            @('smartCard', 'certificateOnThisComputer'))
+        simpleCertificateSelection = & $switchOf @methodArgs -Field 'simpleCertificateSelection'
+        certificateSelection       = 'off'
+    }
+    $selectionDeclared = $methodDeclared['certificateSelection']
+
+    if (-not (& $offOr -Value $selectionDeclared -Off 'off')) {
+        $selectionWhere = "$methodWhere.certificateSelection"
+
+        if ($method.simpleCertificateSelection) {
+            & $refuseDeclared -Where $selectionWhere -Problem ('is declared with ' +
+                'simpleCertificateSelection true, which no probe captured; write off')
+        }
+
+        $selectionField = @('certificateIssuers', 'extendedKeyUsage')
+        $selectionArgs = @{ Block = $selectionDeclared; Where = $selectionWhere }
+        & $fieldsOf @selectionArgs -Field $selectionField -What 'certificateSelection, or off'
+        $issuers = if (& $offOr -Value $selectionDeclared['certificateIssuers'] -Off 'none') {
+            'none'
+        } else {
+            & $thumbprintsOf @selectionArgs -Field 'certificateIssuers'
+        }
+
+        if ($issuers -isnot [string] -and @($issuers).Count -eq 0) {
+            & $refuseDeclared -Where "$selectionWhere.certificateIssuers" -Problem (
+                'is an empty list; write none for none')
+        }
+
+        $usageWhere = "$selectionWhere.extendedKeyUsage"
+        $usageArgs = @{ Block = $selectionDeclared['extendedKeyUsage']; Where = $usageWhere }
+        $usageField = @('allPurpose', 'clientAuthentication', 'anyPurpose')
+        & $fieldsOf @usageArgs -Field $usageField -What 'extendedKeyUsage'
+        $usage = [ordered]@{}
+
+        foreach ($field in $usageField) {
+            $usage[$field] = & $switchOf @usageArgs -Field $field
+        }
+
+        if ($issuers -is [string] -and -not ($usage.Values -contains $true)) {
+            & $refuseDeclared -Where $selectionWhere -Problem ('selects nothing, which no probe ' +
+                'captured; write off')
+        }
+
+        $method.certificateSelection = [ordered]@{
+            certificateIssuers = $issuers
+            extendedKeyUsage   = $usage
+        }
+    }
+
+    $method.verifyServerCertificate = & $switchOf @methodArgs -Field 'verifyServerCertificate'
+
+    if ($method.verifyServerCertificate) {
+        $method.connectToTheseServers = & $textOf @methodArgs -Field 'connectToTheseServers'
+        $method.trustedRootCertificationAuthorities = & $thumbprintsOf @methodArgs -Field (
+            'trustedRootCertificationAuthorities')
+    }
+
+    foreach ($field in 'dontPromptUserToAuthorizeNewServers', 'useDifferentUserName') {
+        $method[$field] = & $switchOf @methodArgs -Field $field
+    }
+
+    $method
+}
+
 # A declared ieee8021x mapping as its Word, wired's or a wireless profile's (PRD-0026 build choice
 # 5): wireless has no eapolStartMessage in advanced8021x (wireless probe 7). Refusals through the
 # caller's $refuseDeclared.
@@ -1428,22 +1591,42 @@ $script:WiredPolicyOneXDeclared = {
 
         $innerWhere = "$methodWhere.authenticationMethod"
         $innerDeclared = $methodDeclared['authenticationMethod']
+        $innerChosen = @(if ($innerDeclared -is $map) {
+                @('securedPassword', 'smartCardOrOtherCertificate') |
+                    Where-Object -FilterScript { $innerDeclared.Contains($_) }
+            })
 
-        if ($innerDeclared -is $map -and -not $innerDeclared.Contains('securedPassword')) {
-            $problem = 'is not securedPassword; EAP-MSCHAP v2 is the only inner method built'
+        if ($innerDeclared -is $map -and $innerChosen.Count -ne 1) {
+            $problem = if ($innerChosen.Count -eq 0) {
+                'declares no inner method; declare one of securedPassword and smartCardOrOtherCertificate'
+            } else {
+                'declares both inner methods; declare one of securedPassword and smartCardOrOtherCertificate'
+            }
             & $refuseDeclared -Where $innerWhere -Problem $problem
         }
 
-        & $fieldsOf -Block $innerDeclared -Where $innerWhere -Field @('securedPassword') -What (
+        & $fieldsOf -Block $innerDeclared -Where $innerWhere -Field $innerChosen -What (
             'authenticationMethod')
-        $passwordArgs = @{
-            Block = $innerDeclared['securedPassword']
-            Where = "$innerWhere.securedPassword"
-        }
-        & $fieldsOf @passwordArgs -Field @('useWindowsLogonCredentials') -What 'securedPassword'
-        $logon = & $switchOf @passwordArgs -Field 'useWindowsLogonCredentials'
-        $method.authenticationMethod = [ordered]@{
-            securedPassword = [ordered]@{ useWindowsLogonCredentials = $logon }
+
+        if ($innerChosen[0] -ceq 'smartCardOrOtherCertificate') {
+            $certificateWhere = "$innerWhere.smartCardOrOtherCertificate"
+            $certificateArgs = @{
+                Certificate      = $innerDeclared['smartCardOrOtherCertificate']
+                CertificateWhere = $certificateWhere
+            }
+            $method.authenticationMethod = [ordered]@{
+                smartCardOrOtherCertificate = & $script:WiredPolicyCertificateDeclared @certificateArgs
+            }
+        } else {
+            $passwordArgs = @{
+                Block = $innerDeclared['securedPassword']
+                Where = "$innerWhere.securedPassword"
+            }
+            & $fieldsOf @passwordArgs -Field @('useWindowsLogonCredentials') -What 'securedPassword'
+            $logon = & $switchOf @passwordArgs -Field 'useWindowsLogonCredentials'
+            $method.authenticationMethod = [ordered]@{
+                securedPassword = [ordered]@{ useWindowsLogonCredentials = $logon }
+            }
         }
 
         foreach ($field in 'enableFastReconnect', 'disconnectIfNoCryptobinding') {
@@ -1452,75 +1635,8 @@ $script:WiredPolicyOneXDeclared = {
 
         $method.identityPrivacy = & $textOf @methodArgs -Field 'identityPrivacy'
     } else {
-        $tlsField = @('use', 'simpleCertificateSelection', 'certificateSelection',
-            'verifyServerCertificate') + $verifyField + @('dontPromptUserToAuthorizeNewServers',
-            'useDifferentUserName')
-        & $fieldsOf @methodArgs -Field $tlsField -What 'smartCardOrOtherCertificate'
-        $method = [ordered]@{
-            use                        = & $wordOf @methodArgs -Field 'use' -Allowed (
-                @('smartCard', 'certificateOnThisComputer'))
-            simpleCertificateSelection = & $switchOf @methodArgs -Field 'simpleCertificateSelection'
-            certificateSelection       = 'off'
-        }
-        $selectionDeclared = $methodDeclared['certificateSelection']
-
-        if (-not (& $offOr -Value $selectionDeclared -Off 'off')) {
-            $selectionWhere = "$methodWhere.certificateSelection"
-
-            if ($method.simpleCertificateSelection) {
-                & $refuseDeclared -Where $selectionWhere -Problem ('is declared with ' +
-                    'simpleCertificateSelection true, which no probe captured; write off')
-            }
-
-            $selectionField = @('certificateIssuers', 'extendedKeyUsage')
-            $selectionArgs = @{ Block = $selectionDeclared; Where = $selectionWhere }
-            & $fieldsOf @selectionArgs -Field $selectionField -What 'certificateSelection, or off'
-            $issuers = if (& $offOr -Value $selectionDeclared['certificateIssuers'] -Off 'none') {
-                'none'
-            } else {
-                & $thumbprintsOf @selectionArgs -Field 'certificateIssuers'
-            }
-
-            if ($issuers -isnot [string] -and @($issuers).Count -eq 0) {
-                & $refuseDeclared -Where "$selectionWhere.certificateIssuers" -Problem (
-                    'is an empty list; write none for none')
-            }
-
-            $usageWhere = "$selectionWhere.extendedKeyUsage"
-            $usageArgs = @{ Block = $selectionDeclared['extendedKeyUsage']; Where = $usageWhere }
-            $usageField = @('allPurpose', 'clientAuthentication', 'anyPurpose')
-            & $fieldsOf @usageArgs -Field $usageField -What 'extendedKeyUsage'
-            $usage = [ordered]@{}
-
-            foreach ($field in $usageField) {
-                $usage[$field] = & $switchOf @usageArgs -Field $field
-            }
-
-            if ($issuers -is [string] -and -not ($usage.Values -contains $true)) {
-                & $refuseDeclared -Where $selectionWhere -Problem ('selects nothing, which no probe ' +
-                    'captured; write off')
-            }
-
-            $method.certificateSelection = [ordered]@{
-                certificateIssuers = $issuers
-                extendedKeyUsage   = $usage
-            }
-        }
-
-        if (-not (& $switchOf @methodArgs -Field 'verifyServerCertificate')) {
-            $problem = 'is false, which no probe captured for smartCardOrOtherCertificate; ' +
-            'GPOHammer refuses it until one does'
-            & $refuseDeclared -Where "$methodWhere.verifyServerCertificate" -Problem $problem
-        }
-
-        $method.verifyServerCertificate = $true
-        $method.connectToTheseServers = & $textOf @methodArgs -Field 'connectToTheseServers'
-        $method.trustedRootCertificationAuthorities = & $thumbprintsOf @methodArgs -Field (
-            'trustedRootCertificationAuthorities')
-
-        foreach ($field in 'dontPromptUserToAuthorizeNewServers', 'useDifferentUserName') {
-            $method[$field] = & $switchOf @methodArgs -Field $field
-        }
+        $method = & $script:WiredPolicyCertificateDeclared -Certificate $methodDeclared -CertificateWhere (
+            $methodWhere)
     }
 
     $ieee[$methodWord] = $method
@@ -1545,9 +1661,9 @@ function New-WiredPolicy {
             (decision 311); anything under useWindowsWiredAutoConfig false (decision 309 item 4);
             singleSignOn under computerOnly or guest (probe 7); both or neither EAP method, a PEAP
             inner method but securedPassword (decision 305); a thumbprint that is not 40 upper-case
-            hex digits, or one twice; and what no probe captured: smartCardOrOtherCertificate with
-            verifyServerCertificate false, certificateSelection with simpleCertificateSelection, or
-            with nothing selected.
+            hex digits, or one twice; server names or roots declared under verifyServerCertificate
+            false; and what no probe captured: certificateSelection with simpleCertificateSelection,
+            or with nothing selected.
 
         .PARAMETER Declaration
             The definition's computer.wiredPolicy, a dictionary.

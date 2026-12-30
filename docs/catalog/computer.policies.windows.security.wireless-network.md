@@ -621,13 +621,144 @@ Search words: prompt user, authorize new servers.
 
 `profiles[*].ieee8021x.peap.authenticationMethod`: a block of keys; required.
 
-The method PEAP runs inside its tunnel. Only Secured password (EAP-MSCHAP v2) is supported.
+The method PEAP runs inside its tunnel: declare securedPassword (EAP-MSCHAP v2) or smartCardOrOtherCertificate (EAP-TLS), never both.
+
+### Smart Card or other certificate
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate`: a block of keys; optional.
+
+EAP-TLS inside PEAP, with the same fields as the main smartCardOrOtherCertificate method.
+
+If left out: EAP-TLS is not the inner method; securedPassword is declared instead.
+
+Search words: PEAP inner certificate, EAP-TLS inside PEAP.
+
+### Use my smart card or a certificate on this computer
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.use`: one of the values below; required.
+
+Where the client's certificate comes from.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `smartCard` | Use my smart card | The certificate is on the user's smart card. |
+| `certificateOnThisComputer` | Use a certificate on this computer | The certificate is in the computer's certificate store. |
+
+Search words: certificate store, client certificate.
+
+### Use simple certificate selection (Recommended)
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.simpleCertificateSelection`: true or false; required.
+
+True ticks Use simple certificate selection. GPMC has one box for both sources.
+
+Search words: automatic certificate selection.
+
+### Advanced (Configure Certificate Selection)
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection`: one of the values below or a block of keys; required.
+
+The Advanced dialog, which narrows the certificates offered by issuer and by Extended Key Usage. The word off leaves it untouched. Declaring it with simpleCertificateSelection true is refused, and so is turning on neither issuers nor any usage.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `off` | Untouched | No certificate selection is configured. |
+
+Search words: certificate filtering, EKU, issuer.
+
+### Certificate Issuer
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection.certificateIssuers`: one of the values below or a list, no repeats; required.
+
+The root certification authorities whose certificates are offered, by SHA-1 thumbprint. The word none leaves Certificate Issuer unticked; an empty list is refused.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `none` | Unticked | Certificate Issuer is not ticked. |
+
+Search words: issuing CA, root CA filter.
+
+### Extended Key Usage (EKU)
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection.extendedKeyUsage`: a block of keys; required.
+
+Which Extended Key Usage boxes are ticked. Only the boxes are declared; EKU entries added to a box's list are refused.
+
+### All Purpose
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection.extendedKeyUsage.allPurpose`: true or false; required.
+
+True ticks All Purpose.
+
+Search words: EKU all purpose.
+
+### Client Authentication and the following EKUs
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection.extendedKeyUsage.clientAuthentication`: true or false; required.
+
+True ticks Client Authentication.
+
+Search words: EKU client authentication.
+
+### AnyPurpose and the following EKUs
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.certificateSelection.extendedKeyUsage.anyPurpose`: true or false; required.
+
+True ticks AnyPurpose.
+
+Search words: EKU any purpose.
+
+### Verify the server's identity by validating the certificate
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.verifyServerCertificate`: true or false; required.
+
+True checks the authentication server's certificate. When false, connectToTheseServers and trustedRootCertificationAuthorities are not declared, and apply removes any held.
+
+Search words: server certificate validation, RADIUS certificate.
+
+### Connect to these servers
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.connectToTheseServers`: text, at least 1 character; optional.
+
+The authentication servers to accept, as typed in GPMC: names separated by semicolons. The word none leaves Connect to these servers unticked.
+
+If left out: Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.
+
+Search words: RADIUS server names, server name pinning.
+
+### Trusted Root Certification Authorities
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.trustedRootCertificationAuthorities`: a list, no repeats; optional.
+
+The root certification authorities the server's certificate must chain to, by SHA-1 thumbprint. An empty list ticks none.
+
+If left out: Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.
+
+Search words: trusted root CA, root certificate, thumbprint.
+
+### Don't prompt user to authorize new servers or trusted certification authorities
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.dontPromptUserToAuthorizeNewServers`: true or false; required.
+
+True stops the computer asking the user to authorize a new server or trusted CA.
+
+Search words: prompt user, authorize new servers.
+
+### Use a different user name for the connection
+
+`profiles[*].ieee8021x.peap.authenticationMethod.smartCardOrOtherCertificate.useDifferentUserName`: true or false; required.
+
+True ticks Use a different user name for the connection.
+
+Search words: alternate user name, different username.
 
 ### Secured password (EAP-MSCHAP v2)
 
-`profiles[*].ieee8021x.peap.authenticationMethod.securedPassword`: a block of keys; required.
+`profiles[*].ieee8021x.peap.authenticationMethod.securedPassword`: a block of keys; optional.
 
 EAP-MSCHAP v2, the user's password.
+
+If left out: EAP-MSCHAP v2 is not the inner method; smartCardOrOtherCertificate is declared instead.
 
 ### Automatically use my Windows logon name and password
 
@@ -750,7 +881,7 @@ Search words: EKU any purpose.
 
 `profiles[*].ieee8021x.smartCardOrOtherCertificate.verifyServerCertificate`: true or false; required.
 
-True checks the authentication server's certificate. Only true is supported here: false is refused.
+True checks the authentication server's certificate. When false, connectToTheseServers and trustedRootCertificationAuthorities are not declared, and apply removes any held.
 
 Search words: server certificate validation, RADIUS certificate.
 
@@ -760,7 +891,7 @@ Search words: server certificate validation, RADIUS certificate.
 
 The authentication servers to accept, as typed in GPMC: names separated by semicolons. The word none leaves Connect to these servers unticked.
 
-If left out: Refused: every field of smartCardOrOtherCertificate is declared.
+If left out: Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.
 
 Search words: RADIUS server names, server name pinning.
 
@@ -770,7 +901,7 @@ Search words: RADIUS server names, server name pinning.
 
 The root certification authorities the server's certificate must chain to, by SHA-1 thumbprint. An empty list ticks none.
 
-If left out: Refused: every field of smartCardOrOtherCertificate is declared.
+If left out: Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.
 
 Search words: trusted root CA, root certificate, thumbprint.
 

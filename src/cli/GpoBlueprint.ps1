@@ -38,9 +38,9 @@ $script:BlueprintExportHint = @{
 # One file the export result lists, as the import result lists one.
 $script:BlueprintExportFile = {
     [CmdletBinding()]
-    param ([string]$Path, [string]$Kind)
+    param ([string]$Path, [string]$Kind, [string]$Action = 'Written')
 
-    [pscustomobject]@{ PSTypeName = 'GpoHammer.ImportFile'; Path = $Path; Kind = $Kind; Action = 'Written' }
+    [pscustomobject]@{ PSTypeName = 'GpoHammer.ImportFile'; Path = $Path; Kind = $Kind; Action = $Action }
 }
 
 # Every principal a definition holds, { sid, name } or a bare { name }, in the order written.
@@ -70,7 +70,8 @@ $script:BlueprintExportPrincipal = {
 # '<file> line N' (decision 350).
 $script:BlueprintExportUse = {
     [CmdletBinding()]
-    param ([System.Collections.IDictionary]$Content, [System.Collections.IDictionary]$ScriptFile)
+    param ([System.Collections.IDictionary]$Content, [System.Collections.IDictionary]$ScriptFile,
+        [System.Collections.IDictionary]$ScriptFolder = @{})
 
     $uses = [ordered]@{}
 
@@ -98,7 +99,54 @@ $script:BlueprintExportUse = {
         }
     }
 
+    # Decision 628: a text file in a script folder, '<folder>/<path> line N'; a binary holds none.
+    foreach ($folderPair in $ScriptFolder.GetEnumerator()) {
+        foreach ($pair in $folderPair.Value.GetEnumerator()) {
+            if (& $script:BlueprintScriptBinary -Byte ([byte[]]$pair.Value)) {
+                continue
+            }
+
+            $shown = "$($folderPair.Key)/$(([string]$pair.Key).Replace('\', '/'))"
+
+            foreach ($use in @(& $script:GpoBlueprintScriptUse -Byte $pair.Value)) {
+                if (-not $uses.Contains($use.Name)) {
+                    $uses[$use.Name] = [System.Collections.Generic.List[string]]::new()
+                }
+
+                $uses[$use.Name].Add("$shown line $($use.Line)")
+            }
+        }
+    }
+
     $uses
+}
+
+
+# The distinct ADMX file base names a definition's policies name, both sides, ignoring case, in order
+# of first use (decision 591 item 3). Any entry with a policy key names a file, raw-fallback ones too.
+$script:BlueprintExportAdmxName = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Content)
+
+    $seenName = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($side in 'computer', 'user') {
+        if ($Content.Contains($side) -and $Content[$side] -is [System.Collections.IDictionary]) {
+            $sideContent = $Content[$side]
+
+            if ($sideContent.Contains('policies')) {
+                foreach ($entry in @($sideContent['policies'])) {
+                    if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('policy')) {
+                        $base = ([string]$entry['policy']).Split(':')[0]
+
+                        if ($base.Length -gt 0 -and $seenName.Add($base)) {
+                            $base
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 
@@ -115,7 +163,11 @@ function Export-GpoBlueprint {
             Files, one GpoHammer.ImportFile (Path, Kind, Action Written) for the blueprint (Kind
             gpo-blueprint), then each certificate file written beside it (Kind certificate) in
             header order, then each script file the definition names (Kind script), its domain names
-            replaced by placeholders; Placeholders, one GpoHammer.BlueprintPlaceholder
+            replaced by placeholders, then each file of each script folder an entry names (Kind
+            script), written in a folder of that name beside the blueprint, then with -Update each
+            file such a folder held before and no longer holds (Kind script, Action Removed), then
+            each file written into extra-admx (Kind admx or adml);
+            Placeholders, one GpoHammer.BlueprintPlaceholder
             (Name, Value, Location) per header entry in its order, Location each use as the admin
             reads it ('<file> line N' in a script); Added and Removed, with -Update, the
             placeholders the earlier blueprint did not hold and those it held that are gone (their
@@ -148,6 +200,12 @@ function Export-GpoBlueprint {
             name, and so the default file name, is the one import gives the GPO's display name.
             Import's refusal is the export's.
 
+            When the definition holds ADMX policies, the ADMX files they name that a clean Windows
+            install lacks, with their en-US ADML files and the files those use (Set-ExtraAdmx), are
+            copied from the domain's central store on the PDC emulator into <Destination>/extra-admx,
+            beside the blueprint, so a lab without the store can import it. A file already there with
+            the same bytes is left and not listed. A refusal of that copy is the export's refusal.
+
             -NoWmiFilter and -NoPermission leave the definition's WMI filter or its whole permissions
             block out of the blueprint, on either form.
 
@@ -159,7 +217,8 @@ function Export-GpoBlueprint {
 
             With -Redact, the header holds hints (<group>, <user>, <computer>, <value>, and
             { file: <file> } for a certificate), the GPO's name is <name> and the WMI filter's
-            <wmi filter>; no certificate file is written (script files are, rewritten as ever), and
+            <wmi filter>; no certificate file is written (script files are, rewritten as ever, and a
+            binary file in a script folder is copied unchanged), and
             a value placeholder used only in
             those names goes with them. The real values go to the information stream, one record
             each, and the result holds the hints (items 12, 26.8 and 26.9).
@@ -200,7 +259,8 @@ function Export-GpoBlueprint {
 
         .PARAMETER Update
             Rewrite the blueprint an earlier export wrote, keeping each placeholder's name and
-            description where the same account, value or certificate is still used.
+            description where the same account, value or certificate is still used. Each script
+            folder the definition names is replaced whole: a file it no longer holds is removed.
 
         .PARAMETER Redact
             Write hints instead of real values.
@@ -211,8 +271,8 @@ function Export-GpoBlueprint {
             may want to hide.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN); an export with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain
@@ -318,7 +378,7 @@ function Export-GpoBlueprint {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -386,17 +446,7 @@ function Export-GpoBlueprint {
             $dcFile = if ($direct) { '' } else { [System.IO.Path]::Combine($full, $script:SettingsFileLeaf) }
             # The domain setting (decision 521): a repo's settings file that names a domain, names this run's.
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
             $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
@@ -448,6 +498,7 @@ function Export-GpoBlueprint {
             }
 
             $convertArgs = @{ Content = $content; ScriptFile = $set.ScriptFile }
+            $convertArgs.ScriptFolder = $set.ScriptFolder
 
             if ($content.Contains('wmiFilter')) {
                 $convertArgs.WmiFilter = $set.WmiFilter[[string]$content['wmiFilter']].Content
@@ -548,6 +599,7 @@ function Export-GpoBlueprint {
                         }
                     }
                     $earlier.ScriptFile.Keys
+                    $earlier.ScriptFolder.Keys
                 )
             }
 
@@ -564,7 +616,12 @@ function Export-GpoBlueprint {
                 }
             }
 
-            $uses = & $script:BlueprintExportUse -Content $body -ScriptFile $blueprint.ScriptFile
+            $useArgs = @{
+                Content      = $body
+                ScriptFile   = $blueprint.ScriptFile
+                ScriptFolder = $blueprint.ScriptFolder
+            }
+            $uses = & $script:BlueprintExportUse @useArgs
             $header = [ordered]@{}
             $certificates = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoreCase)
 
@@ -651,8 +708,24 @@ function Export-GpoBlueprint {
                 Content         = $body
                 CertificateFile = $certificates
                 ScriptFile      = $blueprint.ScriptFile
+                ScriptFolder    = $blueprint.ScriptFolder
                 Replace         = $replace
             }
+
+            # Decision 591 item 3: the ADMX files the definition needs, copied before anything is written,
+            # so a refusal leaves no blueprint.
+            $admxName = [string[]]@(& $script:BlueprintExportAdmxName -Content $content)
+            $extraFiles = [object[]]@()
+
+            if ($admxName.Count -gt 0) {
+                $extraArgs = @{
+                    Path   = [System.IO.Path]::Combine($target, 'extra-admx')
+                    Source = & $script:CentralStoreCopySysvol -Server $pdc.Name -DnsRoot $pdc.Domain
+                    Name   = $admxName
+                }
+                $extraFiles = [object[]]@(Set-ExtraAdmx @extraArgs -Confirm:$false)
+            }
+
             $null = Set-GpoBlueprint @setArgs -Confirm:$false
 
             $certificateNames = [string[]]@($certificates.Keys)
@@ -668,6 +741,43 @@ function Export-GpoBlueprint {
                     $scriptPath = Join-Path -Path $target -ChildPath $scriptName
                     & $script:BlueprintExportFile -Path $scriptPath -Kind 'script'
                 }
+
+                # Decision 628: one row per file of each script folder, as written beside the blueprint.
+                foreach ($folderName in @($blueprint.ScriptFolder.Keys)) {
+                    $treePath = Join-Path -Path $target -ChildPath $folderName
+
+                    foreach ($inner in @($blueprint.ScriptFolder[$folderName].Keys)) {
+                        $innerPath = Join-Path -Path $treePath -ChildPath $inner
+                        & $script:BlueprintExportFile -Path $innerPath -Kind 'script'
+                    }
+                }
+
+                # Decision 629: with -Update, each file the earlier folder held and the new one does not.
+                if ($null -ne $earlier) {
+                    foreach ($pair in $earlier.ScriptFolder.GetEnumerator()) {
+                        $newTree = $null
+
+                        foreach ($folderName in @($blueprint.ScriptFolder.Keys)) {
+                            if ([string]::Equals($folderName, $pair.Key, 'OrdinalIgnoreCase')) {
+                                $newTree = $blueprint.ScriptFolder[$folderName]
+                            }
+                        }
+
+                        if ($null -ne $newTree) {
+                            $kept = [System.Collections.Generic.HashSet[string]]::new([string[]]@($newTree.Keys),
+                                [System.StringComparer]::OrdinalIgnoreCase)
+                            $treePath = Join-Path -Path $target -ChildPath $pair.Key
+
+                            foreach ($inner in @($pair.Value.Keys | Where-Object -FilterScript {
+                                        -not $kept.Contains($_) })) {
+                                $innerPath = Join-Path -Path $treePath -ChildPath $inner
+                                & $script:BlueprintExportFile -Path $innerPath -Kind 'script' -Action 'Removed'
+                            }
+                        }
+                    }
+                }
+
+                $extraFiles
             )
         } catch [GpoHammerException] {
             $refusal = New-RefusalRecord -Exception $_.Exception
@@ -1132,7 +1242,10 @@ function Import-GpoBlueprint {
             from the PDC emulator's, and each script file beside the blueprint
             filled the same way and stored as Import-DeclarationSet stores one, a file of the same
             bytes in policy/scripts/ reused, else the first free <name>-<n> taken and the entries
-            renamed; maps it against the domain's
+            renamed. Each script folder beside the blueprint has its text files filled and its
+            binary files copied unchanged, and is stored as a folder of policy/scripts/: one holding
+            the same files is reused, else the first free <name>-<n> is taken and the entries
+            renamed. It maps it against the domain's
             central store as plan does (ConvertFrom-GpoDefinition), and writes it with
             Set-DeclarationSet -Existing, which stages the write and reads the repo back.
 
@@ -1213,8 +1326,8 @@ function Import-GpoBlueprint {
             definition gets those New-GPO gives a GPO.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN); an import with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain
@@ -1303,7 +1416,7 @@ function Import-GpoBlueprint {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -1374,17 +1487,7 @@ function Import-GpoBlueprint {
             $dcFile = if ($direct) { '' } else { [System.IO.Path]::Combine($full, $script:SettingsFileLeaf) }
             # The domain setting (decision 521): a repo's settings file that names a domain, names this run's.
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
             $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
@@ -1451,7 +1554,12 @@ function Import-GpoBlueprint {
             $set = Get-DeclarationSet -Path $full
             # Decision 353: a blueprint without permissions gives the definition New-GPO's.
             $body = & $script:BlueprintWithNewGpoPermission -Content $given
-            $uses = & $script:BlueprintExportUse -Content $body -ScriptFile $blueprint.ScriptFile
+            $useArgs = @{
+                Content      = $body
+                ScriptFile   = $blueprint.ScriptFile
+                ScriptFolder = $blueprint.ScriptFolder
+            }
+            $uses = & $script:BlueprintExportUse @useArgs
             $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
             $own = $pdc.NetBiosName + '\'
             $hints = [string[]]@($script:BlueprintExportHint.Values)
@@ -1762,6 +1870,7 @@ function Import-GpoBlueprint {
                 DistinguishedName = $pdc.DistinguishedName
             }
             $fromArgs.ScriptFile = $blueprint.ScriptFile
+            $fromArgs.ScriptFolder = $blueprint.ScriptFolder
             $made = ConvertFrom-GpoBlueprint @fromArgs -WellKnownName $nameMap -Domain $target
             $gpoKey = $made.Name
 
@@ -1803,6 +1912,33 @@ function Import-GpoBlueprint {
                 $entry['file'] = $scriptStored[[string]$entry['file']]
             }
 
+            # Decision 628: each script folder filled is stored as import stores one (decision 616 item 3),
+            # reusing a folder of the same tree or taking the first free <name>-<n>; the entries name it.
+            $folderTaken = [System.Collections.Generic.Dictionary[string, object]]::new($ignoreCase)
+            $folderAdded = [System.Collections.Generic.Dictionary[string, object]]::new($ignoreCase)
+            $folderStored = [System.Collections.Generic.Dictionary[string, string]]::new($ignoreCase)
+
+            foreach ($pair in $set.ScriptFolder.GetEnumerator()) {
+                $folderTaken[[string]$pair.Key] = $pair.Value
+            }
+
+            foreach ($pair in $made.ScriptFolder.GetEnumerator()) {
+                $tree = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoreCase)
+
+                foreach ($inner in $pair.Value.GetEnumerator()) {
+                    $tree[[string]$inner.Key] = [byte[]]$inner.Value
+                }
+
+                $folderArgs = @{ Name = [string]$pair.Key; Tree = $tree }
+                $folderArgs.Taken = $folderTaken
+                $folderArgs.Added = $folderAdded
+                $folderStored[[string]$pair.Key] = & $script:ImportContentScriptFolder @folderArgs
+            }
+
+            foreach ($entry in @(& $script:BlueprintScriptFolderEntry -Content $made.Gpo)) {
+                $entry['folder'] = $folderStored[[string]$entry['folder']]
+            }
+
             # Item 27.17: mapped as plan maps it, against the domain's own central store.
             $allFiles = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoreCase)
 
@@ -1817,7 +1953,7 @@ function Import-GpoBlueprint {
             $storePath = '\\{0}\SYSVOL\{1}\Policies\PolicyDefinitions' -f $pdc.Name, $pdc.Domain
             $store = Get-CentralStore -Path $storePath
             $mapArgs = @{ CentralStore = $store; Content = $made.Gpo; CertificateFile = $allFiles }
-            $null = ConvertFrom-GpoDefinition @mapArgs -ScriptFile $scriptTaken
+            $null = ConvertFrom-GpoDefinition @mapArgs -ScriptFile $scriptTaken -ScriptFolder $folderTaken
 
             $ordinal = [System.StringComparer]::Ordinal
             $content = [pscustomobject]@{
@@ -1829,6 +1965,7 @@ function Import-GpoBlueprint {
                 WmiFilterBinding = $set.Bindings.WmiFilter
                 CertificateFile  = $certificates
                 ScriptFile       = $scriptAdded
+                ScriptFolder     = $folderAdded
                 Cleanup          = [System.Collections.Generic.List[object]]::new()
                 Note             = [string[]]@()
             }
@@ -1891,6 +2028,16 @@ function Import-GpoBlueprint {
                     $scriptPath = Join-Path -Path $scriptFolder -ChildPath $scriptName
                     $action = if ($scriptAdded.ContainsKey($scriptName)) { 'Written' } else { 'Reused' }
                     & $script:BlueprintImportFile -Path $scriptPath -Kind 'script' -Action $action
+                }
+
+                foreach ($folderName in @($folderStored.Values | Select-Object -Unique)) {
+                    $treeAction = if ($folderAdded.ContainsKey($folderName)) { 'Written' } else { 'Reused' }
+                    $treePath = Join-Path -Path $scriptFolder -ChildPath $folderName
+
+                    foreach ($inner in @($folderTaken[$folderName].Keys)) {
+                        $innerPath = Join-Path -Path $treePath -ChildPath $inner
+                        & $script:BlueprintImportFile -Path $innerPath -Kind 'script' -Action $treeAction
+                    }
                 }
 
                 if (-not $hadBindings) {

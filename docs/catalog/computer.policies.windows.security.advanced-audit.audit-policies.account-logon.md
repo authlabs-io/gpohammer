@@ -4,7 +4,7 @@
 
 GPMC: Computer Configuration > Policies > Windows Settings > Security Settings > Advanced Audit Policy Configuration > Audit Policies > Account Logon
 
-Account Logon events are logged where the account is checked: on a domain controller for a domain account, on the computer itself for a local account. A subcategory left out is not configured, and a subcategory set to No Auditing cannot be declared (PRD-0020). Every subcategory in all nine categories goes in the one map, auditPolicies.
+Account Logon events are logged where the account is checked: on a domain controller for a domain account, on the computer itself for a local account. A subcategory left out is not configured; one set to noAuditing logs nothing and turns off what a lower-precedence GPO sets. Every subcategory in all nine categories goes in the one map, auditPolicies.
 
 ## Example
 
@@ -31,6 +31,7 @@ Logs each check of an account's credentials (a logon's user name and password), 
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -47,6 +48,7 @@ Logs each Kerberos ticket-granting ticket (TGT) request a domain controller rece
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -63,6 +65,7 @@ Logs each Kerberos service ticket a domain controller issues or refuses for a us
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 
@@ -79,6 +82,7 @@ Logs account logon events no other Account Logon subcategory covers.
 | `success` | Success | Logs attempts that succeed. |
 | `failure` | Failure | Logs attempts that fail. |
 | `successAndFailure` | Success and Failure | Logs every attempt. |
+| `noAuditing` | No Auditing | Logs nothing, and turns off what a lower-precedence GPO sets. |
 
 If left out: Not configured in this GPO; apply removes the subcategory if the GPO holds it.
 

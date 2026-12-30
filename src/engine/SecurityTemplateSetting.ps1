@@ -354,7 +354,7 @@ $script:SettingRead = {
         & $script:SettingRegistry -Line $Line -Category $Category
     } elseif ($name -eq 'Privilege Rights') {
         if ($script:SettingKeys.privilegeRights -notcontains $Line.Key) {
-            $text = "User right '$($Line.Key)' is not one MS-GPSB 2.2.6 lists"
+            $text = "User right '$($Line.Key)' is not one of the 45 GPMC offers"
             throw [GpoHammerException]::new($text, $Category, $script:SettingAdr, 'sec.user-right', $null)
         }
 

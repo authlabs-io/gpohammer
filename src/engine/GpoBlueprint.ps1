@@ -160,6 +160,10 @@ $script:BlueprintPrincipalShape += [string[]]@(foreach ($list in 'inboundRules',
             }
         }
     })
+# A firewall rule's owner (decision 623), one principal.
+$script:BlueprintPrincipalShape += [string[]]@(foreach ($list in 'inboundRules', 'outboundRules') {
+        "computer/firewall/$list/#/owner"
+    })
 # A tunnel authorization list's principals (PRD-0018), for computers and users.
 $script:BlueprintPrincipalShape += [string[]]@(foreach ($tab in 'computers', 'users') {
         foreach ($part in 'authorized', 'exceptions') {
@@ -168,10 +172,14 @@ $script:BlueprintPrincipalShape += [string[]]@(foreach ($tab in 'computers', 'us
     })
 # An AppLocker rule's user (PRD-0023), in each rule collection.
 $script:BlueprintPrincipalShape += [string[]]@(foreach ($word in 'executable', 'windowsInstaller', 'script', 'dll',
-        'packagedApp') {
+        'packagedApp', 'managedInstaller') {
         "computer/applocker/$word/rules/#/user"
     })
 $script:BlueprintCertificateShape = @('computer/certificates/#', 'user/certificates/#')
+# What a certificate entry keeps beside its store and placeholder: an EFS agent's owner and key provider,
+# and the settings of GPMC's Properties dialog (decision 608).
+$script:BlueprintCertificateField = @('owner', 'keyProvider', 'friendlyName', 'description', 'purposes',
+    'evPolicies', 'crossCertificateUrls', 'ocspUrls', 'disableCrl')
 # A custom permission entry: its principal, and its entries written without their trustee (decision
 # 120 item 10), since every entry is the principal's own (ADR-0010 rule 3).
 $script:BlueprintCustomShape = 'permissions/custom/#'
@@ -364,6 +372,29 @@ $script:BlueprintScriptEntry = {
     }
 }
 
+# Each script entry naming a script folder (decision 616), in the order written; a blueprint carries
+# the folder as a plain tree beside it.
+$script:BlueprintScriptFolderEntry = {
+    [CmdletBinding()]
+    param ([System.Collections.IDictionary]$Content)
+
+    foreach ($side in 'computer', 'user') {
+        if ($Content.Contains($side) -and $Content[$side].Contains('scripts')) {
+            foreach ($scriptEvent in $Content[$side]['scripts'].Values) {
+                foreach ($list in $scriptEvent.Values) {
+                    if ($list -is [System.Collections.IList]) {
+                        foreach ($entry in $list) {
+                            if ($entry.Contains('folder')) {
+                                , $entry
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Each stored script's file name the content names, once each, ignoring case, in the order written.
 $script:BlueprintScriptName = {
     [CmdletBinding()]
@@ -418,6 +449,18 @@ $script:BlueprintScriptByte = {
     , [byte[]]($Read.Preamble + $Read.Encoding.GetBytes($Text))
 }
 
+# Whether a file's bytes are binary: they hold a NUL and do not begin with a UTF-16 BOM (a UTF-16
+# text file holds NULs). A binary is copied byte for byte and never searched for placeholders.
+$script:BlueprintScriptBinary = {
+    [CmdletBinding()]
+    param ([byte[]]$Byte)
+
+    $bom = $Byte.Length -ge 2 -and (($Byte[0] -eq 0xFF -and $Byte[1] -eq 0xFE) -or
+        ($Byte[0] -eq 0xFE -and $Byte[1] -eq 0xFF))
+
+    (-not $bom) -and [System.Array]::IndexOf($Byte, [byte]0) -ge 0
+}
+
 # The line a position of a text is on, counted from 1.
 $script:BlueprintLine = {
     [CmdletBinding()]
@@ -436,18 +479,30 @@ $script:BlueprintLine = {
 # body's header; a script that already holds a placeholder's own text is an error.
 $script:BlueprintScriptRewrite = {
     [CmdletBinding()]
-    param ([System.Collections.IDictionary]$ScriptFile, [object]$State)
+    param (
+        [System.Collections.IDictionary]$ScriptFile,
+        [object]$State,
+        # Text before each file's key in an error: a script folder's name and a backslash.
+        [string]$Prefix = '',
+        # A binary file is copied unchanged (a script folder's).
+        [switch]$SkipBinary
+    )
 
     $rewritten = [ordered]@{}
 
     foreach ($pair in $ScriptFile.GetEnumerator()) {
+        if ($SkipBinary -and (& $script:BlueprintScriptBinary -Byte ([byte[]]$pair.Value))) {
+            $rewritten[[string]$pair.Key] = [byte[]]$pair.Value
+            continue
+        }
+
         $read = & $script:BlueprintScriptText -Byte ([byte[]]$pair.Value)
         $held = [regex]::Match($read.Text, $script:BlueprintReferencePattern)
 
         if ($held.Success) {
             $line = & $script:BlueprintLine -Text $read.Text -Index $held.Index
-            $State.Errors.Add("script $($pair.Key) line ${line}: holds '$($held.Value)', which a GPO blueprint" +
-                ' reads as a placeholder')
+            $State.Errors.Add("script $Prefix$($pair.Key) line ${line}: holds '$($held.Value)', which a GPO" +
+                ' blueprint reads as a placeholder')
         } else {
             $text = & $script:BlueprintReplace -Text $read.Text -State $State
             $rewritten[[string]$pair.Key] = & $script:BlueprintScriptByte -Read $read -Text $text
@@ -573,7 +628,7 @@ $script:BlueprintCertificate = {
     $name = & $script:BlueprintPlaceholder -State $State -Prefix 'cert' -Key $thumbprint -Value $header
     $result = [ordered]@{ store = $Entry['store']; placeholder = $name }
 
-    foreach ($field in 'owner', 'keyProvider') {
+    foreach ($field in $script:BlueprintCertificateField) {
         if ($Entry.Contains($field)) {
             $nodeArgs = @{
                 Value    = $Entry[$field]
@@ -746,6 +801,11 @@ function ConvertTo-GpoBlueprint {
             string, sharing the header; every other byte is kept. A script that already holds a
             placeholder's own text, such as ${value01}, is refused with the rest.
 
+            ScriptFolder holds each script folder a definition entry names (folder:), by folder
+            name, then by path inside it. Each file holding no NUL byte, or beginning with a
+            UTF-16 BOM, is rewritten as a script file is; any other is binary and kept byte for
+            byte. A folder an entry names that is not given is refused at once.
+
         .PARAMETER Content
             The GPO definition's content, as Get-Declaration reads it or ConvertTo-GpoDefinition
             builds it.
@@ -753,6 +813,10 @@ function ConvertTo-GpoBlueprint {
         .PARAMETER ScriptFile
             Each stored script file's bytes, by file name, as Get-DeclarationSet reads them; at
             least each one the definition names.
+
+        .PARAMETER ScriptFolder
+            Each script folder's files, by folder name, then by path inside it with backslashes,
+            as Get-GpoBlueprint reads them; at least each folder the definition names.
 
         .PARAMETER Kept
             An earlier blueprint's header, as Get-GpoBlueprint reads it (decision 418): a
@@ -808,6 +872,9 @@ function ConvertTo-GpoBlueprint {
         # Each stored script file's bytes, by file name.
         [System.Collections.IDictionary]$ScriptFile = @{},
 
+        # Each script folder's files, by folder name, then by path inside it.
+        [System.Collections.IDictionary]$ScriptFolder = @{},
+
         # An earlier blueprint's header, whose names are kept for the same values.
         [System.Collections.IDictionary]$Kept = @{}
     )
@@ -849,6 +916,25 @@ function ConvertTo-GpoBlueprint {
             }
 
             $class[[string]$pair.Key] = [string]$pair.Value
+        }
+
+        $givenFolder = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($pair in $ScriptFolder.GetEnumerator()) {
+            $givenFolder[[string]$pair.Key] = $pair.Value
+        }
+
+        $folders = [ordered]@{}
+
+        foreach ($entry in @(& $script:BlueprintScriptFolderEntry -Content $Content)) {
+            $folderName = [string]$entry['folder']
+
+            if (-not $givenFolder.ContainsKey($folderName)) {
+                $text = "GPO definition '$gpoName' names script folder '$folderName', and its files are not given"
+                throw [GpoHammerException]::new($text, 'Precondition', $script:BlueprintAdr)
+            }
+
+            $folders[$folderName] = $givenFolder[$folderName]
         }
 
         $given = [Dictionary[string, byte[]]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -949,6 +1035,16 @@ function ConvertTo-GpoBlueprint {
 
         # After the body, so a value the body and a script share keeps the body's number.
         $rewritten = & $script:BlueprintScriptRewrite -ScriptFile $scripts -State $state
+        $rewrittenFolder = [ordered]@{}
+
+        foreach ($folderPair in $folders.GetEnumerator()) {
+            $rewriteArgs = @{
+                ScriptFile = $folderPair.Value
+                State      = $state
+                Prefix     = "$($folderPair.Key)\"
+            }
+            $rewrittenFolder[[string]$folderPair.Key] = & $script:BlueprintScriptRewrite @rewriteArgs -SkipBinary
+        }
 
         if ($state.Errors.Count -gt 0) {
             $text = "GPO definition '$gpoName' cannot be made a GPO blueprint ($($state.Errors.Count) errors):"
@@ -976,6 +1072,7 @@ function ConvertTo-GpoBlueprint {
             Placeholders = $header
             Content      = $body
             ScriptFile   = $rewritten
+            ScriptFolder = $rewrittenFolder
         }
     }
 }
@@ -1135,7 +1232,7 @@ $script:BlueprintDefinitionCertificate = {
         $result['thumbprint'] = [string]$resolved['thumbprint']
     }
 
-    foreach ($field in 'owner', 'keyProvider') {
+    foreach ($field in $script:BlueprintCertificateField) {
         if ($Entry.Contains($field)) {
             $nodeArgs = @{ Value = $Entry[$field]; Shape = "$Shape/$field"; State = $State }
             $result[$field] = & $script:BlueprintDefinitionNode @nodeArgs
@@ -1235,7 +1332,9 @@ function ConvertFrom-GpoBlueprint {
               - a custom permission entry's principal is resolved as above, and its SID becomes
                 each entry's trustee (decision 120 item 10).
             ScriptFile holds each script file given, its placeholders filled as in a string and
-            every other byte kept, any other '${' included (decision 350).
+            every other byte kept, any other '${' included (decision 350). ScriptFolder holds each
+            script folder's files, by folder name, then by path inside it: each text file filled
+            the same way, each binary (a NUL byte, no UTF-16 BOM) kept byte for byte.
             Pure: the import step looks everything up and checks it first (items 27.4 to 27.12).
 
             Refused with one GpoHammerException, Category Precondition, listing each placeholder,
@@ -1260,6 +1359,10 @@ function ConvertFrom-GpoBlueprint {
 
         .PARAMETER ScriptFile
             Each script file's bytes as the blueprint holds them, by file name, as Get-GpoBlueprint
+            reads them.
+
+        .PARAMETER ScriptFolder
+            Each script folder's files, by folder name, then by path inside it, as Get-GpoBlueprint
             reads them.
 
         .EXAMPLE
@@ -1300,7 +1403,10 @@ function ConvertFrom-GpoBlueprint {
         [object]$Domain,
 
         # Each script file's bytes as the blueprint holds them, by file name.
-        [System.Collections.IDictionary]$ScriptFile = @{}
+        [System.Collections.IDictionary]$ScriptFile = @{},
+
+        # Each script folder's files, by folder name, then by path inside it.
+        [System.Collections.IDictionary]$ScriptFolder = @{}
     )
 
     process {
@@ -1368,6 +1474,24 @@ function ConvertFrom-GpoBlueprint {
             $filled[[string]$pair.Key] = & $script:BlueprintScriptByte -Read $read -Text $text
         }
 
+        $filledFolder = [ordered]@{}
+
+        foreach ($folderPair in $ScriptFolder.GetEnumerator()) {
+            $inside = [ordered]@{}
+
+            foreach ($pair in $folderPair.Value.GetEnumerator()) {
+                if (& $script:BlueprintScriptBinary -Byte ([byte[]]$pair.Value)) {
+                    $inside[[string]$pair.Key] = [byte[]]$pair.Value
+                } else {
+                    $read = & $script:BlueprintScriptText -Byte ([byte[]]$pair.Value)
+                    $text = & $script:BlueprintFill -Text $read.Text -Placeholder $Placeholder -State $state
+                    $inside[[string]$pair.Key] = & $script:BlueprintScriptByte -Read $read -Text $text
+                }
+            }
+
+            $filledFolder[[string]$folderPair.Key] = $inside
+        }
+
         $unresolved = [List[string]]::new()
         $seen = [HashSet[string]]::new([StringComparer]::Ordinal)
 
@@ -1402,6 +1526,7 @@ function ConvertFrom-GpoBlueprint {
             WmiFilterName = $filterName
             WmiFilter     = $filter
             ScriptFile    = $filled
+            ScriptFolder  = $filledFolder
         }
     }
 }

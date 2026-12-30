@@ -129,7 +129,15 @@ $script:MirrorCarry = {
             }
 
             foreach ($use in @(& $script:DeclarationSetScriptUse -Content $declaration.Content)) {
-                Join-Path -Path $script:DeclarationSetScripts -ChildPath $use.File
+                if ($null -eq $use.Folder) {
+                    Join-Path -Path $script:DeclarationSetScripts -ChildPath $use.File
+                    continue
+                }
+
+                # Decision 616: every file of a script folder a definition uses, at any depth.
+                foreach ($inner in @($DeclarationSet.ScriptFolder[$use.Folder].Keys)) {
+                    [System.IO.Path]::Combine($script:DeclarationSetScripts, $use.Folder, $inner)
+                }
             }
         )
 
@@ -959,8 +967,8 @@ function Invoke-Mirror {
             The mirror's policy/ folder. A relative path is taken from the current location.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN); a run with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain controller of the domain
@@ -984,7 +992,7 @@ function Invoke-Mirror {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -1028,17 +1036,7 @@ function Invoke-Mirror {
                 # differs is refused.
                 $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
                 $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-                $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-                if ([string]::IsNullOrEmpty($domainName)) {
-                    $domainName = $Domain
-                }
-
-                if ([string]::IsNullOrEmpty($domainName)) {
-                    $text = 'No domain is named and the signed-in user has none; pass -Domain with the ' +
-                    'domain''s DNS name'
-                    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-                }
+                $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
                 # PRD-0038 key decision 5: a mirror run holds the apply lock, so two runs never overlap.
                 $lock = & $script:ApplyLockOpen -PolicyPath $full

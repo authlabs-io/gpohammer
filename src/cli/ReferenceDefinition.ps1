@@ -81,8 +81,8 @@ function Set-ReferenceDefinition {
             Why the GPO is left alone, kept in the definition.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN).
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             A domain controller to read in place of the PDC emulator.
@@ -117,7 +117,7 @@ function Set-ReferenceDefinition {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -161,17 +161,7 @@ function Set-ReferenceDefinition {
 
         $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
         $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-        $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-        if ([string]::IsNullOrEmpty($domainName)) {
-            $domainName = $Domain
-        }
-
-        if ([string]::IsNullOrEmpty($domainName)) {
-            $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-            ' name'
-            throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-        }
+        $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
         $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
         $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name

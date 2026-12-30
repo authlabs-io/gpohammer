@@ -13,6 +13,9 @@ export const devFolderSource: PolicySource = {
   async list(dir) {
     return (await fetch(at('list', dir))).json()
   },
+  async folders(dir) {
+    return (await fetch(at('folders', dir))).json()
+  },
   async read(path) {
     const response = await fetch(at('read', path))
     return response.ok ? new Uint8Array(await response.arrayBuffer()) : null

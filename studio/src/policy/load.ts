@@ -11,11 +11,11 @@ import { parse } from 'yaml'
 import type { Declaration, GpoDefinition, LinkOrder, WmiFilterDefinition } from '@/generated/declaration'
 import { catalogVersion } from '@/generated/versions'
 import { checkBindings, checkBlueprint, checkDeclaration, checkScopesFile, checkTeamsFile } from '@/lib/schemas'
-import { checkBlueprintRules, scriptNames, scriptText } from './blueprint-check'
+import { checkBlueprintRules, folderEntries, scriptNames, scriptText } from './blueprint-check'
 import { BLUEPRINTS, type LoadedBlueprint } from './blueprints'
 import { readReport, type SavedReport } from './report'
 import { scopeTree, type ScopeNode } from './scopes'
-import { decode, type PolicySource } from './source'
+import { decode, readTree, type PolicySource } from './source'
 import { readLastApply, readSettings, workingModeProblems, type Read } from './working-mode'
 import type { LastApply } from '@/generated/last-apply'
 import type { Scope } from '@/generated/scopes'
@@ -221,7 +221,23 @@ export async function loadPolicy(source: PolicySource): Promise<Policy> {
       const bytes = await source.read(`${BLUEPRINTS}/${s}`)
       if (bytes) scripts.set(s, scriptText(bytes))
     }
-    const refused = checkBlueprintRules(decode(read.bytes), (s) => scripts.get(s))
+    // Each script folder an entry names, its whole tree (decision 628). Entries are read as parsed
+    // data, so this does not depend on the generated type holding folder:.
+    const trees = new Map<string, Map<string, Uint8Array>>()
+    for (const e of folderEntries(read.data as Record<string, unknown>)) {
+      const key = e.folder.toLowerCase()
+      // A folder name is one name: never a path out of the blueprints folder.
+      if (!trees.has(key) && !/[\\/]|^\.+$/.test(e.folder))
+        trees.set(key, await readTree(source, `${BLUEPRINTS}/${e.folder}`))
+    }
+    const refused = checkBlueprintRules(
+      decode(read.bytes),
+      (s) => scripts.get(s),
+      (f) => {
+        const tree = trees.get(f.toLowerCase())
+        return tree && tree.size > 0 ? tree : undefined
+      },
+    )
     for (const e of refused)
       problems.push({
         path: e.file ? `${BLUEPRINTS}/${e.file}` : path,

@@ -35,6 +35,11 @@ function devFolder(): Plugin {
               res.setHeader('content-type', 'application/json')
               return res.end(JSON.stringify(entries.filter((e) => e.isFile()).map((e) => e.name)))
             }
+            if (url.pathname === '/folders') {
+              const entries = await readdir(file, { withFileTypes: true }).catch(() => [])
+              res.setHeader('content-type', 'application/json')
+              return res.end(JSON.stringify(entries.filter((e) => e.isDirectory()).map((e) => e.name)))
+            }
             if (url.pathname === '/read' && req.method === 'GET') return res.end(await readFile(file))
             if (url.pathname === '/write' && req.method === 'PUT') {
               const chunks: Buffer[] = []

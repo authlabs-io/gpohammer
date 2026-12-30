@@ -39,7 +39,8 @@ $script:GroupPolicyTemplateContent = @(
             'computer.applocker.windowsInstaller', 'computer.applocker.windowsInstaller.rules',
             'computer.applocker.script', 'computer.applocker.script.rules', 'computer.applocker.dll',
             'computer.applocker.dll.rules', 'computer.applocker.packagedApp',
-            'computer.applocker.packagedApp.rules')
+            'computer.applocker.packagedApp.rules', 'computer.applocker.managedInstaller',
+            'computer.applocker.managedInstaller.rules')
     }
     [pscustomobject]@{
         File = 'User\Registry.pol'

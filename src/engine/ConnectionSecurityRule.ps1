@@ -28,12 +28,55 @@ $script:ConnectionSecurityRuleTunnelOption = @(
     @('exemptIpsecProtectedConnections', 'ByPassTunnel'),
     @('applyAuthorization', 'Authz'))
 $script:ConnectionSecurityRuleKeyOrder = [string[]]@(
-    'name', 'description', 'enabled', 'requirements', 'authentication', 'protocol', 'endpoint1Port',
-    'endpoint2Port', 'endpoint1', 'endpoint2', 'profiles', 'interfaceTypes', 'tunnel'
+    'name', 'description', 'enabled', 'requirements', 'authentication', 'dataProtection', 'protocol',
+    'endpoint1Port', 'endpoint2Port', 'endpoint1', 'endpoint2', 'profiles', 'interfaceTypes', 'tunnel'
 )
 $script:ConnectionSecurityRuleTunnelKey = [string[]]@(
-    'localEndpoint', 'remoteEndpoint', 'exemptIpsecProtectedConnections', 'applyAuthorization'
+    'type', 'localEndpoint', 'remoteEndpoint', 'keyingModule', 'exemptIpsecProtectedConnections',
+    'applyAuthorization'
 )
+
+# The tunnel types GPMC's wizard offers (decision 610 item 1), each with the endpoints it takes and the
+# stored name's suffix: a custom tunnel's two endpoints are LTunnel and RTunnel, the others' one is _2.
+$script:ConnectionSecurityRuleTunnelType = [ordered]@{
+    custom          = @{ Endpoint = @('localEndpoint', 'remoteEndpoint'); Suffix = '' }
+    clientToGateway = @{ Endpoint = @('remoteEndpoint'); Suffix = '_2' }
+    gatewayToClient = @{ Endpoint = @('localEndpoint'); Suffix = '_2' }
+}
+
+# What GPMC writes with an IKEv2 keying module (decision 610 item 2), in the order of ruleFields.
+$script:ConnectionSecurityRuleIkev2Field = [ordered]@{
+    SkipVer = '2.19'; KeyMod = 'IkeV2'; TunnelType = 'PointToSite'
+}
+
+# Decision 610 item 3: whether an authentication as declared (its word) is one IKEv2 takes: first
+# authentication methods of computer certificate and computer Kerberos only, and no second.
+$script:ConnectionSecurityRuleIkev2Allowed = {
+    [CmdletBinding()]
+    param ([object]$Word)
+
+    $allowed = {
+        param ($Entry)
+        ($Entry -is [string] -and $Entry -ceq 'computerKerberos') -or
+        ($Entry -is [System.Collections.IDictionary] -and $Entry.Count -eq 1 -and
+        $Entry.Contains('computerCertificate'))
+    }
+
+    if ($Word -is [string]) {
+        $Word -ceq 'computerKerberos'
+    } elseif ($Word -is [System.Collections.IDictionary] -and $Word.Count -eq 1 -and
+        $Word.Contains('computerCertificate')) {
+        $true
+    } elseif ($Word -is [System.Collections.IDictionary] -and $Word.Count -eq 1 -and $Word.Contains('advanced')) {
+        $advanced = $Word['advanced']
+        $first = $advanced['first']
+        $methods = @(if ($first -is [System.Collections.IList]) { $first })
+        $methods.Count -gt 0 -and -not $advanced.Contains('second') -and
+        @($methods | Where-Object -FilterScript { -not (& $allowed -Entry $_) }).Count -eq 0
+    } else {
+        $false
+    }
+}
 $script:ConnectionSecurityRuleForm = [string[]]@('default', 'computerAndUserKerberos', 'computerKerberos')
 $script:ConnectionSecurityRuleSetField = [string[]]@('Auth1Set', 'Auth2Set', 'Crypto2Set')
 $script:ConnectionSecurityRuleRank = [Dictionary[string, int]]::new([StringComparer]::Ordinal)
@@ -44,6 +87,10 @@ for ($rankAt = 0; $rankAt -lt $script:ConnectionSecurityRuleData.ruleFields.Coun
 
 $script:ConnectionSecurityRuleUnusedReason = 'is an authentication set no connection security rule names; apply ' +
 'removes it'
+$script:ConnectionSecurityRuleUnusedCryptoReason = 'is a crypto set no connection security rule or main mode ' +
+'rule names; apply removes it'
+$script:ConnectionSecurityRuleReplacedReason = 'is a set holding a Name that only rules apply writes again ' +
+'name; apply writes a new set in its place and removes it'
 
 # Fields in GPMC's order (ipsec.ruleFields), fields sharing a name in the order given.
 $script:ConnectionSecurityRuleSorted = {
@@ -76,7 +123,9 @@ $script:ConnectionSecurityRuleFieldMeaning = {
 
 # A rule's authentication (decision 272): Form, one of default, computerAndUserKerberos,
 # computerKerberos, computerCertificate, advanced; First and Second, the sets it writes (null for
-# default, Second null for none); Word, as declared; Meaning, what it is compared by.
+# default, Second null for none, and null for an advanced side declared default); FirstDefault and
+# SecondDefault, true for that side (decision 593 item 7); Word, as declared; Meaning, what it is
+# compared by.
 $script:ConnectionSecurityRuleAuthentication = {
     [CmdletBinding()]
     param ([object]$Declaration, [string]$AuthenticationWhere)
@@ -85,6 +134,8 @@ $script:ConnectionSecurityRuleAuthentication = {
     '{ computerCertificate: {...} } or { advanced: { first, second } }'
     $first = $null
     $second = $null
+    $firstDefault = $false
+    $secondDefault = $false
 
     if ($Declaration -is [string]) {
         if ($script:ConnectionSecurityRuleForm -cnotcontains $Declaration) {
@@ -129,12 +180,31 @@ $script:ConnectionSecurityRuleAuthentication = {
             ShapeWhere = $advancedWhere
         }
         & $script:IpsecShape @shapeArgs
-        $firstArgs = @{ Declaration = $advanced['first']; Side = 'first'; SetWhere = "$advancedWhere.first" }
-        $first = & $script:IpsecAuthentication @firstArgs
-        $kept = [ordered]@{ first = $first.Word }
+        $firstDefault = $advanced['first'] -is [string] -and $advanced['first'] -ceq 'default'
+        $secondDefault = $advanced.Contains('second') -and $advanced['second'] -is [string] -and
+        $advanced['second'] -ceq 'default'
+
+        if ($firstDefault -and $secondDefault) {
+            $both = "$advancedWhere has both first and second default; declare authentication: default instead"
+            & $script:IpsecRefuse -Text $both -Category 'Schema' -Code 'ipsec.declared-word'
+        }
+
+        $firstMeaning = 'default'
+        $kept = [ordered]@{ first = 'default' }
+
+        if (-not $firstDefault) {
+            $firstArgs = @{ Declaration = $advanced['first']; Side = 'first'; SetWhere = "$advancedWhere.first" }
+            $first = & $script:IpsecAuthentication @firstArgs
+            $kept.first = $first.Word
+            $firstMeaning = $first.Meaning
+        }
+
         $secondMeaning = ''
 
-        if ($advanced.Contains('second')) {
+        if ($secondDefault) {
+            $kept.second = 'default'
+            $secondMeaning = 'default'
+        } elseif ($advanced.Contains('second')) {
             $secondArgs = @{
                 Declaration = $advanced['second']
                 Side        = 'second'
@@ -146,12 +216,20 @@ $script:ConnectionSecurityRuleAuthentication = {
         }
 
         $word = [ordered]@{ advanced = $kept }
-        $meaning = "advanced:$($first.Meaning)/$secondMeaning"
+        $meaning = "advanced:$firstMeaning/$secondMeaning"
     } else {
         & $script:IpsecRefuse -Text $named -Category 'Schema' -Code 'ipsec.declared-word'
     }
 
-    [pscustomobject]@{ Form = $form; First = $first; Second = $second; Word = $word; Meaning = $meaning }
+    [pscustomobject]@{
+        Form          = $form
+        First         = $first
+        Second        = $second
+        FirstDefault  = $firstDefault
+        SecondDefault = $secondDefault
+        Word          = $word
+        Meaning       = $meaning
+    }
 }
 
 # A declared endpoint list: Word, as declared; Pair, its fields (each family's literals in declared
@@ -210,10 +288,10 @@ $script:ConnectionSecurityRuleEndpoint = {
     [pscustomobject]@{ Word = [object[]]@($Address); Pair = $pairs }
 }
 
-# A declared tunnel endpoint: one address, its field LTunnel or RTunnel and its family.
+# A declared tunnel endpoint: one address, its field LTunnel or RTunnel, its family and the type's suffix.
 $script:ConnectionSecurityRuleTunnelPair = {
     [CmdletBinding()]
-    param ([object]$Address, [string]$Prefix, [string]$TunnelWhere)
+    param ([object]$Address, [string]$Prefix, [string]$TunnelWhere, [string]$Suffix = '')
 
     $family = if ($Address -is [string]) { & $script:FirewallRuleFamily -Part $Address } else { 0 }
 
@@ -222,7 +300,7 @@ $script:ConnectionSecurityRuleTunnelPair = {
         & $script:IpsecRefuse -Text $shown -Category 'Schema' -Code 'ipsec.declared-address'
     }
 
-    & $script:FirewallRulePair -Name "$Prefix$family" -Value $Address
+    & $script:FirewallRulePair -Name "$Prefix$family$Suffix" -Value $Address
 }
 
 
@@ -236,14 +314,16 @@ function New-ConnectionSecurityRule {
             its canonical form (keys in a fixed order, a field at Any left out, decision 276 item 3);
             Field, the fields it writes in GPMC's order without its set references, Desc empty when
             no description is declared (decision 276 item 4); Authentication, its form and the sets
-            it writes (decision 272), null under doNotAuthenticate; Meaning, what it is paired by.
-            Id, Version, Record and SetRef are a held rule's and are null or empty here.
+            it writes (decision 272), null under doNotAuthenticate; DataProtection, the quick mode set
+            the rule names (null for default or none declared); Meaning, what it is paired by.
+            Id, Version, Record, SetRef and Cleanup are a held rule's and are null or empty here.
 
             Refused, Category Schema, naming the rule: a missing name, enabled or requirements; a
             key outside the shape; authentication missing, or present under doNotAuthenticate; a
             port without protocol tcp or udp; a tunnel without endpoint1 and endpoint2, or under
             doNotAuthenticate; a word outside the captured set (src/data/firewall.json); and
-            whatever the authentication set codec refuses.
+            a dataProtection that is not default or a mapping, or under doNotAuthenticate; and
+            whatever the authentication and data protection set codecs refuse.
 
         .PARAMETER Declaration
             One entry of computer.firewall.connectionSecurityRules.
@@ -338,6 +418,28 @@ function New-ConnectionSecurityRule {
             $rule.authentication = $authentication.Word
         }
 
+        $dataProtection = $null
+        $dataProtectionMeaning = 'default'
+
+        if ($exempt -and $Declaration.Contains('dataProtection')) {
+            & $reject 'has dataProtection under doNotAuthenticate, which exempts the traffic from it'
+        }
+
+        if ($Declaration.Contains('dataProtection')) {
+            $given = $Declaration['dataProtection']
+
+            if ($given -is [string] -and $given -ceq 'default') {
+                $rule.dataProtection = 'default'
+            } elseif ($given -is [System.Collections.IDictionary]) {
+                $dataArgs = @{ Declaration = $given; SetWhere = "$named dataProtection"; RuleSet = $true }
+                $dataProtection = & $script:IpsecDataProtection @dataArgs
+                $rule.dataProtection = $dataProtection.Word
+                $dataProtectionMeaning = "$($dataProtection.Meaning)|pfs:$($dataProtection.PerfectForwardSecrecy)"
+            } else {
+                & $reject 'dataProtection is not default or a mapping'
+            }
+        }
+
         $number = $null
 
         if ($Declaration.Contains('protocol')) {
@@ -425,32 +527,86 @@ function New-ConnectionSecurityRule {
         if ($Declaration.Contains('tunnel')) {
             $tunnelWhere = "$named tunnel"
             $tunnel = $Declaration['tunnel']
+
+            if ($tunnel -is [System.Collections.IDictionary] -and $tunnel.Count -gt 0 -and
+                -not $tunnel.Contains('type')) {
+                & $reject 'has a tunnel with no type; a tunnel with both endpoints is type: custom'
+            }
+
             $tunnelShape = @{
                 Value      = $tunnel
-                Required   = @('localEndpoint', 'remoteEndpoint')
-                Optional   = @('exemptIpsecProtectedConnections', 'applyAuthorization')
+                Required   = @('type')
+                Optional   = @($script:ConnectionSecurityRuleTunnelKey | Where-Object -FilterScript {
+                        $_ -cne 'type'
+                    })
                 ShapeWhere = $tunnelWhere
             }
             & $script:IpsecShape @tunnelShape
+            $typeNames = @($script:ConnectionSecurityRuleTunnelType.Keys)
+            $tunnelType = $tunnel['type']
+
+            if ($tunnelType -isnot [string] -or $typeNames -cnotcontains $tunnelType) {
+                & $reject "has tunnel.type '$tunnelType', not $($typeNames -join ', ')"
+            }
+
+            $typeRow = $script:ConnectionSecurityRuleTunnelType[$tunnelType]
 
             if ($exempt) {
                 & $reject 'has a tunnel under doNotAuthenticate, which GPMC does not offer'
             }
 
-            if (-not $Declaration.Contains('endpoint1') -or -not $Declaration.Contains('endpoint2')) {
+            if ($tunnelType -ceq 'custom' -and
+                (-not $Declaration.Contains('endpoint1') -or -not $Declaration.Contains('endpoint2'))) {
                 & $reject 'has a tunnel without endpoint1 and endpoint2, the computers on each side of it'
             }
 
-            $kept = [ordered]@{}
+            $kept = [ordered]@{ type = $tunnelType }
 
             foreach ($pairing in @(@('localEndpoint', 'LTunnel'), @('remoteEndpoint', 'RTunnel'))) {
+                $hasEndpoint = $tunnel.Contains($pairing[0])
+
+                if ($typeRow.Endpoint -ccontains $pairing[0] -and -not $hasEndpoint) {
+                    & $reject "has tunnel.type $tunnelType without $($pairing[0])"
+                }
+
+                if (-not $hasEndpoint) {
+                    continue
+                }
+
+                if ($typeRow.Endpoint -cnotcontains $pairing[0]) {
+                    $taken = $typeRow.Endpoint -join ' and '
+                    & $reject "has tunnel.$($pairing[0]) with type $tunnelType, which takes $taken only"
+                }
+
                 $pairArgs = @{
                     Address     = $tunnel[$pairing[0]]
                     Prefix      = $pairing[1]
                     TunnelWhere = "$tunnelWhere.$($pairing[0])"
+                    Suffix      = $typeRow.Suffix
                 }
                 $fields.Add((& $script:ConnectionSecurityRuleTunnelPair @pairArgs))
                 $kept[$pairing[0]] = $tunnel[$pairing[0]]
+            }
+
+            if ($tunnel.Contains('keyingModule')) {
+                if ($tunnel['keyingModule'] -isnot [string] -or $tunnel['keyingModule'] -cne 'ikev2') {
+                    & $reject 'has tunnel.keyingModule other than ikev2; leave it out for the default'
+                }
+
+                if ($tunnelType -cne 'clientToGateway') {
+                    & $reject 'has tunnel.keyingModule without type: clientToGateway'
+                }
+
+                if (-not (& $script:ConnectionSecurityRuleIkev2Allowed -Word $rule.authentication)) {
+                    & $reject ('has keyingModule ikev2 with an authentication other than computer certificate ' +
+                        'or computer Kerberos methods, or with a second authentication')
+                }
+
+                $kept.keyingModule = 'ikev2'
+
+                foreach ($ikev2 in $script:ConnectionSecurityRuleIkev2Field.GetEnumerator()) {
+                    & $add -Name $ikev2.Key -Value $ikev2.Value
+                }
             }
 
             foreach ($pairing in $script:ConnectionSecurityRuleTunnelOption) {
@@ -488,17 +644,23 @@ function New-ConnectionSecurityRule {
             Rule           = $ordered
             Field          = $sorted
             Authentication = $authentication
-            Meaning        = "$fieldMeaning|auth:$authenticationMeaning"
+            DataProtection = $dataProtection
+            Meaning        = "$fieldMeaning|auth:$authenticationMeaning|crypto:$dataProtectionMeaning"
             Record         = $null
             SetRef         = @()
+            Cleanup        = $null
         }
     }
 }
 
 
-# A held rule's authentication as declared, from the sets it names (decision 272): Word, or null
-# for none; SetRef, the held sets it names as { Kind, Subkey }. Refused, Category Precondition: a
-# pairing of sets no GPMC dialog writes, a set the GPO does not hold, and a default's own subkey.
+# A held rule's authentication and data protection as declared, from the sets it names (decisions
+# 272, 593): Word, the authentication, or null for none; DataProtection, default for the well-known
+# quick mode ID, else the named set's words, or null for an exemption; SetRef, the held sets it names
+# as { Kind, Subkey }; Cleanup, why apply writes the rule again (its data protection set holds a
+# Name, decision 593 item 3), or null. An advanced side naming the well-known ID reads as default
+# (decision 593 item 7). Refused, Category Precondition: a pairing of sets no GPMC dialog writes,
+# no Auth1Set or Crypto2Set, a set the GPO does not hold, and a default's own subkey.
 $script:ConnectionSecurityRuleHeldAuthentication = {
     [CmdletBinding()]
     param ([Dictionary[string, string]]$Value, [object]$IpsecSettings, [bool]$Exempt, [string]$ReadWhere)
@@ -523,15 +685,14 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
             & $refuseHeld $shown -Code 'ipsec.uncaptured'
         }
 
-        [pscustomobject]@{ Word = $null; SetRef = @() }
+        [pscustomobject]@{ Word = $null; DataProtection = $null; SetRef = @(); Cleanup = $null }
     } else {
         if ($null -eq $first) {
             & $refuseHeld 'has no Auth1Set' -Code 'ipsec.structure'
         }
 
-        if ($crypto -ine $ids.dataProtection) {
-            $shown = "has Crypto2Set '$crypto', not the data protection default, which no GPMC dialog writes"
-            & $refuseHeld $shown -Code 'ipsec.uncaptured'
+        if ($null -eq $crypto) {
+            & $refuseHeld 'has no Crypto2Set' -Code 'ipsec.structure'
         }
 
         $setOf = {
@@ -551,14 +712,26 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
             $held
         }
         $word = $null
+        $firstDefault = $first -ieq $ids.firstAuthentication
+        $secondDefault = $second -ieq $ids.secondAuthentication
 
-        if ($first -ieq $ids.firstAuthentication -or $second -ieq $ids.secondAuthentication) {
-            if ($first -ine $ids.firstAuthentication -or $second -ine $ids.secondAuthentication) {
-                & $refuseHeld ("names Auth1Set '$first' with Auth2Set '$second'; " +
-                    'GPMC names both defaults or neither') -Code 'ipsec.uncaptured'
+        if ($firstDefault -and $secondDefault) {
+            $word = 'default'
+        } elseif ($firstDefault -or $secondDefault) {
+            # NetSecurity given one custom side writes the other's well-known ID (decision 593 item 7).
+            $advanced = [ordered]@{ first = 'default' }
+
+            if (-not $firstDefault) {
+                $advanced.first = (& $setOf -Kind 'firstAuthentication' -Subkey $first).Word
             }
 
-            $word = 'default'
+            if ($secondDefault) {
+                $advanced.second = 'default'
+            } elseif ($null -ne $second) {
+                $advanced.second = (& $setOf -Kind 'secondAuthentication' -Subkey $second).Word
+            }
+
+            $word = [ordered]@{ advanced = $advanced }
         } elseif ($first -ieq $names.computerKerberos -and $second -ieq $names.userKerberos) {
             $null = & $setOf -Kind 'firstAuthentication' -Subkey $first
             $null = & $setOf -Kind 'secondAuthentication' -Subkey $second
@@ -588,13 +761,35 @@ $script:ConnectionSecurityRuleHeldAuthentication = {
             $word = [ordered]@{ advanced = $advanced }
         }
 
-        [pscustomobject]@{ Word = $word; SetRef = $refs.ToArray() }
+        # Decision 593 items 1 and 3: the well-known quick mode ID reads as default, held or not; a
+        # named set reads as its words, its Name a cleanup.
+        $dataProtection = 'default'
+        $cleanup = $null
+
+        if ($crypto -ine $ids.dataProtection) {
+            $cryptoSet = & $setOf -Kind 'dataProtection' -Subkey $crypto
+            $dataProtection = $cryptoSet.Word
+
+            if ($null -ne $cryptoSet.SetName) {
+                $cleanup = "names set $($script:ConnectionSecurityRuleData.keys.dataProtection)\" +
+                "$($cryptoSet.Subkey), whose Name GPOHammer does not declare; apply writes the set again " +
+                'without it'
+            }
+        }
+
+        [pscustomobject]@{
+            Word           = $word
+            DataProtection = $dataProtection
+            SetRef         = $refs.ToArray()
+            Cleanup        = $cleanup
+        }
     }
 }
 
-# A held rule's fields as the declaration they read as. Refused, Category Precondition: a field
-# no probe captured, or captured only from a script (decision 276), and a field twice where GPMC
-# writes one.
+# A held rule's fields as the declaration they read as: Rule; SetRef and Cleanup, as
+# $script:ConnectionSecurityRuleHeldAuthentication gives them. Refused, Category Precondition: a field
+# no probe captured, a tunnel endpoint or IKEv2 field GPMC does not write that way (decision 610), and
+# a field twice where GPMC writes one.
 $script:ConnectionSecurityRuleWords = {
     [CmdletBinding()]
     param ([object[]]$Field, [object]$IpsecSettings, [string]$WordsWhere)
@@ -604,19 +799,12 @@ $script:ConnectionSecurityRuleWords = {
         $held = "$WordsWhere $Problem"
         throw [GpoHammerException]::new($held, 'Precondition', $script:IpsecAdr, $Code, $null)
     }
-    $refused = @($script:ConnectionSecurityRuleData.refusedRuleFields)
     $value = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $many = [HashSet[string]]::new([string[]]@('Profile', 'IFType', 'EP1_4', 'EP1_6', 'EP2_4', 'EP2_6'),
         [StringComparer]::Ordinal)
     $list = @{}
 
     foreach ($one in $Field) {
-        $refusal = @($refused | Where-Object -Property name -CEQ -Value $one.Name)
-
-        if ($refusal.Count -gt 0) {
-            & $refuseHeld "holds $($one.Name), $($refusal[0].why)" -Code 'ipsec.uncaptured'
-        }
-
         if ($many.Contains($one.Name)) {
             if (-not $list.ContainsKey($one.Name)) {
                 $list[$one.Name] = [List[string]]::new()
@@ -671,6 +859,13 @@ $script:ConnectionSecurityRuleWords = {
 
     if ($null -ne $authentication.Word) {
         $rule.authentication = $authentication.Word
+    }
+
+    # Decision 595 item 3: the default data protection is the absent key, so import leaves it out.
+    $heldProtection = $authentication.DataProtection
+
+    if ($null -ne $heldProtection -and $heldProtection -isnot [string]) {
+        $rule.dataProtection = $authentication.DataProtection
     }
 
     $protocolText = & $single -Name 'Protocol'
@@ -746,46 +941,108 @@ $script:ConnectionSecurityRuleWords = {
         }
     }
 
-    $tunnel = [ordered]@{}
+    $ends = [ordered]@{}
+    $plain = $false
+    $suffixed = $false
 
     foreach ($pairing in @(@('localEndpoint', 'LTunnel'), @('remoteEndpoint', 'RTunnel'))) {
-        foreach ($number in 4, 6) {
-            $address = & $single -Name "$($pairing[1])$number"
+        foreach ($suffix in '', '_2') {
+            foreach ($number in 4, 6) {
+                $endName = "$($pairing[1])$number$suffix"
+                $address = & $single -Name $endName
 
-            if ($null -ne $address) {
-                if ($tunnel.Contains($pairing[0]) -or (& $script:FirewallRuleFamily -Part $address) -ne $number) {
-                    $shown = "holds $($pairing[1])$number=$address, which no probe captured"
-                    & $refuseHeld $shown -Code 'ipsec.uncaptured'
+                if ($null -ne $address) {
+                    $wrongFamily = (& $script:FirewallRuleFamily -Part $address) -ne $number
+
+                    if ($ends.Contains($pairing[0]) -or $wrongFamily) {
+                        $shown = "holds $endName=$address, which no probe captured"
+                        & $refuseHeld $shown -Code 'ipsec.uncaptured'
+                    }
+
+                    $ends[$pairing[0]] = $address
+                    $plain = $plain -or $suffix.Length -eq 0
+                    $suffixed = $suffixed -or $suffix.Length -gt 0
                 }
-
-                $tunnel[$pairing[0]] = $address
             }
         }
     }
+
+    if ($suffixed -and $ends.Count -ne 1) {
+        $shown = 'holds tunnel endpoints in a mix GPMC does not write, which no probe captured'
+        & $refuseHeld $shown -Code 'ipsec.uncaptured'
+    }
+
+    $tunnelType = $null
+
+    if ($plain) {
+        $tunnelType = 'custom'
+    } elseif ($suffixed) {
+        $tunnelType = if ($ends.Contains('remoteEndpoint')) { 'clientToGateway' } else { 'gatewayToClient' }
+    }
+
+    $ikev2Held = @($script:ConnectionSecurityRuleIkev2Field.Keys |
+            Where-Object -FilterScript { $null -ne (& $single -Name $_) })
+
+    if ($ikev2Held.Count -gt 0) {
+        $ikev2Fields = $script:ConnectionSecurityRuleIkev2Field
+        $matching = @($ikev2Held | Where-Object -FilterScript { (& $single -Name $_) -ceq $ikev2Fields[$_] })
+
+        if ($ikev2Held.Count -ne $ikev2Fields.Count -or $matching.Count -ne $ikev2Fields.Count -or
+            $tunnelType -cne 'clientToGateway') {
+            $shown = 'holds SkipVer, KeyMod or TunnelType other than all three as GPMC writes an IKEv2 ' +
+            'client-to-gateway tunnel (SkipVer=2.19, KeyMod=IkeV2, TunnelType=PointToSite), which no probe ' +
+            'captured'
+            & $refuseHeld $shown -Code 'ipsec.uncaptured'
+        }
+
+        $limitArgs = @{ Word = $(if ($rule.Contains('authentication')) { $rule.authentication }) }
+
+        if (-not (& $script:ConnectionSecurityRuleIkev2Allowed @limitArgs)) {
+            $shown = 'holds an IKEv2 tunnel with an authentication other than computer certificate or computer ' +
+            'Kerberos methods, or with a second authentication, which no probe captured'
+            & $refuseHeld $shown -Code 'ipsec.uncaptured'
+        }
+    }
+
+    $flagged = [ordered]@{}
 
     foreach ($pairing in $script:ConnectionSecurityRuleTunnelOption) {
         $flag = & $single -Name $pairing[1]
 
         if ($null -ne $flag) {
-            if ($flag -cne 'TRUE' -or $tunnel.Count -eq 0) {
+            if ($flag -cne 'TRUE' -or $null -eq $tunnelType) {
                 $shown = "holds $($pairing[1])=$flag, which no probe captured outside a tunnel's TRUE"
                 & $refuseHeld $shown -Code 'ipsec.uncaptured'
             }
 
-            $tunnel[$pairing[0]] = $true
+            $flagged[$pairing[0]] = $true
         }
     }
 
-    if ($tunnel.Count -gt 0) {
-        if (-not $tunnel.Contains('localEndpoint') -or -not $tunnel.Contains('remoteEndpoint')) {
+    if ($null -ne $tunnelType) {
+        if ($tunnelType -ceq 'custom' -and $ends.Count -ne 2) {
             $shown = 'holds a tunnel without both its endpoints, which no GPMC dialog writes'
             & $refuseHeld $shown -Code 'ipsec.uncaptured'
+        }
+
+        $tunnel = [ordered]@{ type = $tunnelType }
+
+        foreach ($key in $ends.Keys) {
+            $tunnel[$key] = $ends[$key]
+        }
+
+        if ($ikev2Held.Count -gt 0) {
+            $tunnel.keyingModule = 'ikev2'
+        }
+
+        foreach ($key in $flagged.Keys) {
+            $tunnel[$key] = $true
         }
 
         $rule.tunnel = $tunnel
     }
 
-    [pscustomobject]@{ Rule = $rule; SetRef = $authentication.SetRef }
+    [pscustomobject]@{ Rule = $rule; SetRef = $authentication.SetRef; Cleanup = $authentication.Cleanup }
 }
 
 
@@ -798,13 +1055,17 @@ function Get-ConnectionSecurityRule {
             Emits one GpoHammer.ConnectionSecurityRule (see New-ConnectionSecurityRule) per record
             under WindowsFirewall\ConSecRules, in file order, built from the words its rule string
             and the sets it names read as, with Id (the value name), Version (the rule string's
-            own), Record (the held record, written back unchanged when the rule is kept) and SetRef
-            (the held sets it names, as { Kind, Subkey }, kept with it).
+            own), Record (the held record, written back unchanged when the rule is kept), SetRef
+            (the held sets it names, as { Kind, Subkey }, kept with it) and Cleanup (why apply
+            writes it again: the data protection set it names holds a Name, which is not declared).
+            A rule naming the well-known data protection ID reads as dataProtection default, whether
+            or not the GPO holds a set under it; one naming another set reads as that set's words.
+            An advanced side naming its well-known authentication ID reads as default.
 
             Refused, Category Precondition, naming the rule: a record that is not one REG_SZ string;
             a version above v2.33; the fields refused by name (an IKEv2 rule's, a client-to-gateway
-            tunnel's); a Crypto2Set other than the data protection default; a pairing of sets no
-            GPMC dialog writes, or a set the GPO does not hold; anything else no probe captured; and
+            tunnel's); no Auth1Set or Crypto2Set; a pairing of sets no GPMC dialog writes, a set
+            the GPO does not hold, or a default's own set; anything else no probe captured; and
             a rule whose fields are not exactly those its words write. What the codec refuses
             passes through, Category Codec.
 
@@ -881,6 +1142,7 @@ function Get-ConnectionSecurityRule {
             $built.Version = $parsed.Version
             $built.Record = $item
             $built.SetRef = @($words.SetRef)
+            $built.Cleanup = $words.Cleanup
             $built
         }
     }
@@ -931,19 +1193,43 @@ $script:ConnectionSecurityRulePairing = {
     }
 }
 
-# The held authentication sets no held rule names and no default is, each as { Kind, Subkey }:
-# cleanups (decision 272 item 3). GPMC's fixed sets a declared rule's form writes are left out,
-# since apply keeps them, and so are the sets a held main mode rule names (decision 568 item 7).
+# The held authentication and crypto sets no default is that apply will not write, each as { Kind,
+# Subkey, Set, Reason }: cleanups (decision 272 item 3, decision 593 item 4, decision 595 item 2).
+# The rules pair as $script:IpsecKept pairs them, held connection security rules with Declared and
+# held main mode rules with DeclaredMainModeRule. A set a held rule names is used, unless every held
+# rule naming it is written again (a kept rule with a cleanup) and the set holds a Name: such a rule
+# names a new set in its place, so the set is replaced. A set a removed rule names goes with that
+# rule. GPMC's fixed sets a declared rule's form writes are left out, since apply keeps them as held,
+# and so are the sets a held main mode rule names (decision 568 item 7).
 $script:ConnectionSecurityRuleUnused = {
     [CmdletBinding()]
-    param ([object]$IpsecSettings, [object[]]$Held, [object[]]$Declared, [object[]]$MainModeRule = @())
+    param ([object]$IpsecSettings, [object[]]$Held, [object[]]$Declared, [object[]]$MainModeRule = @(),
+        [object[]]$DeclaredMainModeRule = @())
 
     $named = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $replaced = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $wizard = $script:ConnectionSecurityRuleData.wizardSets
+    $consecPairing = & $script:ConnectionSecurityRulePairing -Held @($Held) -Declared @($Declared)
+    $mainModeArgs = @{ Held = @($MainModeRule); Declared = @($DeclaredMainModeRule) }
+    $mainModePairing = & $script:ConnectionSecurityRulePairing @mainModeArgs
 
-    foreach ($rule in @($Held) + @($MainModeRule)) {
-        foreach ($reference in $rule.SetRef) {
-            $null = $named.Add("$($reference.Kind)`n$($reference.Subkey)")
+    foreach ($entry in @($consecPairing) + @($mainModePairing)) {
+        if ($null -eq $entry.Held) {
+            continue
+        }
+
+        $rewritten = $entry.Action -ceq 'Keep' -and $null -ne $entry.Held.Cleanup
+
+        foreach ($reference in $entry.Held.SetRef) {
+            $key = "$($reference.Kind)`n$($reference.Subkey)"
+            $set = $null
+            $found = $IpsecSettings.Set[$reference.Kind].TryGetValue($reference.Subkey, [ref]$set)
+
+            if ($rewritten -and $found -and $null -ne $set.SetName) {
+                $null = $replaced.Add($key)
+            } else {
+                $null = $named.Add($key)
+            }
         }
     }
 
@@ -952,6 +1238,10 @@ $script:ConnectionSecurityRuleUnused = {
 
         if ($form -in 'computerAndUserKerberos', 'computerKerberos') {
             $null = $named.Add("firstAuthentication`n$($wizard.computerKerberos)")
+        }
+
+        if ($rule.Field.Name -ccontains 'KeyMod') {
+            $null = $named.Add("firstAuthentication`n$($wizard.anonymous)")
         }
 
         if ($form -ceq 'computerAndUserKerberos') {
@@ -963,13 +1253,27 @@ $script:ConnectionSecurityRuleUnused = {
         }
     }
 
-    foreach ($kind in 'firstAuthentication', 'secondAuthentication') {
+    foreach ($kind in 'firstAuthentication', 'secondAuthentication', 'keyExchange', 'dataProtection') {
+        $reason = if ($kind -in 'keyExchange', 'dataProtection') {
+            $script:ConnectionSecurityRuleUnusedCryptoReason
+        } else {
+            $script:ConnectionSecurityRuleUnusedReason
+        }
+
         foreach ($set in $IpsecSettings.Set[$kind].Values) {
             $defaultSet = $IpsecSettings.Default[$kind]
             $isDefault = $null -ne $defaultSet -and $defaultSet.Subkey -ieq $set.Subkey
 
-            if (-not $isDefault -and -not $named.Contains("$kind`n$($set.Subkey)")) {
-                [pscustomobject]@{ Kind = $kind; Subkey = $set.Subkey; Set = $set }
+            $key = "$kind`n$($set.Subkey)"
+
+            if (-not $isDefault -and -not $named.Contains($key)) {
+                $shown = $reason
+
+                if ($replaced.Contains($key)) {
+                    $shown = $script:ConnectionSecurityRuleReplacedReason
+                }
+
+                [pscustomobject]@{ Kind = $kind; Subkey = $set.Subkey; Set = $set; Reason = $shown }
             }
         }
     }
@@ -984,12 +1288,16 @@ function Compare-ConnectionSecurityRule {
         .DESCRIPTION
             Emits GpoHammer.DriftItem objects, Part computer.firewall.connectionSecurityRules,
             Subject the rule's name, in the GPO's order then the definition's, as the rules pair
-            (decision 276 item 1): Remove for a held rule no declared rule pairs with, its Cleanup
-            saying so for an identical copy; Add for a declared rule no held rule pairs with. A
-            held rule differing only in field order, an empty Desc, a set's ID or a version pairs
-            and is not drift. Then one Remove per authentication set no held rule names, a cleanup
-            (decision 272 item 3), Subject the set's key; a set a held main mode rule names is
-            used (decision 568 item 7).
+            (decision 276 item 1): Change for a paired held rule with a Cleanup (a set Name
+            GPOHammer does not declare, decision 593 item 6); Remove for a held rule no declared
+            rule pairs with, its Cleanup saying so for an identical copy; Add for a declared rule
+            no held rule pairs with. A held rule differing only in field order, an empty Desc, a
+            set's ID or a version pairs and is not drift. Then one Remove per authentication or
+            crypto set no held rule names, a cleanup with its reason (decision 272 item 3,
+            decision 593 item 4), Subject the set's key; a set a held main mode rule names is used
+            (decision 568 item 7). A set holding a Name that only rules apply writes again name
+            (a paired rule of either kind with a Cleanup) is a Remove too, since apply writes a new
+            set in its place (decision 595 item 2).
 
         .PARAMETER Gpo
             The GPO, by definition name, for the drift items.
@@ -1005,6 +1313,10 @@ function Compare-ConnectionSecurityRule {
 
         .PARAMETER MainModeRule
             The GPO's main mode rules, from Get-MainModeRule, whose sets are not unused.
+
+        .PARAMETER DesiredMainModeRule
+            The definition's main mode rules, from New-MainModeRule, which pair with MainModeRule
+            to tell a rule apply writes again from one it keeps or removes.
 
         .EXAMPLE
             $compareArgs = @{ Current = $held; Desired = $declared; IpsecSettings = $settings }
@@ -1046,12 +1358,18 @@ function Compare-ConnectionSecurityRule {
         [Parameter()]
         [AllowEmptyCollection()]
         [PSTypeName('GpoHammer.MainModeRule')]
-        [object[]]$MainModeRule = @()
+        [object[]]$MainModeRule = @(),
+
+        # The definition's main mode rules.
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.MainModeRule')]
+        [object[]]$DesiredMainModeRule = @()
     )
 
     process {
         foreach ($entry in & $script:ConnectionSecurityRulePairing -Held $Current -Declared $Desired) {
-            if ($entry.Action -ceq 'Keep') {
+            if ($entry.Action -ceq 'Keep' -and $null -eq $entry.Held.Cleanup) {
                 continue
             }
 
@@ -1066,14 +1384,17 @@ function Compare-ConnectionSecurityRule {
             }
 
             switch ($entry.Action) {
+                'Keep' { New-DriftItem @itemArgs -Action Change -Cleanup $entry.Held.Cleanup }
                 'Add' { New-DriftItem @itemArgs -Action Add }
                 'Remove' { New-DriftItem @itemArgs -Action Remove -Cleanup $entry.Reason }
             }
         }
 
         $unusedArgs = @{ IpsecSettings = $IpsecSettings; Held = $Current; Declared = $Desired }
+        $unusedArgs.MainModeRule = $MainModeRule
+        $unusedArgs.DeclaredMainModeRule = $DesiredMainModeRule
 
-        foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs -MainModeRule $MainModeRule) {
+        foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs) {
             $itemArgs = @{
                 Kind       = 'gpo'
                 Definition = $Gpo
@@ -1082,7 +1403,7 @@ function Compare-ConnectionSecurityRule {
                 Current    = $unused.Set.Word
                 Desired    = $null
             }
-            New-DriftItem @itemArgs -Action Remove -Cleanup $script:ConnectionSecurityRuleUnusedReason
+            New-DriftItem @itemArgs -Action Remove -Cleanup $unused.Reason
         }
     }
 }

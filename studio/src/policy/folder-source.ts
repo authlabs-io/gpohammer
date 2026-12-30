@@ -31,6 +31,13 @@ export function folderSource(root: FileSystemDirectoryHandle): PolicySource {
       for await (const [name, handle] of dir.entries()) if (handle.kind === 'file') names.push(name)
       return names.sort()
     },
+    async folders(path) {
+      const dir = await folder(path)
+      if (!dir) return []
+      const names: string[] = []
+      for await (const [name, handle] of dir.entries()) if (handle.kind === 'directory') names.push(name)
+      return names.sort()
+    },
     async read(path) {
       const parts = path.split('/')
       const name = parts.pop()!

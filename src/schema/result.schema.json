@@ -9,6 +9,7 @@
     { "$ref": "#/$defs/mirror" },
     { "$ref": "#/$defs/requirements" },
     { "$ref": "#/$defs/seed" },
+    { "$ref": "#/$defs/centralStore" },
     { "$ref": "#/$defs/validate" },
     { "$ref": "#/$defs/modeling" }
   ],
@@ -19,6 +20,7 @@
       "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$"
     },
     "hex": { "type": "string", "pattern": "^([0-9A-F]{2})*$" },
+    "textList": { "type": "array", "items": { "type": "string" } },
     "kind": { "enum": ["gpo", "wmi-filter", "link-order"] },
     "workingMode": {
       "description": "policy/gpohammer.yaml's working mode (project decision 408); null when the settings file was refused or not read",
@@ -215,7 +217,14 @@
             }
           ]
         },
-        "Order": { "type": ["integer", "null"] }
+        "Order": { "type": ["integer", "null"] },
+        "FriendlyName": { "type": ["string", "null"] },
+        "Description": { "type": ["string", "null"] },
+        "Purposes": { "oneOf": [{ "type": "null" }, { "type": "string" }, { "$ref": "#/$defs/textList" }] },
+        "EvPolicies": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/textList" }] },
+        "CrossCertificateUrls": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/textList" }] },
+        "OcspUrls": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/textList" }] },
+        "DisableCrl": { "type": ["boolean", "null"] }
       }
     },
     "preferenceTerm": {
@@ -255,8 +264,9 @@
                   "Kind": {
                     "enum": [
                       "organizationalUnit", "operatingSystem", "computerName", "user", "site", "ipAddressRange",
-                      "wmiQuery", "registryMatch", "fileMatch", "terminalSession",
-                      "domain", "language", "variable", "macAddressRange", "ram", "cpu", "disk", "battery", "portable", "processingMode"
+                      "wmiQuery", "ldapQuery", "registryMatch", "timeRange", "fileMatch", "terminalSession",
+                      "domain", "language", "variable", "macAddressRange", "ram", "cpu", "disk", "battery", "portable", "processingMode",
+                      "msiQuery", "dateMatch"
                     ]
                   },
                   "Field": { "type": ["object", "string"] }
@@ -659,7 +669,7 @@
       "required": ["Object", "Collection", "Id", "Name", "Rule"],
       "properties": {
         "Object": { "const": "AppLockerRule" },
-        "Collection": { "enum": ["executable", "windowsInstaller", "script", "dll", "packagedApp"] },
+        "Collection": { "enum": ["executable", "windowsInstaller", "script", "dll", "packagedApp", "managedInstaller"] },
         "Id": { "type": "string" },
         "Name": { "type": "string" },
         "Rule": { "type": "object" }
@@ -932,7 +942,7 @@
             "additionalProperties": false,
             "required": ["Kind", "Name", "NamedBy", "State"],
             "properties": {
-              "Kind": { "description": "What is required: OrganizationalUnit, Domain, Site, Principal, Group, User or Computer.", "type": "string" },
+              "Kind": { "description": "What is required: OrganizationalUnit, Domain, Site, Principal, Group, User or Computer; or, always present and report-only (decision 589), TakenOver, an existing GPO a seed blueprint will write over, and KeptLink, an existing link on a seed scope that Seed will keep; or CentralStore, report-only (decision 591), the PDC emulator's PolicyDefinitions folder, Present or Creatable, listed with a seed file and never changing Outcome.", "type": "string" },
               "Name": { "description": "Its distinguished name, site name, SID or account name.", "type": "string" },
               "NamedBy": { "description": "The definition, link order or seed file that names it.", "type": "string" },
               "State": { "enum": ["Present", "Creatable", "NotCreatable"] }
@@ -981,6 +991,38 @@
             }
           }
         },
+        "Kept": {
+          "description": "Each link a seeded scope already held and the seed keeps, below its own (decision 589); empty unless Seeded.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Scope", "Gpo", "Id", "Enabled", "NoOverride"],
+            "properties": {
+              "Scope": { "type": "string" },
+              "Gpo": { "description": "The definition name, or domain/GUID for a GPO of another domain.", "type": "string" },
+              "Id": { "description": "The GPO's GUID, braced and upper-case.", "type": "string" },
+              "Enabled": { "type": "boolean" },
+              "NoOverride": { "type": "boolean" }
+            }
+          }
+        },
+        "Cleanup": {
+          "description": "Each link to a GPO that no longer exists, and each leftover gPLink or gPOptions, which apply removes (decision 589); empty unless Seeded.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Kind", "Definition", "Part", "Subject", "Reason"],
+            "properties": {
+              "Kind": { "$ref": "#/$defs/kind" },
+              "Definition": { "type": "string" },
+              "Part": { "type": "string" },
+              "Subject": { "$ref": "#/$defs/text" },
+              "Reason": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
         "Failure": {
           "description": "Each reason the seed was refused; the Entry is empty when no seed file entry is to blame.",
           "type": "array",
@@ -991,6 +1033,35 @@
             "properties": {
               "Entry": { "type": "string" },
               "Reason": { "type": "string" }
+            }
+          }
+        },
+        "Refusal": { "$ref": "#/$defs/refusal" }
+      }
+    },
+    "centralStore": {
+      "description": "A central store run (Set-CentralStore, GPOHammer.ps1 -Mode SetCentralStore; decision 591): the PDC emulator's PolicyDefinitions folder made, or added to. It has no Mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["FormatVersion", "Result", "Outcome", "ExitCode", "Path", "Server", "File", "Refusal"],
+      "properties": {
+        "FormatVersion": { "const": 2 },
+        "Result": { "const": "CentralStore" },
+        "Outcome": { "enum": ["Unchanged", "Created", "Extended", "Refused"] },
+        "ExitCode": { "enum": [0, 4] },
+        "Path": { "description": "The central store, a SYSVOL path; empty when refused before it was known.", "type": "string" },
+        "Server": { "description": "The domain controller written to; empty when refused before it was known.", "type": "string" },
+        "File": {
+          "description": "Each file the run wrote into the store, .admx files first; empty for Unchanged and Refused.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Path", "Kind", "Action"],
+            "properties": {
+              "Path": { "type": "string" },
+              "Kind": { "enum": ["admx", "adml"] },
+              "Action": { "const": "Written" }
             }
           }
         },

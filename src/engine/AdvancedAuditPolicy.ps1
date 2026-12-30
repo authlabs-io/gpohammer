@@ -25,12 +25,26 @@ $script:AuditData = Get-Content -Raw -LiteralPath (
     Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'data\advanced-audit-policy.json'
 ) | ConvertFrom-Json
 $script:AuditSubcategoryName = [string[]]@($script:AuditData.subcategories | ForEach-Object -MemberName name)
+# The four Option: rows auditpol /backup writes (decision 613), by their name after "Option:": the
+# Security Option that declares the same setting, or $null where GPMC offers none.
+$script:AuditOptionInstead = @{ CrashOnAuditFail = $null; FullPrivilegeAuditing = $null; AuditBaseObjects = $null }
+$script:AuditOptionInstead['AuditBaseDirectories'] = $null
+foreach ($one in @((Get-Content -Raw -LiteralPath (
+                Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'data\security-options.json'
+            ) | ConvertFrom-Json).options)) {
+    $leaf = $one.key.Substring($one.key.LastIndexOf('\') + 1)
+
+    if ($script:AuditOptionInstead.ContainsKey($leaf)) {
+        $script:AuditOptionInstead[$leaf] = $one.name
+    }
+}
 # Each inclusion word: the Inclusion Setting text and Setting Value GPMC writes for it, and the SACL
 # entry flags it is.
 $script:AuditInclusion = [ordered]@{
     success           = @{ Text = 'Success'; Value = '1'; Flag = 'SA' }
     failure           = @{ Text = 'Failure'; Value = '2'; Flag = 'FA' }
     successAndFailure = @{ Text = 'Success and Failure'; Value = '3'; Flag = 'SAFA' }
+    noAuditing        = @{ Text = 'No Auditing'; Value = '0'; Flag = $null }
 }
 # A machine-relative principal's word, by the alias the file writes (decision 216).
 $script:AuditMachineRelative = [ordered]@{ LA = 'localAdministrator'; LG = 'localGuest' }
@@ -327,9 +341,87 @@ $script:AuditDeclared = {
     [pscustomobject]@{ AuditSubcategory = $subcategories; GlobalAuditEntry = $entries.ToArray() }
 }
 
-# Each row checked against the shapes GPMC writes (ADR-0020 rule 2), as its kind: Subcategory, or
-# the global SACL's list key.
+# An Option: row as auditpol /backup writes it (decision 613): kind Option when it is Disabled
+# with value 0, refused when it is `Enabled` or anything else.
+$script:AuditOptionKind = {
+    [CmdletBinding()]
+    param ([object]$Row)
+
+    $where = "Advanced audit policy row $($Row.Position)"
+    $leaf = $Row.Subcategory.Substring('Option:'.Length)
+    $known = $script:AuditOptionInstead.ContainsKey($leaf)
+
+    if ($known -and $Row.InclusionSetting -ceq 'Enabled') {
+        $instead = $script:AuditOptionInstead[$leaf]
+        $then = if ($null -ne $instead) {
+            "declare the Security Option '$instead' instead"
+        } else {
+            'which GPMC does not offer and is not supported'
+        }
+        $text = "$where is option '$($Row.Subcategory)' Enabled; $then"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.option-enabled', $null)
+    }
+
+    $blank = @($Row.PolicyTarget, $Row.SubcategoryGuid, $Row.ExclusionSetting) -join ''
+
+    if (-not $known -or $blank.Length -gt 0 -or $Row.InclusionSetting -cne 'Disabled' -or
+        $Row.SettingValue -cne '0') {
+        $text = "$where is option '$($Row.Subcategory)', which is not supported"
+        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.option-row', $null)
+    }
+
+    'Option'
+}
+
+# Each row checked against the shapes GPMC writes (ADR-0020 rule 2), as its kind: Subcategory, the
+# global SACL's list key, or Option. A machine name is ignored: auditpol /backup writes one on every
+# row (decision 613).
 $script:AuditRowKind = {
+    [CmdletBinding()]
+    param ([object]$Row)
+
+    if ($Row.Subcategory.StartsWith('Option:', [StringComparison]::Ordinal)) {
+        & $script:AuditOptionKind -Row $Row
+    } else {
+        & $script:AuditShapeKind -Row $Row
+    }
+}
+
+# The table's index of a subcategory row, by its GUID ignoring case, or -1 (decision 613 item 1).
+$script:AuditSubcategoryIndex = {
+    [CmdletBinding()]
+    param ([object]$Row)
+
+    $found = -1
+
+    for ($index = 0; $index -lt $script:AuditData.subcategories.Count -and $found -lt 0; $index++) {
+        if ([string]::Equals($script:AuditData.subcategories[$index].guid, $Row.SubcategoryGuid,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            $found = $index
+        }
+    }
+
+    $found
+}
+
+# The table's index of the subcategory a row names, by GPMC's name or the name auditpol /backup
+# writes (`backupName`), or -1.
+$script:AuditSubcategoryNamed = {
+    [CmdletBinding()]
+    param ([object]$Row)
+
+    $found = [array]::IndexOf($script:AuditSubcategoryName, $Row.Subcategory)
+
+    for ($index = 0; $index -lt $script:AuditData.subcategories.Count -and $found -lt 0; $index++) {
+        if ($script:AuditData.subcategories[$index].backupName -ceq $Row.Subcategory) {
+            $found = $index
+        }
+    }
+
+    $found
+}
+
+$script:AuditShapeKind = {
     [CmdletBinding()]
     param ([object]$Row)
 
@@ -337,17 +429,6 @@ $script:AuditRowKind = {
     $lists = @($script:AuditList.Keys | Where-Object -FilterScript {
             $script:AuditList[$_].Row -ceq $Row.Subcategory
         })
-
-    if ($Row.MachineName.Length -gt 0) {
-        $text = "$where names machine '$($Row.MachineName)'; GPMC writes Machine Name blank" +
-        ' (auditpol /backup does not)'
-        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.machine-name', $null)
-    }
-
-    if ($Row.Subcategory.StartsWith('Option:', [StringComparison]::Ordinal)) {
-        $text = "$where is option '$($Row.Subcategory)', which is not supported"
-        throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.option-row', $null)
-    }
 
     if ($Row.ExclusionSetting.Length -gt 0) {
         $text = "$where has Exclusion Setting '$($Row.ExclusionSetting)', which GPMC does not write"
@@ -365,7 +446,7 @@ $script:AuditRowKind = {
 
         $lists[0]
     } else {
-        $index = [array]::IndexOf($script:AuditSubcategoryName, $Row.Subcategory)
+        $index = & $script:AuditSubcategoryNamed -Row $Row
 
         if ($Row.PolicyTarget -cne 'System') {
             $text = "$where has Policy Target '$($Row.PolicyTarget)'; a subcategory row's is System"
@@ -380,7 +461,7 @@ $script:AuditRowKind = {
 
         $guid = $script:AuditData.subcategories[$index].guid
 
-        if (-not [string]::Equals($guid, $Row.SubcategoryGuid, [StringComparison]::OrdinalIgnoreCase)) {
+        if ((& $script:AuditSubcategoryIndex -Row $Row) -ne $index) {
             $text = "$where pairs '$($Row.Subcategory)' with $($Row.SubcategoryGuid); GPMC pairs it with $guid"
             throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.row-shape', $null)
         }
@@ -392,8 +473,8 @@ $script:AuditRowKind = {
 
         if ($inclusion.Count -ne 1) {
             $text = "$where sets '$($Row.Subcategory)' to '$($Row.InclusionSetting)'," +
-            " value '$($Row.SettingValue)'; only Success 1, Failure 2 and Success and Failure 3 are" +
-            ' supported (No Auditing is not)'
+            " value '$($Row.SettingValue)'; only Success 1, Failure 2, Success and Failure 3 and" +
+            ' No Auditing 0 are supported'
             throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.setting-value', $null)
         }
 
@@ -401,6 +482,67 @@ $script:AuditRowKind = {
     }
 }
 
+# Why a held audit.csv is not in GPMC's form, or nothing when it is (decision 613 items 2, 3): a
+# machine name, an auditpol /backup subcategory name, a GUID not in the table's case, an Option: row,
+# or rows out of the table's order (subcategories, then the file system SACL, then the registry's).
+# Apply writes the file again in GPMC's form, so these are drift although the settings are the same.
+$script:AuditHeldForm = {
+    [CmdletBinding()]
+    param ([object]$AdvancedAuditPolicy)
+
+    $machine = $false
+    $backup = $false
+    $guidCase = $false
+    $option = $false
+    $order = $false
+    $last = -1
+    $listKeys = @($script:AuditList.Keys)
+
+    foreach ($row in @($AdvancedAuditPolicy.Row)) {
+        if ($row.MachineName.Length -gt 0) {
+            $machine = $true
+        }
+
+        $kind = & $script:AuditRowKind -Row $row
+        $rank = -1
+
+        if ($kind -ceq 'Option') {
+            $option = $true
+            continue
+        } elseif ($kind -ceq 'Subcategory') {
+            $rank = & $script:AuditSubcategoryNamed -Row $row
+            $table = $script:AuditData.subcategories[$rank]
+
+            if ($row.Subcategory -cne $table.name) {
+                $backup = $true
+            }
+
+            if ($row.SubcategoryGuid -cne $table.guid) {
+                $guidCase = $true
+            }
+        } else {
+            $rank = $script:AuditData.subcategories.Count + [array]::IndexOf($listKeys, $kind)
+        }
+
+        if ($rank -lt $last) {
+            $order = $true
+        }
+
+        $last = $rank
+    }
+
+    $found = @(
+        if ($machine) { 'a machine name on its rows' }
+        if ($backup) { 'subcategory names as auditpol /backup writes them' }
+        if ($guidCase) { 'GUIDs not in the table''s case' }
+        if ($option) { 'Option: rows' }
+        if ($order) { 'rows out of GPMC''s order' }
+    )
+
+    if ($found.Count -gt 0) {
+        "audit.csv holds $($found -join ', '); apply writes GPMC's form"
+    }
+}
 
 function Get-AuditSubcategory {
     <#
@@ -411,10 +553,14 @@ function Get-AuditSubcategory {
             Emits one GpoHammer.AuditSubcategory per subcategory row, in file order: Name (GPMC's),
             Guid (the table's) and Inclusion (success, failure or successAndFailure). Every row is
             checked against the shapes GPMC writes first (ADR-0020 rule 2), global SACL rows
-            included; anything else is refused, Category Precondition, naming the row: a machine
-            name, an option row, an exclusion setting, a Policy Target other than System, a name not
-            in the table, a GUID not paired with it, an inclusion and value that are not Success 1,
-            Failure 2 or Success and Failure 3, and the same subcategory or global SACL twice.
+            included. A machine name is ignored; a subcategory is found by its name, GPMC's or
+            auditpol /backup's, and its GUID ignoring case, and read under GPMC's name (decision 613).
+            An Option: row `Disabled` with value 0 is no setting. Anything else is refused,
+            Category Precondition, naming the row: an Enabled option row (Security Options that
+            declare it are named), any other option row, an exclusion setting, a Policy Target other
+            than System, a name not in the table, a GUID not paired with it, an inclusion and value
+            that are not Success 1, Failure 2, Success and Failure 3 or No Auditing 0, and the same
+            subcategory or global SACL twice.
 
         .PARAMETER AdvancedAuditPolicy
             The decoded file, from Get-AdvancedAuditPolicy.
@@ -441,21 +587,22 @@ function Get-AuditSubcategory {
 
         foreach ($row in @($AdvancedAuditPolicy.Row)) {
             $kind = & $script:AuditRowKind -Row $row
+            $index = if ($kind -ceq 'Subcategory') { & $script:AuditSubcategoryNamed -Row $row } else { -1 }
+            $key = if ($index -ge 0) { $script:AuditSubcategoryName[$index] } else { $row.Subcategory }
 
-            if (-not $seen.Add($row.Subcategory)) {
-                $text = "Advanced audit policy row $($row.Position) repeats '$($row.Subcategory)'"
+            if (-not $seen.Add($key)) {
+                $text = "Advanced audit policy row $($row.Position) repeats '$key'"
                 throw [GpoHammerException]::new($text, 'Precondition', $script:AuditAdr, 'audit.duplicate', $null)
             }
 
             if ($kind -ceq 'Subcategory') {
-                $index = [array]::IndexOf($script:AuditSubcategoryName, $row.Subcategory)
                 $inclusion = @($script:AuditInclusion.Keys | Where-Object -FilterScript {
                         $script:AuditInclusion[$_].Value -ceq $row.SettingValue
                     })[0]
 
                 [pscustomobject]@{
                     PSTypeName = 'GpoHammer.AuditSubcategory'
-                    Name       = $row.Subcategory
+                    Name       = $key
                     Guid       = $script:AuditData.subcategories[$index].guid
                     Inclusion  = $inclusion
                 }
@@ -521,7 +668,7 @@ function New-AuditSubcategory {
         }
 
         if ($Inclusion -isnot [string] -or $script:AuditInclusion.Keys -cnotcontains $Inclusion) {
-            $text = "$where is '$Inclusion'; write success, failure or successAndFailure"
+            $text = "$where is '$Inclusion'; write success, failure, successAndFailure or noAuditing"
             throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
@@ -550,6 +697,7 @@ function Get-GlobalAuditEntry {
             mask's one spelling (decision 215). A SID the map names $null or '' is dead: Dead is
             set and the name is null (ADR-0009 rule 7).
 
+            A machine name on a row is ignored, and a Disabled Option: row is skipped (decision 613).
             Each SACL is read by the security descriptor codec against -DomainSid. Refused,
             Category Precondition, naming the row: a row in another shape (Get-AuditSubcategory's
             checks run first), anything but a SACL with no list flags, an entry that is not AU, has
@@ -775,7 +923,9 @@ function New-GlobalAuditEntry {
             throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }
 
-        if ($Audit -isnot [string] -or $script:AuditInclusion.Keys -cnotcontains $Audit) {
+        $known = $script:AuditInclusion.Keys | Where-Object -FilterScript { $script:AuditInclusion[$_].Flag }
+
+        if ($Audit -isnot [string] -or @($known) -cnotcontains $Audit) {
             $text = "$where audit is '$Audit'; write success, failure or successAndFailure"
             throw [GpoHammerException]::new($text, 'Schema', $script:AuditAdr, 'audit.guard-declare', $null)
         }

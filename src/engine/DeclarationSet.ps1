@@ -640,6 +640,53 @@ $script:ImportContentScriptFile = {
     $file
 }
 
+# A stored script folder an entry owns, as a folder in policy/scripts/ (decision 616 item 3): the repo
+# folder name, reused when a folder of that name holds the same tree (relative paths ignoring case,
+# bytes equal), else the first free <name>-<n> from 2. Tree is relative path -> bytes; Taken holds
+# every folder by name, existing and added; Added the ones this import writes.
+$script:ImportContentScriptFolder = {
+    [CmdletBinding()]
+    param ([string]$Name, [System.Collections.IDictionary]$Tree, [object]$Taken, [object]$Added)
+
+    $folder = $Name
+    $number = 1
+
+    while ($Taken.ContainsKey($folder)) {
+        $held = $Taken[$folder]
+        $same = $held.Count -eq $Tree.Count
+
+        foreach ($path in @($Tree.Keys)) {
+            if (-not $same) {
+                break
+            }
+
+            $same = $held.ContainsKey($path) -and
+            [System.Linq.Enumerable]::SequenceEqual([byte[]]$held[$path], [byte[]]$Tree[$path])
+        }
+
+        if ($same) {
+            break
+        }
+
+        $number++
+        $folder = "$Name-$number"
+    }
+
+    if (-not $Taken.ContainsKey($folder)) {
+        $copy = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new(
+            [System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($path in @($Tree.Keys)) {
+            $copy[[string]$path] = [byte[]]$Tree[$path]
+        }
+
+        $Taken[$folder] = $copy
+        $Added[$folder] = $copy
+    }
+
+    $folder
+}
+
 # One GPO's definition content and its cleanups, as import lists them: what ConvertTo-GpoDefinition
 # lists, then its Registry.pol files holding entries a later one cancels and its certificates' cleanups, then its
 # empty content files. CertificateName names each certificate's file by thumbprint, and
@@ -841,7 +888,8 @@ $script:ImportContentGpo = {
     param ([object]$Snapshot, [object]$Container, [object]$Template, [string]$Name, [string]$FilterName,
         [System.Collections.IDictionary]$CertificateName, [System.Collections.IDictionary]$CertificateFile,
         [object]$ScriptTaken, [object]$ScriptAdded, [bool]$Expanded, [object]$ApplyGroup = $null,
-        [System.Collections.IDictionary]$Existing = @{}, [string[]]$Skip = @(), [hashtable]$Track = @{})
+        [System.Collections.IDictionary]$Existing = @{}, [string[]]$Skip = @(), [hashtable]$Track = @{},
+        [object]$FolderTaken = $null, [object]$FolderAdded = $null)
 
     # Decision 572 item 5: the parts in Skip, refused already, are not read (ImportContentGpoRead masks
     # the template's files; the permissions and Applications folders are skipped here); Track.Part names
@@ -898,6 +946,7 @@ $script:ImportContentGpo = {
 
     $subcategories = @()
     $auditEntries = @()
+    $auditFormReason = ''
     $Track.Part = 'Machine/Microsoft/Windows NT/Audit/audit.csv'
 
     # PRD-0020; ADR-0009 rule 7: a global audit entry whose SID is dead is listed as a cleanup.
@@ -909,6 +958,9 @@ $script:ImportContentGpo = {
             NtAccountName       = $Snapshot.NtAccountName
         }
         $auditEntries = @(Get-GlobalAuditEntry @auditArgs)
+        # Decision 613 item 3: a file in auditpol /backup's form is read as GPMC's settings; apply writes it
+        # again in GPMC's form, so import lists that as one cleanup.
+        $auditFormReason = -join @(& $script:AuditHeldForm -AdvancedAuditPolicy $Template.AdvancedAuditPolicy)
     }
 
     $parts = @{
@@ -924,6 +976,19 @@ $script:ImportContentGpo = {
     }
     $scriptNames = [System.Collections.Generic.Dictionary[string, string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
+    $folderNames = [System.Collections.Generic.Dictionary[string, string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+
+    $folderHeld = $FolderTaken
+    $folderNew = $FolderAdded
+
+    if ($null -eq $folderHeld) {
+        $folderHeld = [System.Collections.Generic.Dictionary[string, object]]::new(
+            [System.StringComparer]::OrdinalIgnoreCase)
+        $folderNew = [System.Collections.Generic.SortedDictionary[string, object]]::new(
+            [System.StringComparer]::Ordinal)
+    }
+
     $notes = [System.Collections.Generic.List[string]]::new()
     $registryCleanup = @{}
 
@@ -934,9 +999,42 @@ $script:ImportContentGpo = {
         $parts["${side}PsScriptsIni"] = $Template."${side}PsScriptsIni"
         $parts["${side}StoredScript"] = @($Template."${side}StoredScript")
 
+        # Decision 616 item 3: an entry whose name has a \ owns the folder it names, every file in it.
+        $ownedFolder = [System.Collections.Generic.List[string]]::new()
+
         foreach ($stored in @(& $script:ImportContentScriptNamed -Template $Template -Side $side)) {
+            if ($stored.Name.Contains('\')) {
+                $prefix = $stored.File.Substring(0, $stored.File.Length - $stored.Name.Length)
+                $owned = $prefix + $stored.Name.Split('\')[0]
+
+                if (-not $ownedFolder.Contains($owned)) {
+                    $ownedFolder.Add($owned)
+                }
+
+                continue
+            }
+
             $fileArgs = @{ Stored = $stored; Taken = $ScriptTaken; Added = $ScriptAdded }
             $scriptNames[$stored.File] = & $script:ImportContentScriptFile @fileArgs
+        }
+
+        foreach ($owned in $ownedFolder) {
+            $tree = [System.Collections.Generic.Dictionary[string, byte[]]]::new(
+                [System.StringComparer]::OrdinalIgnoreCase)
+
+            foreach ($under in @($Template."${side}StoredScript")) {
+                if ($under.File.StartsWith("$owned\", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $tree[$under.File.Substring($owned.Length + 1)] = [byte[]]$under.Content
+                }
+            }
+
+            $folderArgs = @{
+                Name  = $owned.Substring($owned.LastIndexOf('\') + 1)
+                Tree  = $tree
+                Taken = $folderHeld
+                Added = $folderNew
+            }
+            $folderNames[$owned] = & $script:ImportContentScriptFolder @folderArgs
         }
 
         $Track.Part = "$side/Registry.pol"
@@ -1118,6 +1216,14 @@ $script:ImportContentGpo = {
     }
 
     $parts['ScriptFileName'] = $scriptNames
+    $parts['ScriptFolderName'] = $folderNames
+
+    foreach ($side in 'Machine', 'User') {
+        $emptyFolder = $Template.PSObject.Properties["${side}ScriptFolder"]
+        $parts["${side}ScriptFolder"] = [object[]]@(if ($null -ne $emptyFolder) { $emptyFolder.Value })
+    }
+
+    $parts['GpoId'] = [string]$Container.Id
     $redirected = @()
     $Track.Part = $script:ImportContentPartFdeploy
 
@@ -1201,6 +1307,7 @@ $script:ImportContentGpo = {
         Content         = $definition.Content
         CertificateFile = $CertificateFile
         ScriptFile      = $ScriptTaken
+        ScriptFolder    = $folderHeld
     }
     $declared = ConvertFrom-GpoDefinition @fromArgs
 
@@ -1296,6 +1403,14 @@ $script:ImportContentGpo = {
         }
     }
 
+    if ($auditFormReason.Length -gt 0) {
+        $found = [pscustomobject]@{
+            Part    = 'computer.advancedAuditPolicy'
+            Subject = 'audit.csv'
+            Reason  = $auditFormReason
+        }
+        $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
+    }
     foreach ($empty in @(Get-EmptyContentFile -GroupPolicyTemplate @($Template))) {
         $found = [pscustomobject]@{ Part = 'file'; Subject = $empty.Path; Reason = $empty.Reason }
         $listed.Add((& $script:ImportContentCleanup -Kind 'gpo' -Definition $Name -Item $found))
@@ -1308,7 +1423,12 @@ $script:ImportContentGpo = {
         $content = ConvertTo-CompactDefinition -Content $content
     }
 
-    [pscustomobject]@{ Content = $content; Cleanup = $listed.ToArray(); Note = $notes.ToArray() }
+    [pscustomobject]@{
+        Content          = $content
+        Cleanup          = $listed.ToArray()
+        Note             = $notes.ToArray()
+        ScriptFolderName = $folderNames
+    }
 }
 
 # ImportContentGpo for a domain import (decision 572 item 5): its refusal carries the part it was
@@ -1602,6 +1722,22 @@ $script:ImportContentOne = {
         $scriptTaken[[string]$pair.Key] = [byte[]]$pair.Value
     }
 
+    # Decision 616: a folder policy/scripts/ already holds keeps its name when a GPO's tree is the same.
+    $folderTaken = [System.Collections.Generic.Dictionary[string, object]]::new($ignoring)
+    $folderAdded = [System.Collections.Generic.SortedDictionary[string, object]]::new($ordinal)
+
+    if ($DeclarationSet.PSObject.Properties['ScriptFolder'] -and $null -ne $DeclarationSet.ScriptFolder) {
+        foreach ($folderPair in @($DeclarationSet.ScriptFolder.GetEnumerator())) {
+            $heldTree = [System.Collections.Generic.Dictionary[string, byte[]]]::new($ignoring)
+
+            foreach ($filePair in @($folderPair.Value.GetEnumerator())) {
+                $heldTree[[string]$filePair.Key] = [byte[]]$filePair.Value
+            }
+
+            $folderTaken[[string]$folderPair.Key] = $heldTree
+        }
+    }
+
     $gpoArgs = @{
         Snapshot        = $Snapshot
         Container       = $container
@@ -1612,6 +1748,8 @@ $script:ImportContentOne = {
         CertificateFile = $allFiles
         ScriptTaken     = $scriptTaken
         ScriptAdded     = $scriptAdded
+        FolderTaken     = $folderTaken
+        FolderAdded     = $folderAdded
         Expanded        = $Expanded
         ApplyGroup      = $ApplyGroup
     }
@@ -1677,6 +1815,7 @@ $script:ImportContentOne = {
         WmiFilterBinding = $filterBinding
         CertificateFile  = $named.File
         ScriptFile       = $scriptAdded
+        ScriptFolder     = $folderAdded
         Cleanup          = [System.Collections.Generic.List[object]]::new([object[]]@($mapped.Cleanup))
         Note             = $notes.ToArray()
         Reference        = [object[]]@()
@@ -1759,14 +1898,16 @@ $script:ImportContentFileName = {
             }
         }
 
-        if ($Use -ceq 'script' -and $side['scripts'] -is [System.Collections.IDictionary]) {
+        if ($Use -cin 'script', 'scriptFolder' -and $side['scripts'] -is [System.Collections.IDictionary]) {
+            $entryKey = if ($Use -ceq 'script') { 'file' } else { 'folder' }
+
             foreach ($scriptEvent in $side['scripts'].Values) {
                 foreach ($tab in 'scripts', 'powerShellScripts') {
                     foreach ($entry in @($(if ($scriptEvent -is [System.Collections.IDictionary]) {
                                     $scriptEvent[$tab]
                                 }))) {
-                        if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('file')) {
-                            [string]$entry['file']
+                        if ($entry -is [System.Collections.IDictionary] -and $entry.Contains($entryKey)) {
+                            [string]$entry[$entryKey]
                         }
                     }
                 }
@@ -1790,7 +1931,7 @@ $script:ImportContentUsedFile = {
         }
     }
 
-    $kept = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new([System.StringComparer]::Ordinal)
+    $kept = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal)
 
     foreach ($key in @($Held.Keys)) {
         if ($named.Contains([string]$key)) {
@@ -2245,6 +2386,9 @@ function ConvertTo-DeclarationSet {
             $scriptTaken = [System.Collections.Generic.Dictionary[string, byte[]]]::new(
                 [System.StringComparer]::OrdinalIgnoreCase)
             $scriptAdded = [System.Collections.Generic.SortedDictionary[string, byte[]]]::new($ordinal)
+            $folderTaken = [System.Collections.Generic.Dictionary[string, object]]::new(
+                [System.StringComparer]::OrdinalIgnoreCase)
+            $folderAdded = [System.Collections.Generic.SortedDictionary[string, object]]::new($ordinal)
 
             foreach ($container in $containers) {
                 $name = $gpoNames.Name[$container]
@@ -2287,6 +2431,8 @@ function ConvertTo-DeclarationSet {
                     CertificateFile = $named.File
                     ScriptTaken     = $scriptTaken
                     ScriptAdded     = $scriptAdded
+                    FolderTaken     = $folderTaken
+                    FolderAdded     = $folderAdded
                     Expanded        = $Expanded.IsPresent
                     ApplyGroup      = $ApplyGroup
                 }
@@ -2417,6 +2563,7 @@ function ConvertTo-DeclarationSet {
 
             $certificateFile = $named.File
             $scriptFile = $scriptAdded
+            $scriptFolder = $folderAdded
             $referenceNote = [string[]]@()
 
             if ($referenceList.Count -gt 0) {
@@ -2424,6 +2571,7 @@ function ConvertTo-DeclarationSet {
                 $usedArgs = @{ Content = $gpoContent }
                 $certificateFile = & $script:ImportContentUsedFile @usedArgs -Held $named.File -Use 'certificate'
                 $scriptFile = & $script:ImportContentUsedFile @usedArgs -Held $scriptAdded -Use 'script'
+                $scriptFolder = & $script:ImportContentUsedFile @usedArgs -Held $folderAdded -Use 'scriptFolder'
                 $refusedList = @($referenceList.Values | Where-Object -FilterScript { $_.Kind -ceq 'refused' })
                 $refusedCount = $refusedList.Count
                 $chosenCount = $referenceList.Count - $refusedCount
@@ -2441,6 +2589,7 @@ function ConvertTo-DeclarationSet {
                 WmiFilterBinding = $filterBinding
                 CertificateFile  = $certificateFile
                 ScriptFile       = $scriptFile
+                ScriptFolder     = $scriptFolder
                 Cleanup          = [System.Collections.Generic.List[object]]::new()
                 Note             = [string[]]@(
                     foreach ($key in (& $script:ImportContentSorted -Map $gpoNote)) {

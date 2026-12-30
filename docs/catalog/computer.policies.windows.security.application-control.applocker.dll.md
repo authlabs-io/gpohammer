@@ -4,7 +4,7 @@
 
 GPMC: Computer Configuration > Policies > Windows Settings > Security Settings > Application Control Policies > AppLocker > DLL Rules
 
-Covers .dll and .ocx files. The collection is declared with the other four under applocker, and its rules are written the way the Executable Rules page describes. It takes no services or systemApps. GPMC's Enable the DLL rule collection box has no key of its own: with this collection enforced, GPMC showed it ticked and greyed out (PRD-0023).
+Covers .dll and .ocx files. The collection is declared with the other four under applocker, and its rules are written the way the Executable Rules page describes. Like the executable collection, it may declare services and systemApps, each on its own. GPMC's Enable the DLL rule collection box has no key of its own: with this collection enforced, GPMC showed it ticked and greyed out (PRD-0023).
 
 ## Example
 
@@ -58,7 +58,7 @@ Search words: audit mode, enforce rules, audit only, turn on applocker, block or
 
 `services`: one of the values below; optional.
 
-Executable collection only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
+Executable and DLL collections only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
 
 | Value | Label | Meaning |
 |---|---|---|
@@ -72,7 +72,7 @@ Search words: service enforcement, system processes, nonuser processes, SYSTEM a
 
 `systemApps`: one of the values below; optional.
 
-Executable collection only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
+Executable and DLL collections only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
 
 | Value | Label | Meaning |
 |---|---|---|

@@ -4,7 +4,7 @@
 
 GPMC: Computer Configuration > Policies > Windows Settings > Security Settings > Application Control Policies > AppLocker > Executable Rules
 
-AppLocker is declared whole: all five rule collections under applocker, each with its enforcement mode and its rules, and a rule is matched by its id (a GUID that New-Guid gives; GPMC keeps it across edits). A rule has one condition: path, publisher or hashes. A path or publisher rule also declares exceptions, each list [] for none; a hash rule declares none. Only this collection may declare services and systemApps. Once a collection is enforced, a file no allow rule covers is blocked, and a deny rule beats any allow.
+AppLocker is declared whole: all five rule collections under applocker (a sixth, managedInstaller, is optional), each with its enforcement mode and its rules, and a rule is matched by its id (a GUID that New-Guid gives; GPMC keeps it across edits). A rule has one condition: path, publisher or hashes. A path or publisher rule also declares exceptions, each list [] for none; a hash rule declares none. Only this collection and the DLL collection may declare services and systemApps. Once a collection is enforced, a file no allow rule covers is blocked, and a deny rule beats any allow.
 
 ## Example
 
@@ -89,7 +89,7 @@ Search words: audit mode, enforce rules, audit only, turn on applocker, block or
 
 `services`: one of the values below; optional.
 
-Executable collection only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
+Executable and DLL collections only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
 
 | Value | Label | Meaning |
 |---|---|---|
@@ -103,7 +103,7 @@ Search words: service enforcement, system processes, nonuser processes, SYSTEM a
 
 `systemApps`: one of the values below; optional.
 
-Executable collection only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
+Executable and DLL collections only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
 
 | Value | Label | Meaning |
 |---|---|---|

@@ -216,6 +216,11 @@ $script:ValidationValue = {
                 CertificateFile = $Set.CertificateFile
                 ScriptFile      = $Set.ScriptFile
             }
+
+            if ($Set.PSObject.Properties['ScriptFolder']) {
+                $fromArgs.ScriptFolder = $Set.ScriptFolder
+            }
+
             $null = ConvertFrom-GpoDefinition @fromArgs
         } else {
             $null = ConvertFrom-WmiFilterDefinition -Content $Content
@@ -402,6 +407,7 @@ $script:ValidationNamed = {
             & $script:RedirectedFolderDeclaredSid -Content $content
             & $script:FirewallDeclaredSid -Content $content
             & $script:RuleCollectionDeclaredSid -Content $content
+            & $script:SecurityTemplateDeclaredSid -Content $content
         )
 
         foreach ($principal in $declared) {

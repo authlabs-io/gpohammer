@@ -29,11 +29,12 @@ $script:FirewallRuleKeyOrder = [string[]]@(
     'predefined', 'name', 'description', 'group', 'enabled', 'action', 'secure', 'program', 'service',
     'applicationPackages', 'applicationPackageSid', 'protocol', 'icmpTypes', 'localPorts', 'remotePorts',
     'localIpAddresses', 'remoteIpAddresses', 'profiles', 'interfaceTypes', 'edgeTraversal', 'localPrincipals',
-    'remoteComputers', 'remoteUsers'
+    'remoteComputers', 'remoteUsers', 'owner', 'localOnlyMapping', 'looseSourceMapping'
 )
 $script:FirewallRuleOnce = [HashSet[string]]::new([string[]]@(
         'Action', 'Active', 'Dir', 'Protocol', 'App', 'Svc', 'Name', 'Desc', 'AppPkgId', 'LUAuth', 'RMauth',
-        'RUAuth', 'EmbedCtxt', 'Edge', 'Defer', 'Security', 'Security2_9', 'Security2', 'Platform2'),
+        'RUAuth', 'EmbedCtxt', 'Edge', 'Defer', 'Security', 'Security2_9', 'Security2', 'Platform2', 'LUOwn',
+        'LOM', 'LSM'),
     [StringComparer]::Ordinal)
 $script:FirewallRuleRank = [Dictionary[string, int]]::new([StringComparer]::Ordinal)
 
@@ -854,6 +855,44 @@ $script:FirewallRuleWords = {
         }
     }
 
+    # The rule's owner (decision 623): one SID, named like a principals tab's; a dead one is left out.
+    $ownerField = $script:FirewallRuleData.owner.field
+    $ownerText = & $single -Name $ownerField
+
+    if ($null -ne $ownerText) {
+        if ($ownerText -notmatch '^S-1-\d+(-\d+)+$') {
+            & $refuseHeld -Code 'fw.principal-form' "has $ownerField=$ownerText, not a SID"
+        }
+
+        $ownerSid = $ownerText.ToUpperInvariant()
+        $ownerName = $null
+
+        if (-not $Names.TryGetValue($ownerSid, [ref]$ownerName)) {
+            $text = "No name lookup result for $ownerSid"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:FirewallRulePrincipalAdr,
+                'fw.guard-name-lookup', $null)
+        }
+
+        if ([string]::IsNullOrEmpty($ownerName)) {
+            $dead.Add($ownerSid)
+        } else {
+            $rule[$script:FirewallRuleData.owner.word] = [ordered]@{ sid = $ownerSid; name = [string]$ownerName }
+        }
+    }
+
+    # Local-only and loose source mapping hold TRUE alone: left out is not set (decision 623).
+    foreach ($mapRow in $script:FirewallRuleData.mappings) {
+        $mappingText = & $single -Name $mapRow.field
+
+        if ($null -ne $mappingText) {
+            if ($mappingText -cne 'TRUE') {
+                & $refuseHeld -Code 'fw.mapping' "has $($mapRow.field)=$mappingText, not TRUE"
+            }
+
+            $rule[$mapRow.word] = $true
+        }
+    }
+
     $ordered = [ordered]@{}
 
     foreach ($key in $script:FirewallRuleKeyOrder) {
@@ -1232,6 +1271,48 @@ function New-FirewallRule {
                 $rule[$pair.Key] = $tab.Word
                 $fields.Add($tab.Pair[0])
             }
+        }
+
+        # The owner and the two UDP mappings (decision 623); Windows refuses the mappings as noted.
+        $ownerWord = $script:FirewallRuleData.owner.word
+
+        if ($Declaration.Contains($ownerWord)) {
+            $given = $Declaration[$ownerWord]
+            $ownerKeys = if ($given -is [System.Collections.IDictionary]) { @($given.Keys) } else { @() }
+
+            if ($given -isnot [System.Collections.IDictionary] -or
+                @($ownerKeys | Where-Object -FilterScript { $_ -cnotin 'sid', 'name' }).Count -gt 0) {
+                & $refuseNew "has $ownerWord that is not { sid, name }, one principal"
+            }
+
+            if ([string]$given['sid'] -eq '') {
+                & $refuseNew "has $ownerWord with no SID; the field stores a SID"
+            }
+
+            $principal = New-Principal -Sid ([string]$given['sid']) -Name ([string]$given['name'])
+            $rule[$ownerWord] = [ordered]@{ sid = $principal.Sid; name = $principal.Name }
+            & $add -Name $script:FirewallRuleData.owner.field -Value $principal.Sid
+        }
+
+        foreach ($mapRow in $script:FirewallRuleData.mappings) {
+            if (-not $Declaration.Contains($mapRow.word)) {
+                continue
+            }
+
+            if ($Declaration[$mapRow.word] -isnot [bool] -or -not $Declaration[$mapRow.word]) {
+                & $refuseNew "has $($mapRow.word) other than true; leave it out when not set"
+            }
+
+            if ($number -eq 6) {
+                & $refuseNew "has $($mapRow.word) on a TCP rule; Windows refuses it, as it applies to UDP"
+            }
+
+            if ($mapRow.word -ceq 'looseSourceMapping' -and $Direction -ceq 'In') {
+                & $refuseNew 'has looseSourceMapping on an inbound rule; Windows accepts it on outbound rules only'
+            }
+
+            $rule[$mapRow.word] = $true
+            & $add -Name $mapRow.field -Value 'TRUE'
         }
 
         $ordered = [ordered]@{}

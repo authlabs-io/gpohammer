@@ -168,17 +168,17 @@
         "disposition": "guard",
         "next": "This check cannot fire on import; if it does, report it as a fault."
       },
-      "audit.machine-name": {
-        "category": "Precondition",
-        "adr": "docs/adr/0020-advanced-audit-policy.md",
-        "disposition": "not-built",
-        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
-      },
       "audit.name-lookup": {
         "category": "Precondition",
         "adr": "docs/adr/0020-advanced-audit-policy.md",
         "disposition": "environment",
         "next": "Check that the domain controller can resolve the account names, then run again."
+      },
+      "audit.option-enabled": {
+        "category": "Precondition",
+        "adr": "docs/adr/0020-advanced-audit-policy.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
       },
       "audit.option-row": {
         "category": "Precondition",
@@ -393,6 +393,18 @@
         "adr": "docs/adr/0003-declaration-model.md",
         "disposition": "guard",
         "next": "Put the script file in policy/scripts/, or import the GPO again."
+      },
+      "definition.scripts-folder": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Put the folder in policy/scripts/ with the file the name gives, or import the GPO again."
+      },
+      "definition.scripts-folder-clash": {
+        "category": "Precondition",
+        "adr": "docs/adr/0003-declaration-model.md",
+        "disposition": "guard",
+        "next": "Name one repo folder for each stored folder in a script event."
       },
       "definition.scripts-name": {
         "category": "Precondition",
@@ -938,6 +950,12 @@
         "disposition": "not-built",
         "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
       },
+      "fw.mapping": {
+        "category": "Precondition",
+        "adr": "docs/adr/0008-registry-setting-declarations.md",
+        "disposition": "not-built",
+        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
+      },
       "fw.not-dword": {
         "category": "Precondition",
         "adr": "docs/adr/0008-registry-setting-declarations.md",
@@ -1157,12 +1175,6 @@
         "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
       },
       "gpt.scripts-folder": {
-        "category": "Codec",
-        "adr": "docs/adr/0005-sysvol-write-model.md",
-        "disposition": "not-built",
-        "next": "This shape is not read yet; keep the GPO as a reference until a release reads it."
-      },
-      "gpt.scripts-nested": {
         "category": "Codec",
         "adr": "docs/adr/0005-sysvol-write-model.md",
         "disposition": "not-built",
@@ -1848,6 +1860,12 @@
         "disposition": "malformed",
         "next": "Fix the item's targeting in GPMC, or remove the target."
       },
+      "pref.target-date": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
       "pref.target-declared": {
         "category": "Schema",
         "adr": "docs/adr/0011-group-policy-preferences.md",
@@ -1902,12 +1920,6 @@
         "disposition": "malformed",
         "next": "Fix the item's targeting in GPMC, or remove the target."
       },
-      "pref.target-join-unmeasured": {
-        "category": "Codec",
-        "adr": "docs/adr/0011-group-policy-preferences.md",
-        "disposition": "not-built",
-        "next": "Remove the mixed or leading OR join from the item's targeting in GPMC, or keep the GPO as a reference."
-      },
       "pref.target-kind": {
         "category": "Codec",
         "adr": "docs/adr/0011-group-policy-preferences.md",
@@ -1920,6 +1932,12 @@
         "disposition": "malformed",
         "next": "Fix the item's targeting in GPMC, or remove the target."
       },
+      "pref.target-ldap": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
       "pref.target-mac-range": {
         "category": "Codec",
         "adr": "docs/adr/0011-group-policy-preferences.md",
@@ -1927,6 +1945,12 @@
         "next": "Fix the item's targeting in GPMC, or remove the target."
       },
       "pref.target-mode": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-msi": {
         "category": "Codec",
         "adr": "docs/adr/0011-group-policy-preferences.md",
         "disposition": "ambiguous",
@@ -1996,6 +2020,12 @@
         "category": "Codec",
         "adr": "docs/adr/0011-group-policy-preferences.md",
         "disposition": "ambiguous",
+        "next": "Fix the item's targeting in GPMC, or remove the target."
+      },
+      "pref.target-time": {
+        "category": "Codec",
+        "adr": "docs/adr/0011-group-policy-preferences.md",
+        "disposition": "malformed",
         "next": "Fix the item's targeting in GPMC, or remove the target."
       },
       "pref.target-version-range": {

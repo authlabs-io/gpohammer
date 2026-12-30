@@ -148,6 +148,11 @@ $script:DefinitionFormConvert = {
         CertificateFile = $Set.CertificateFile
         ScriptFile      = $Set.ScriptFile
     }
+
+    if ($Set.PSObject.Properties['ScriptFolder']) {
+        $fromArgs.ScriptFolder = $Set.ScriptFolder
+    }
+
     $declared = ConvertFrom-GpoDefinition @fromArgs -Content $Content
     $next = $Content
 

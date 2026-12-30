@@ -488,6 +488,11 @@ $script:GpoHammerContentWrite = {
             CertificateFile = $Read.DeclarationSet.CertificateFile
             ScriptFile      = $Read.DeclarationSet.ScriptFile
         }
+
+        if ($Read.DeclarationSet.PSObject.Properties['ScriptFolder']) {
+            $fromArgs.ScriptFolder = $Read.DeclarationSet.ScriptFolder
+        }
+
         $declared = ConvertFrom-GpoDefinition @fromArgs
         $nextArgs = @{
             Declared      = $declared
@@ -1204,6 +1209,11 @@ $script:GpoHammerPermissionWrite = {
             ScriptFile      = $Read.DeclarationSet.ScriptFile
             ApplyGroup      = $Read.ApplyGroup
         }
+
+        if ($Read.DeclarationSet.PSObject.Properties['ScriptFolder']) {
+            $fromArgs.ScriptFolder = $Read.DeclarationSet.ScriptFolder
+        }
+
         $declared = ConvertFrom-GpoDefinition @fromArgs
 
         foreach ($one in @($declared.Permission)) {
@@ -1960,8 +1970,8 @@ function Invoke-GpoHammer {
             else ADMX policies are left to plan.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the signed-in user's
-            domain (USERDNSDOMAIN); a run with neither is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from and write to this
@@ -2032,7 +2042,7 @@ function Invoke-GpoHammer {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -2103,7 +2113,8 @@ function Invoke-Run {
             The policy/ folder.
 
         .PARAMETER Domain
-            The domain's DNS name; left out, the signed-in user's.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             A DC to use in place of the PDC emulator.
@@ -2145,7 +2156,7 @@ function Invoke-Run {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -2237,17 +2248,7 @@ function Invoke-Run {
                 # differs is refused. The staging folder (-SkipCleanTreeGate) holds none: the run's is used.
                 $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
                 $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-                $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-                if ([string]::IsNullOrEmpty($domainName)) {
-                    $domainName = $Domain
-                }
-
-                if ([string]::IsNullOrEmpty($domainName)) {
-                    $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s' +
-                    ' DNS name'
-                    throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-                }
+                $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
                 $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
                 $server = (Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName).Name

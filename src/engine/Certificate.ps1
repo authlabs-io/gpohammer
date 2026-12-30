@@ -50,8 +50,9 @@ $script:CertificateSide = @{
 }
 
 # The properties GPMC writes when it imports a certificate into each store, in its order
-# (decision 118 build choice 5). EFS takes 2 first when the agent has a key provider.
-$script:CertificateTrustProperty = @(4, 15, 20, 25, 3, 92, 32)
+# (decision 118 build choice 5). EFS takes 2 first when the agent has a key provider. A trust store
+# takes 107, SHA-256 of the certificate, where GPMC once wrote 4, its MD5 (decision 608 item 1).
+$script:CertificateTrustProperty = @(107, 15, 20, 25, 3, 92, 32)
 $script:CertificateProperty = @{
     Root             = $script:CertificateTrustProperty
     CA               = $script:CertificateTrustProperty
@@ -67,7 +68,29 @@ $script:CertificateKeyProviderId = 2
 $script:CertificateDerId = 32
 # The properties derived from the certificate, which a blob may hold in any order and subset
 # (decision 118 item 9).
-$script:CertificateDerivedId = @(3, 4, 15, 20, 25, 92)
+# Property 4 (MD5) and 107 (SHA-256) are each read; either is the certificate hash (decision 608).
+$script:CertificateDerivedId = @(3, 4, 15, 20, 25, 92, 107)
+# The properties GPMC's Properties dialog sets (decision 608 item 3), in the order apply writes them,
+# before the derived ones. Only the five trust stores take them. Field is the name on the certificate
+# object; What names the property in a refusal.
+$script:CertificateDialog = @(
+    [pscustomobject]@{ Id = 11; Field = 'FriendlyName'; What = 'friendly name' }
+    [pscustomobject]@{ Id = 13; Field = 'Description'; What = 'description' }
+    [pscustomobject]@{ Id = 9; Field = 'Purposes'; What = 'list of purposes' }
+    [pscustomobject]@{ Id = 83; Field = 'EvPolicies'; What = 'list of extended validation policies' }
+    [pscustomobject]@{ Id = 23; Field = 'CrossCertificateUrls'; What = 'list of cross-certificate URLs' }
+    [pscustomobject]@{ Id = 81; Field = 'OcspUrls'; What = 'list of OCSP URLs' }
+    [pscustomobject]@{ Id = 82; Field = 'DisableCrl'; What = 'empty flag' }
+)
+$script:CertificateDialogStore = @('Root', 'CA', 'TrustedPublisher', 'Disallowed', 'TrustedPeople')
+# GPMC's fixed parts: the sync time of the cross-certificate URLs, in seconds, as a DER INTEGER, and
+# the qualifier of each extended validation policy, an OID with the BIT STRING 00 C0.
+$script:CertificateSyncTime = [byte[]](0x02, 0x02, 0x70, 0x80)
+$script:CertificateEvQualifier = '1.3.6.1.4.1.311.60.1.1'
+$script:CertificateOcspMethod = '1.3.6.1.5.5.7.48.1'
+$script:CertificateOidPattern = '^(?:[01]\.(?:[0-9]|[1-3][0-9])|2\.(?:0|[1-9][0-9]{0,17}))' +
+'(?:\.(?:0|[1-9][0-9]{0,17}))*$'
+$script:CertificateUrlPattern = '^[!-~]+$'
 # Per key algorithm, the signature algorithms supported in a trust store and the hash property 15
 # takes for each: RSA with SHA-1 and SHA-256 are seen in GPOs (decisions 118, 538), the others
 # measured from crypt32.dll alone (decision 539).
@@ -140,8 +163,9 @@ $script:CertificateX509 = {
 # The values of the derived properties (decision 118 items 1 and 9), by ID: 3 SHA-1 of the
 # certificate, 4 MD5 of it, 15 its signed part under its signature's hash, 20 its subject key
 # identifier or else the SHA-1 of its SubjectPublicKeyInfo, 25 MD5 of the public key's bits, 92 the
-# key length in bits. Both 15 and 92 are $null for a key that is neither RSA nor on a supported
-# curve, and 15 also for a signature not in CertificateSignatureHash for the key (decision 539).
+# key length in bits, 107 SHA-256 of the certificate (decision 608). Both 15 and 92 are $null for a key
+# that is neither RSA nor on a supported curve, and 15 also for a signature not in
+# CertificateSignatureHash for the key (decision 539).
 $script:CertificateDerived = {
     [CmdletBinding()]
     param ([byte[]]$Der)
@@ -150,6 +174,7 @@ $script:CertificateDerived = {
     $values = [Dictionary[int, byte[]]]::new()
     $values[3] = [System.Security.Cryptography.SHA1]::HashData($Der)
     $values[4] = [System.Security.Cryptography.MD5]::HashData($Der)
+    $values[107] = [System.Security.Cryptography.SHA256]::HashData($Der)
     $values[15] = $null
     $values[92] = $null
     $reader = [System.Formats.Asn1.AsnReader]::new($Der, [System.Formats.Asn1.AsnEncodingRules]::DER)
@@ -266,6 +291,424 @@ $script:CertificateBlobRead = {
 
     if ($whole) {
         Write-Output -InputObject $found.ToArray() -NoEnumerate
+    }
+}
+
+# One DER element: its tag, its length (short form below 128, else the fewest bytes that hold it) and
+# its content.
+$script:CertificateDerElement = {
+    [CmdletBinding()]
+    param ([byte]$Tag, [byte[]]$Content)
+
+    $head = [List[byte]]::new()
+    $head.Add($Tag)
+
+    if ($Content.Length -lt 128) {
+        $head.Add([byte]$Content.Length)
+    } else {
+        $size = [List[byte]]::new()
+
+        for ($rest = $Content.Length; $rest -gt 0; $rest = $rest -shr 8) {
+            $size.Insert(0, [byte]($rest -band 255))
+        }
+
+        $head.Add([byte](128 + $size.Count))
+        $head.AddRange($size)
+    }
+
+    $head.AddRange($Content)
+    Write-Output -InputObject $head.ToArray() -NoEnumerate
+}
+
+# A DER sequence, tag 0x30, of these elements in order.
+$script:CertificateDerSequence = {
+    [CmdletBinding()]
+    param ([List[byte[]]]$Item)
+
+    $body = [List[byte]]::new()
+
+    foreach ($one in $Item) {
+        $body.AddRange($one)
+    }
+
+    & $script:CertificateDerElement -Tag 0x30 -Content $body.ToArray()
+}
+
+# An object identifier, from its dotted text, as a DER element.
+$script:CertificateDerOid = {
+    [CmdletBinding()]
+    param ([string]$Oid)
+
+    $arc = [List[uint64]]::new()
+
+    foreach ($part in $Oid.Split('.')) {
+        $arc.Add([uint64]::Parse($part, [System.Globalization.CultureInfo]::InvariantCulture))
+    }
+
+    $values = [List[uint64]]::new()
+    $values.Add([uint64]($arc[0] * 40 + $arc[1]))
+
+    for ($index = 2; $index -lt $arc.Count; $index++) {
+        $values.Add($arc[$index])
+    }
+
+    $content = [List[byte]]::new()
+
+    foreach ($value in $values) {
+        $groups = [List[byte]]::new()
+        $groups.Add([byte]($value -band 127))
+
+        for ($rest = $value -shr 7; $rest -gt 0; $rest = $rest -shr 7) {
+            $groups.Insert(0, [byte](($rest -band 127) -bor 128))
+        }
+
+        $content.AddRange($groups)
+    }
+
+    & $script:CertificateDerElement -Tag 6 -Content $content.ToArray()
+}
+
+# An object identifier's dotted text, from its DER content; nothing when the content is not one.
+$script:CertificateDerOidText = {
+    [CmdletBinding()]
+    param ([byte[]]$Content)
+
+    $values = [List[uint64]]::new()
+    $current = [uint64]0
+    $width = 0
+    $good = $Content.Length -gt 0
+
+    foreach ($octet in $Content) {
+        $current = ($current -shl 7) -bor ($octet -band 127)
+        $width++
+
+        if ($octet -lt 128) {
+            $values.Add($current)
+            $current = [uint64]0
+            $width = 0
+        } elseif ($width -ge 9) {
+            $good = $false
+            break
+        }
+    }
+
+    if ($good -and $width -eq 0) {
+        $first = $values[0]
+        $text = if ($first -lt 40) {
+            "0.$first"
+        } elseif ($first -lt 80) {
+            '1.' + ($first - 40)
+        } else {
+            '2.' + ($first - 80)
+        }
+
+        for ($index = 1; $index -lt $values.Count; $index++) {
+            $text += '.' + $values[$index]
+        }
+
+        $text
+    }
+}
+
+# A uniform resource identifier's text from a [6] element's content: printable ASCII with no space;
+# nothing otherwise.
+$script:CertificateDerUrlText = {
+    [CmdletBinding()]
+    param ([byte[]]$Content)
+
+    $text = [System.Text.Encoding]::Latin1.GetString($Content)
+
+    if ($text -cmatch $script:CertificateUrlPattern) {
+        $text
+    }
+}
+
+# One DER element read from Data between At and End: { Tag, Content, Child, Next }, Child the
+# elements inside a sequence (tag 0x30) and Next the offset after it. Nothing when the bytes are not
+# one whole element, or nest more than eight deep. Lengths of up to three bytes.
+$script:CertificateDerNode = {
+    [CmdletBinding()]
+    param ([byte[]]$Data, [int]$At, [int]$End, [int]$Depth)
+
+    $node = $null
+
+    if ($At + 2 -le $End -and $Depth -lt 8) {
+        $tag = $Data[$At]
+        $first = $Data[$At + 1]
+        $start = $At + 2
+        $length = [long]$first
+        $good = $true
+
+        if ($first -ge 128) {
+            $count = $first - 128
+            $length = 0L
+
+            if ($count -eq 0 -or $count -gt 3 -or $start + $count -gt $End) {
+                $good = $false
+            } else {
+                for ($index = 0; $index -lt $count; $index++) {
+                    $length = $length * 256 + $Data[$start + $index]
+                }
+
+                $start += $count
+            }
+        }
+
+        if ($good -and $start + $length -le $End) {
+            $content = [byte[]]::new($length)
+            [System.Array]::Copy($Data, [int]$start, $content, 0, [int]$length)
+            $list = [List[object]]::new()
+            $inner = $start
+
+            while ($tag -eq 0x30 -and $good -and $inner -lt $start + $length) {
+                $nodeArgs = @{ Data = $Data; At = $inner; End = $start + $length; Depth = $Depth + 1 }
+                $part = & $script:CertificateDerNode @nodeArgs
+
+                if ($null -eq $part) {
+                    $good = $false
+                } else {
+                    $list.Add($part)
+                    $inner = $part.Next
+                }
+            }
+
+            if ($good) {
+                $node = [pscustomobject]@{
+                    Tag     = [int]$tag
+                    Content = $content
+                    Child   = $list.ToArray()
+                    Next    = [int]($start + $length)
+                }
+            }
+        }
+    }
+
+    $node
+}
+
+# The one DER element these bytes are, as CertificateDerNode gives it; nothing when they hold more or
+# less than one.
+$script:CertificateDerRead = {
+    [CmdletBinding()]
+    param ([byte[]]$Data)
+
+    $node = & $script:CertificateDerNode -Data $Data -At 0 -End $Data.Length -Depth 0
+
+    if ($null -ne $node -and $node.Next -eq $Data.Length) {
+        $node
+    }
+}
+
+# A dialog property's bytes (decision 608 item 3) for its value: 11 and 13 the text as UTF-16 LE with
+# a terminator; 9 'none' as an empty sequence, else a sequence of OIDs; 83 a sequence of policies,
+# each (OID, ((qualifier OID, BIT STRING 00 C0))); 23 (sync time 28800, (a (URL) per URL)); 81 a
+# sequence of (OCSP method OID, URL); 82 empty.
+$script:CertificateDialogBytes = {
+    [CmdletBinding()]
+    param ([int]$Id, [object]$Value)
+
+    $items = [List[byte[]]]::new()
+    $data = [byte[]]::new(0)
+
+    switch ($Id) {
+        { $_ -in 11, 13 } {
+            $data = [System.Text.Encoding]::Unicode.GetBytes([string]$Value + [char]0)
+        }
+        9 {
+            if ($Value -isnot [string]) {
+                foreach ($oid in $Value) {
+                    $element = & $script:CertificateDerOid -Oid $oid
+                    $items.Add($element)
+                }
+            }
+
+            $data = & $script:CertificateDerSequence -Item $items
+        }
+        83 {
+            $qualifier = & $script:CertificateDerOid -Oid $script:CertificateEvQualifier
+            $bits = [byte[]](3, 2, 0, 0xC0)
+            $pair = [List[byte[]]]::new()
+            $pair.Add($qualifier)
+            $pair.Add($bits)
+            $pairSequence = & $script:CertificateDerSequence -Item $pair
+            $qualifiers = [List[byte[]]]::new()
+            $qualifiers.Add($pairSequence)
+            $qualifierSequence = & $script:CertificateDerSequence -Item $qualifiers
+
+            foreach ($oid in $Value) {
+                $policy = [List[byte[]]]::new()
+                $element = & $script:CertificateDerOid -Oid $oid
+                $policy.Add($element)
+                $policy.Add($qualifierSequence)
+                $element = & $script:CertificateDerSequence -Item $policy
+                $items.Add($element)
+            }
+
+            $data = & $script:CertificateDerSequence -Item $items
+        }
+        23 {
+            foreach ($url in $Value) {
+                $inner = [List[byte[]]]::new()
+                $bytes = [System.Text.Encoding]::ASCII.GetBytes($url)
+                $element = & $script:CertificateDerElement -Tag 0x86 -Content $bytes
+                $inner.Add($element)
+                $element = & $script:CertificateDerSequence -Item $inner
+                $items.Add($element)
+            }
+
+            $urls = & $script:CertificateDerSequence -Item $items
+            $outer = [List[byte[]]]::new()
+            $outer.Add($script:CertificateSyncTime)
+            $outer.Add($urls)
+            $data = & $script:CertificateDerSequence -Item $outer
+        }
+        81 {
+            foreach ($url in $Value) {
+                $inner = [List[byte[]]]::new()
+                $element = & $script:CertificateDerOid -Oid $script:CertificateOcspMethod
+                $inner.Add($element)
+                $bytes = [System.Text.Encoding]::ASCII.GetBytes($url)
+                $element = & $script:CertificateDerElement -Tag 0x86 -Content $bytes
+                $inner.Add($element)
+                $element = & $script:CertificateDerSequence -Item $inner
+                $items.Add($element)
+            }
+
+            $data = & $script:CertificateDerSequence -Item $items
+        }
+    }
+
+    Write-Output -InputObject $data -NoEnumerate
+}
+
+# A dialog property's value from its bytes: { Value } for what CertificateDialogBytes writes for it
+# (so a sync time or qualifier other than GPMC's, a list with no entry or one twice, or a text with
+# no terminator is not one); nothing otherwise. Value is the text, $true for 82, 'none' or a list of
+# strings.
+$script:CertificateDialogRead = {
+    [CmdletBinding()]
+    param ([int]$Id, [byte[]]$Data)
+
+    $value = $null
+    $found = $false
+    $list = [List[string]]::new()
+    $node = $null
+
+    if ($Id -in 9, 83, 23, 81) {
+        $node = & $script:CertificateDerRead -Data $Data
+    }
+
+    $isSequence = $null -ne $node -and $node.Tag -eq 0x30
+
+    switch ($Id) {
+        { $_ -in 11, 13 } {
+            if ($Data.Length -ge 4 -and $Data.Length % 2 -eq 0 -and $Data[-1] -eq 0 -and $Data[-2] -eq 0) {
+                $text = [System.Text.Encoding]::Unicode.GetString($Data, 0, $Data.Length - 2)
+                $found = $text.IndexOf([char]0) -lt 0
+                $value = $text
+            }
+        }
+        9 {
+            $found = $isSequence
+
+            foreach ($part in @(if ($isSequence) { $node.Child })) {
+                $oid = $null
+
+                if ($part.Tag -eq 6) {
+                    $oid = & $script:CertificateDerOidText -Content $part.Content
+                }
+
+                if ($null -eq $oid) {
+                    $found = $false
+                } else {
+                    $list.Add($oid)
+                }
+            }
+
+            if ($found -and $list.Count -eq 0) {
+                $value = 'none'
+            } else {
+                $value = $list.ToArray()
+            }
+        }
+        83 {
+            $found = $isSequence
+
+            foreach ($part in @(if ($isSequence) { $node.Child })) {
+                $oid = $null
+
+                if ($part.Tag -eq 0x30 -and @($part.Child).Count -eq 2 -and $part.Child[0].Tag -eq 6) {
+                    $oid = & $script:CertificateDerOidText -Content $part.Child[0].Content
+                }
+
+                if ($null -eq $oid) {
+                    $found = $false
+                } else {
+                    $list.Add($oid)
+                }
+            }
+
+            $value = $list.ToArray()
+        }
+        23 {
+            $found = $isSequence -and @($node.Child).Count -eq 2 -and $node.Child[1].Tag -eq 0x30
+
+            foreach ($part in @(if ($found) { $node.Child[1].Child })) {
+                $url = $null
+
+                if ($part.Tag -eq 0x30 -and @($part.Child).Count -eq 1 -and $part.Child[0].Tag -eq 0x86) {
+                    $url = & $script:CertificateDerUrlText -Content $part.Child[0].Content
+                }
+
+                if ($null -eq $url) {
+                    $found = $false
+                } else {
+                    $list.Add($url)
+                }
+            }
+
+            $value = $list.ToArray()
+        }
+        81 {
+            $found = $isSequence
+
+            foreach ($part in @(if ($isSequence) { $node.Child })) {
+                $url = $null
+
+                if ($part.Tag -eq 0x30 -and @($part.Child).Count -eq 2 -and $part.Child[1].Tag -eq 0x86) {
+                    $url = & $script:CertificateDerUrlText -Content $part.Child[1].Content
+                }
+
+                if ($null -eq $url) {
+                    $found = $false
+                } else {
+                    $list.Add($url)
+                }
+            }
+
+            $value = $list.ToArray()
+        }
+        82 {
+            $found = $Data.Length -eq 0
+            $value = $true
+        }
+    }
+
+    if ($found -and $Id -in 83, 23, 81) {
+        $found = $list.Count -gt 0
+    }
+
+    if ($found -and $Id -in 9, 83, 23, 81) {
+        $found = [HashSet[string]]::new($list, [StringComparer]::Ordinal).Count -eq $list.Count
+    }
+
+    if ($found) {
+        $again = & $script:CertificateDialogBytes -Id $Id -Value $value
+        $found = [System.Linq.Enumerable]::SequenceEqual($again, $Data)
+    }
+
+    if ($found) {
+        [pscustomobject]@{ Value = $value }
     }
 }
 
@@ -484,11 +927,25 @@ $script:CertificateRecordOf = {
             $ids.Add($script:CertificateKeyProviderId)
         }
 
+        $dialog = @{}
+
+        foreach ($setting in $script:CertificateDialog) {
+            $held = $one.($setting.Field)
+
+            if ($null -ne $held) {
+                $ids.Add($setting.Id)
+                $dialog[$setting.Id] = $held
+            }
+        }
+
         $ids.AddRange([int[]]$script:CertificateProperty[$one.Store])
         $properties = foreach ($id in $ids) {
             $data = switch ($id) {
                 $script:CertificateDerId {
                     , [byte[]]$one.Der
+                }
+                { $dialog.ContainsKey($_) } {
+                    , (& $script:CertificateDialogBytes -Id $id -Value $dialog[$id])
                 }
                 $script:CertificateKeyProviderId {
                     $providerArgs = @{
@@ -566,7 +1023,8 @@ $script:CertificateKept = {
                 $meaning = $null
                 $found = $wanted.TryGetValue("$($one.Store) $($one.Thumbprint)", [ref]$meaning)
 
-                $same = $found -and $meaning -ceq (& $script:CertificateMeaning -Certificate $one)
+                $same = $found -and [string]::Equals($meaning, (& $script:CertificateMeaning -Certificate $one),
+                    'Ordinal')
 
                 if ($item.Key -eq $blobKey -and $same) {
                     $keep[(& $script:CertificateRecordName -Record $item)] = $item
@@ -597,8 +1055,9 @@ $script:CertificateRefuse = {
 }
 
 # One certificate Blob record read and checked against its certificate: every property a derived
-# one with the value GPMC derives (any order, any subset), or 2 in EFS, and 32 the certificate the
-# key's thumbprint names. Emits the certificate, Owner and Order unset.
+# one with the value GPMC derives (any order, any subset), or 2 in EFS, or in a trust store one of
+# the Properties dialog's settings in the form GPMC writes (decision 608), and 32 the certificate
+# the key's thumbprint names. Emits the certificate, Owner and Order unset.
 $script:CertificateBlobCheck = {
     [CmdletBinding()]
     param ([string]$Side, [string]$Store, [string]$Thumbprint, [object]$Record)
@@ -652,9 +1111,29 @@ $script:CertificateBlobCheck = {
     }
 
     $keyProvider = $null
+    $dialog = @{}
 
     foreach ($id in $byId.Keys) {
         if ($id -eq $script:CertificateDerId) {
+            continue
+        }
+
+        $setting = @($script:CertificateDialog | Where-Object -Property Id -EQ -Value $id)
+
+        if ($setting.Count -eq 1) {
+            if ($script:CertificateDialogStore -cnotcontains $Store) {
+                & $refuse -Code 'cert.property-store' (
+                    "holds property $id, which GPMC is not seen writing in $Store")
+            }
+
+            $read = & $script:CertificateDialogRead -Id $id -Data $byId[$id]
+
+            if ($null -eq $read) {
+                & $refuse -Code 'cert.property-value' (
+                    "holds a property $id that is not the $($setting[0].What) in the form GPMC writes")
+            }
+
+            $dialog[$setting[0].Field] = $read.Value
             continue
         }
 
@@ -685,15 +1164,22 @@ $script:CertificateBlobCheck = {
     }
 
     [pscustomobject]@{
-        PSTypeName  = 'GpoHammer.Certificate'
-        Side        = $Side
-        Store       = $Store
-        Thumbprint  = $actual
-        Der         = $der
-        File        = $null
-        Owner       = $null
-        KeyProvider = $keyProvider
-        Order       = 0
+        PSTypeName           = 'GpoHammer.Certificate'
+        Side                 = $Side
+        Store                = $Store
+        Thumbprint           = $actual
+        Der                  = $der
+        File                 = $null
+        Owner                = $null
+        KeyProvider          = $keyProvider
+        Order                = 0
+        FriendlyName         = $dialog['FriendlyName']
+        Description          = $dialog['Description']
+        Purposes             = $dialog['Purposes']
+        EvPolicies           = $dialog['EvPolicies']
+        CrossCertificateUrls = $dialog['CrossCertificateUrls']
+        OcspUrls             = $dialog['OcspUrls']
+        DisableCrl           = $dialog['DisableCrl']
     }
 }
 
@@ -892,13 +1378,17 @@ function Get-Certificate {
             Each has Side, Store, Thumbprint (upper case), Der, File ($null: import names it), Owner
             (an EFS agent's SID hint, as a GpoHammer.Principal named from NtAccountName, Name $null
             for a dead SID; else $null), KeyProvider (an EFS agent's { Container, Provider }, else
-            $null) and Order (an EFS agent's place in EFSBlob).
+            $null) and Order (an EFS agent's place in EFSBlob). A trust store certificate also has the
+            Properties dialog's settings, each $null when the blob holds none: FriendlyName,
+            Description, Purposes ('none', or the OIDs), EvPolicies (OIDs), CrossCertificateUrls,
+            OcspUrls and DisableCrl ($true).
 
             A blob is read by meaning (decision 118 item 9): its properties may be any derived ones,
             in any order, each holding the value derived from the certificate. Refused, Category
             Precondition, naming the record: a Blob that is not a run of properties, holds no
-            certificate, holds one under another thumbprint, a property GPMC is not seen writing or
-            a derived one with another value; an EFSBlob or key provider not in MS-GPEF's form, or
+            certificate, holds one under another thumbprint, a property GPMC is not seen writing, a
+            derived one with another value or a dialog setting not in the form GPMC writes (or in a
+            store that is not a trust store); an EFSBlob or key provider not in MS-GPEF's form, or
             listing other agents than the EFS certificates; two WIP agents; a RecoveryAgent not
             naming its agent, or naming one when there is none (an empty one is GPMC's leftover).
 
@@ -991,6 +1481,28 @@ function New-Certificate {
         .PARAMETER Order
             An EFS agent's place in EFSBlob: its place among the definition's EFS entries.
 
+        .PARAMETER FriendlyName
+            The friendly name of GPMC's General tab; $null leaves it out.
+
+        .PARAMETER Description
+            The description of GPMC's General tab; $null leaves it out.
+
+        .PARAMETER Purposes
+            'none' (Disable all purposes for this certificate) or a list of purpose OIDs (Enable only
+            the following purposes); $null leaves it out, which enables all purposes.
+
+        .PARAMETER EvPolicies
+            The certificate policy OIDs of GPMC's Extended Validation tab; $null leaves them out.
+
+        .PARAMETER CrossCertificateUrls
+            The URLs of GPMC's Cross-Certificates tab; $null leaves them out.
+
+        .PARAMETER OcspUrls
+            The URLs of GPMC's OCSP tab; $null leaves them out.
+
+        .PARAMETER DisableCrl
+            $true for Disable Certificate Revocation Lists; $null leaves it out.
+
         .EXAMPLE
             $one = New-Certificate -Side Machine -Store Root -Thumbprint $t -Der $der -File 'nr-root-ca.cer'
 
@@ -1040,7 +1552,42 @@ function New-Certificate {
 
         # An EFS agent's place.
         [Parameter()]
-        [int]$Order = 0
+        [int]$Order = 0,
+
+        # The friendly name.
+        [Parameter()]
+        [AllowNull()]
+        [object]$FriendlyName = $null,
+
+        # The description.
+        [Parameter()]
+        [AllowNull()]
+        [object]$Description = $null,
+
+        # 'none' or the purposes' OIDs.
+        [Parameter()]
+        [AllowNull()]
+        [object]$Purposes = $null,
+
+        # The extended validation policies' OIDs.
+        [Parameter()]
+        [AllowNull()]
+        [object]$EvPolicies = $null,
+
+        # The cross-certificate URLs.
+        [Parameter()]
+        [AllowNull()]
+        [object]$CrossCertificateUrls = $null,
+
+        # The OCSP URLs.
+        [Parameter()]
+        [AllowNull()]
+        [object]$OcspUrls = $null,
+
+        # True for Disable Certificate Revocation Lists.
+        [Parameter()]
+        [AllowNull()]
+        [object]$DisableCrl = $null
     )
 
     process {
@@ -1089,23 +1636,106 @@ function New-Certificate {
             }
         }
 
+        $dialogGiven = @{
+            FriendlyName         = $FriendlyName
+            Description          = $Description
+            Purposes             = $Purposes
+            EvPolicies           = $EvPolicies
+            CrossCertificateUrls = $CrossCertificateUrls
+            OcspUrls             = $OcspUrls
+            DisableCrl           = $DisableCrl
+        }
+
+        foreach ($setting in $script:CertificateDialog) {
+            $field = $setting.Field
+            $held = $dialogGiven[$field]
+
+            if ($null -eq $held) {
+                continue
+            }
+
+            $word = $field.Substring(0, 1).ToLowerInvariant() + $field.Substring(1)
+
+            if ($script:CertificateDialogStore -cnotcontains $Store) {
+                & $declaredRefuse ("has $word, which only a certificate in the Root, CA, TrustedPublisher, " +
+                    'Disallowed or TrustedPeople store carries')
+            }
+
+            $problem = & $script:CertificateDialogProblem -Field $field -Value $held
+
+            if ($null -ne $problem) {
+                & $declaredRefuse "has a value for $word that $problem"
+            }
+        }
+
         [pscustomobject]@{
-            PSTypeName  = 'GpoHammer.Certificate'
-            Side        = $Side
-            Store       = $Store
-            Thumbprint  = $actual
-            Der         = $Der
-            File        = $File
-            Owner       = $Owner
-            KeyProvider = $provider
-            Order       = $Order
+            PSTypeName           = 'GpoHammer.Certificate'
+            Side                 = $Side
+            Store                = $Store
+            Thumbprint           = $actual
+            Der                  = $Der
+            File                 = $File
+            Owner                = $Owner
+            KeyProvider          = $provider
+            Order                = $Order
+            FriendlyName         = $FriendlyName
+            Description          = $Description
+            Purposes             = $Purposes
+            EvPolicies           = $EvPolicies
+            CrossCertificateUrls = $CrossCertificateUrls
+            OcspUrls             = $OcspUrls
+            DisableCrl           = $DisableCrl
         }
     }
 }
 
 
-# What decides whether a held certificate is the declared one: its owner's SID and its key provider
-# (the blob itself is checked by meaning when read).
+# Why a dialog setting's value is not one GPMC writes (decision 608 item 3), as the end of a sentence
+# "has a friendlyName that ..."; nothing when it is one.
+$script:CertificateDialogProblem = {
+    [CmdletBinding()]
+    param ([string]$Field, [object]$Value)
+
+    $problem = $null
+    $isText = $Value -is [string]
+    $pattern = $script:CertificateOidPattern
+    $noun = 'an OID'
+
+    if ($Field -in 'CrossCertificateUrls', 'OcspUrls') {
+        $pattern = $script:CertificateUrlPattern
+        $noun = 'a URL with printable ASCII characters only'
+    }
+
+    if ($Field -in 'FriendlyName', 'Description') {
+        if (-not $isText -or $Value.Length -eq 0 -or $Value.IndexOf([char]0) -ge 0) {
+            $problem = 'is not text with at least one character and no NUL'
+        }
+    } elseif ($Field -eq 'DisableCrl') {
+        if ($Value -isnot [bool] -or -not $Value) {
+            $problem = 'is not true, the only value that writes the setting'
+        }
+    } elseif ($Field -eq 'Purposes' -and $isText) {
+        if ($Value -cne 'none') {
+            $problem = 'is a text other than none; it is none or a list of OIDs'
+        }
+    } else {
+        $items = @($Value)
+        $bad = @($items | Where-Object -FilterScript { $_ -isnot [string] -or $_ -cnotmatch $pattern })
+
+        if ($isText -or $items.Count -eq 0) {
+            $problem = 'is not a list of at least one entry'
+        } elseif ($bad.Count -gt 0) {
+            $problem = "holds an entry that is not $noun"
+        } elseif ([HashSet[string]]::new([string[]]$items, [StringComparer]::Ordinal).Count -ne $items.Count) {
+            $problem = 'holds an entry twice'
+        }
+    }
+
+    $problem
+}
+
+# What decides whether a held certificate is the declared one: its owner's SID and key provider and
+# the dialog's settings (the blob itself is checked by meaning when read).
 $script:CertificateMeaning = {
     [CmdletBinding()]
     param ([object]$Certificate)
@@ -1117,7 +1747,14 @@ $script:CertificateMeaning = {
         ''
     }
 
-    $owner.ToUpperInvariant() + "`r" + $provider
+    $settings = [ordered]@{}
+
+    foreach ($setting in $script:CertificateDialog) {
+        $settings[$setting.Field] = $Certificate.($setting.Field)
+    }
+
+    # JSON keeps a text's own characters from running into the next field.
+    $owner.ToUpperInvariant() + "`r" + $provider + "`r" + (ConvertTo-Json -InputObject $settings -Compress)
 }
 
 
@@ -1268,8 +1905,8 @@ function Compare-Certificate {
                 New-DriftItem @diffArgs -Action 'Add'
             } elseif ($null -eq $want) {
                 New-DriftItem @diffArgs -Action 'Remove'
-            } elseif ((& $script:CertificateMeaning -Certificate $now) -cne
-                (& $script:CertificateMeaning -Certificate $want)) {
+            } elseif (-not [string]::Equals((& $script:CertificateMeaning -Certificate $now),
+                    (& $script:CertificateMeaning -Certificate $want), 'Ordinal')) {
                 New-DriftItem @diffArgs -Action 'Change'
             }
         }

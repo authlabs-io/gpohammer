@@ -11,7 +11,8 @@
     .DESCRIPTION
         Calls Import-DeclarationSet for -Mode Import, Invoke-GpoHammer for -Mode Plan, Apply or
         Validate, Invoke-Watcher for -Mode Watch, Invoke-Mirror for -Mode Mirror, Get-Requirement for
-        -Mode Requirements, or Invoke-Seed for -Mode Seed, writes the
+        -Mode Requirements, Invoke-Seed for -Mode Seed, or Set-CentralStore for -Mode
+        SetCentralStore, writes the
         result as a table or as JSON, and exits with the result's ExitCode
         (ADR-0006 rule 7: 0 no drift, imported, mirrored, applied, valid, seeded or every requirement
         met, 2 drift or only creatable requirements missing, 4 refused, invalid or a requirement that
@@ -42,6 +43,12 @@
         what can be created is missing, 4 something that cannot be created is missing, or refused.
         Seed: seed an empty policy/ folder once from -SeedFile, all or nothing; a folder already seeded
         for this domain exits 0 and is left as it is.
+        SetCentralStore: make the domain's central store on the PDC emulator from this PC's templates when
+        it has none, and add the -ExtraAdmx files it lacks; never replaces a file. Exit 0 or 4 refused.
+
+    .PARAMETER ExtraAdmx
+        With -Mode SetCentralStore: the folder of extra ADMX files to add, as Export-GpoBlueprint writes
+        them. Left out, blueprints/extra-admx beside the policy/ folder when it exists; else none.
 
     .PARAMETER SeedFile
         With -Mode Requirements or Seed: the seed file, its GPO blueprint imports and link orders.
@@ -115,9 +122,10 @@
 #>
 [CmdletBinding()]
 param (
-    # Import, Plan, Apply, Validate, Watch, Mirror, Requirements or Seed.
+    # Import, Plan, Apply, Validate, Watch, Mirror, Requirements, Seed or SetCentralStore.
     [Parameter(Mandatory)]
-    [ValidateSet('Import', 'Plan', 'Apply', 'Validate', 'Watch', 'Mirror', 'Requirements', 'Seed')]
+    [ValidateSet('Import', 'Plan', 'Apply', 'Validate', 'Watch', 'Mirror', 'Requirements', 'Seed',
+        'SetCentralStore')]
     [string]$Mode,
 
     # The policy/ folder.
@@ -184,7 +192,12 @@ param (
     # The seed file.
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$SeedFile
+    [string]$SeedFile,
+
+    # The extra ADMX folder.
+    [Parameter()]
+    [ValidateNotNullOrEmpty()]
+    [string]$ExtraAdmx
 )
 
 Set-StrictMode -Version Latest
@@ -203,6 +216,8 @@ if ($validateOnly.Count -gt 0 -and $Mode -ne 'Validate') {
     $usage = [System.ArgumentException]::new("-$($validateOnly[0]) is for -Mode Validate only")
 } elseif ($PSBoundParameters.ContainsKey('SeedFile') -and $Mode -notin 'Requirements', 'Seed') {
     $usage = [System.ArgumentException]::new('-SeedFile is for -Mode Requirements and Seed only')
+} elseif ($PSBoundParameters.ContainsKey('ExtraAdmx') -and $Mode -ne 'SetCentralStore') {
+    $usage = [System.ArgumentException]::new('-ExtraAdmx is for -Mode SetCentralStore only')
 } elseif ($Mode -eq 'Seed' -and -not $PSBoundParameters.ContainsKey('SeedFile')) {
     $usage = [System.ArgumentException]::new('-Mode Seed needs -SeedFile, the seed file to seed from')
 } elseif ($domainOnly.Count -gt 0 -and $Mode -eq 'Validate') {
@@ -214,10 +229,11 @@ if ($validateOnly.Count -gt 0 -and $Mode -ne 'Validate') {
     $usage = [System.ArgumentException]::new('-Gpo and -Name import one GPO; use them with -Mode Import')
 } elseif ($PSBoundParameters.ContainsKey('Expanded') -and $Mode -ne 'Import') {
     $usage = [System.ArgumentException]::new('-Expanded is for -Mode Import only')
-} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed' -and
+} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed', 'SetCentralStore' -and
     $PSBoundParameters.ContainsKey('AllowUnboundGpo')) {
     $usage = [System.ArgumentException]::new('-AllowUnboundGpo is for -Mode Plan and Apply only')
-} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed' -and $Output -eq 'Markdown') {
+} elseif ($Mode -in 'Import', 'Validate', 'Mirror', 'Requirements', 'Seed', 'SetCentralStore' -and
+    $Output -eq 'Markdown') {
     $usage = [System.ArgumentException]::new('-Output Markdown is for -Mode Plan and Apply only')
 } elseif ($Mode -notin 'Apply', 'Watch') {
     $applyOnly = @('AllowDelete', 'BackupPath' | Where-Object -FilterScript {
@@ -261,6 +277,23 @@ $result = if ($Mode -eq 'Import') {
     Import-DeclarationSet @commandArgs
 } elseif ($Mode -eq 'Mirror') {
     Invoke-Mirror @commandArgs
+} elseif ($Mode -eq 'SetCentralStore') {
+    # Decision 591 item 3: with no -ExtraAdmx, the folder Export-GpoBlueprint fills beside policy/, if any.
+    $extraFolder = if ($PSBoundParameters.ContainsKey('ExtraAdmx')) {
+        $ExtraAdmx
+    } else {
+        $policyFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+        $beside = [System.IO.Path]::Combine(
+            [System.IO.Path]::GetDirectoryName($policyFolder.TrimEnd('\', '/')), 'blueprints', 'extra-admx')
+
+        if (Test-Path -LiteralPath $beside -PathType Container) { $beside } else { '' }
+    }
+
+    if ($extraFolder.Length -gt 0) {
+        $commandArgs['ExtraAdmx'] = $extraFolder
+    }
+
+    Set-CentralStore @commandArgs
 } elseif ($Mode -in 'Requirements', 'Seed') {
     if ($PSBoundParameters.ContainsKey('SeedFile')) {
         $commandArgs['SeedFile'] = $SeedFile
@@ -307,6 +340,7 @@ $kind = switch ($Mode) {
     'Mirror' { 'MirrorResult' }
     'Requirements' { 'RequirementResult' }
     'Seed' { 'SeedResult' }
+    'SetCentralStore' { 'CentralStoreResult' }
     'Validate' { 'ValidationResult' }
     default { 'RunResult' }
 }

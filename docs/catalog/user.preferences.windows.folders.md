@@ -597,6 +597,54 @@ If left out: No variable is set.
 
 Search words: set variable, WMI result variable.
 
+### LDAP Query
+
+`[*].preferenceTargets.*.ldapQuery`: a block of keys; optional.
+
+True when an LDAP search with the filter returns a result for the processing computer or user. GPMC's empty binding box is left out.
+
+If left out: The targeting item is not an LDAP query condition; it holds exactly one kind.
+
+Search words: LDAP, directory query, searchFilter, Active Directory attribute.
+
+### Search filter
+
+`[*].preferenceTargets.*.ldapQuery.filter`: text, at least 1 character; required.
+
+The LDAP search filter, kept as typed. The target is true when it returns a result.
+
+Search words: searchFilter, objectClass, objectCategory.
+
+### Binding
+
+`[*].preferenceTargets.*.ldapQuery.binding`: text, at least 1 character; optional.
+
+The LDAP path the search starts at, for example LDAP://DC=example,DC=com.
+
+If left out: GPMC's empty box, written LDAP:, the root of the namespace.
+
+Search words: LDAP path, search base.
+
+### Attribute
+
+`[*].preferenceTargets.*.ldapQuery.attribute`: text; optional.
+
+An attribute of the result to store in an environment variable. Given together with environmentVariable.
+
+If left out: No attribute is stored.
+
+Search words: LDAP attribute, store result.
+
+### Environment variable name
+
+`[*].preferenceTargets.*.ldapQuery.environmentVariable`: text; optional.
+
+The environment variable that receives the attribute. Given together with attribute.
+
+If left out: No variable is set.
+
+Search words: set variable, LDAP result variable.
+
 ### Registry Match
 
 `[*].preferenceTargets.*.registryMatch`: a block of keys; optional.
@@ -874,6 +922,148 @@ Rules:
 
 Search words: less or equal, inclusive maximum.
 
+### MSI Query
+
+`[*].preferenceTargets.*.msiQuery`: a block of keys; optional.
+
+True when a Windows Installer product, patch or component on the processing computer passes a check: it exists, its version is in a range, or a property or information item is read or matched.
+
+If left out: The targeting item is not an MSI query condition; it holds exactly one kind.
+
+Search words: Windows Installer, installed product, product code, MSI.
+
+### Product code
+
+`[*].preferenceTargets.*.msiQuery.product`: text, matching `^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`; optional.
+
+The product code of an installed product, a GUID in braces, kept in the case typed. Give exactly one of product, patch and component.
+
+If left out: A patch or component query, which holds its own code.
+
+Search words: product GUID, installed product code.
+
+### Patch code
+
+`[*].preferenceTargets.*.msiQuery.patch`: text, matching `^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`; optional.
+
+The code of an installed patch, a GUID in braces. A patch takes only the exists check.
+
+If left out: A product or component query, which holds its own code.
+
+Search words: patch GUID, installed patch code.
+
+### File component code
+
+`[*].preferenceTargets.*.msiQuery.component`: text, matching `^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`; optional.
+
+The ID of a file component, a GUID in braces. A component takes only the exists check.
+
+If left out: A product or patch query, which holds its own code.
+
+Search words: component GUID, file component ID.
+
+### Query type
+
+`[*].preferenceTargets.*.msiQuery.check`: one of the values below; required.
+
+What is tested about the product, patch or component, and which of the other fields it takes.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `exists` | Exists | The product, patch or component is installed; takes no other field. |
+| `version` | Version | The product's version is in the range from minimum to maximum. |
+| `getProperty` | Get property | Reads the product's property into environmentVariable. |
+| `matchProperty` | Match property | The product's property equals value. |
+| `getInformation` | Get information | Reads one of the product's information items into environmentVariable. |
+| `matchInformation` | Match information | One of the product's information items equals value. |
+
+Search words: installed, version range, property, information.
+
+### Minimum version
+
+`[*].preferenceTargets.*.msiQuery.minimum`: text; optional.
+
+The lower end of the version range, four dotted numbers such as 1.0.0.0, included. Taken by a version check.
+
+If left out: A check that compares no version.
+
+Search words: version range, at least version.
+
+### Maximum version
+
+`[*].preferenceTargets.*.msiQuery.maximum`: text; optional.
+
+The upper end of the version range, four dotted numbers, excluded. The minimum may not be above it. Taken by a version check.
+
+If left out: A check that compares no version.
+
+Search words: version range, below version.
+
+### Property name
+
+`[*].preferenceTargets.*.msiQuery.property`: text, at least 1 character; optional.
+
+The Windows Installer property of the product that is read or matched. Taken by a getProperty or matchProperty check.
+
+If left out: A check that reads or matches no property.
+
+Search words: installer property, MSI property.
+
+### Information item
+
+`[*].preferenceTargets.*.msiQuery.information`: one of the values below; optional.
+
+The product information item that is read or matched, one of GPMC's names, in the case shown. Taken by a getInformation or matchInformation check.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `PackageName` | PackageName | GPMC's information item PackageName. |
+| `Transforms` | Transforms | GPMC's information item Transforms. |
+| `Language` | Language | GPMC's information item Language. |
+| `ProductName` | ProductName | GPMC's information item ProductName. |
+| `AssignmentType` | AssignmentType | GPMC's information item AssignmentType. |
+| `InstanceType` | InstanceType | GPMC's information item InstanceType. |
+| `PackageCode` | PackageCode | GPMC's information item PackageCode. |
+| `Version` | Version | GPMC's information item Version. |
+| `ProductIcon` | ProductIcon | GPMC's information item ProductIcon. |
+| `InstalledProductName` | InstalledProductName | GPMC's information item InstalledProductName. |
+| `VersionString` | VersionString | GPMC's information item VersionString. |
+| `HelpLink` | HelpLink | GPMC's information item HelpLink. |
+| `HelpTelephone` | HelpTelephone | GPMC's information item HelpTelephone. |
+| `InstallLocation` | InstallLocation | GPMC's information item InstallLocation. |
+| `InstallSource` | InstallSource | GPMC's information item InstallSource. |
+| `InstallDate` | InstallDate | GPMC's information item InstallDate. |
+| `Publisher` | Publisher | GPMC's information item Publisher. |
+| `LocalPackage` | LocalPackage | GPMC's information item LocalPackage. |
+| `URLInfoAbout` | URLInfoAbout | GPMC's information item URLInfoAbout. |
+| `URLUpdateInfo` | URLUpdateInfo | GPMC's information item URLUpdateInfo. |
+| `VersionMinor` | VersionMinor | GPMC's information item VersionMinor. |
+| `VersionMajor` | VersionMajor | GPMC's information item VersionMajor. |
+
+If left out: A check that reads or matches no information item.
+
+Search words: product information, package name, install date.
+
+### Environment variable
+
+`[*].preferenceTargets.*.msiQuery.environmentVariable`: text, at least 1 character; optional.
+
+The variable that receives the property or information item. Taken by a getProperty or getInformation check.
+
+If left out: A check that reads nothing into a variable.
+
+Search words: set variable, store property.
+
+### Value
+
+`[*].preferenceTargets.*.msiQuery.value`: text, at least 1 character; optional.
+
+The value the property or information item must equal. Taken by a matchProperty or matchInformation check.
+
+If left out: A check that matches no value.
+
+Search words: expected value, match value.
+
 ### Terminal Session
 
 `[*].preferenceTargets.*.terminalSession`: a block of keys; optional.
@@ -962,6 +1152,32 @@ Rules:
 - `item-level-targeting.session-fields-by-match`: Every match but any and clientTcpIpAddress takes value; clientTcpIpAddress takes startAddress and endAddress.
 
 Search words: client IP, to address.
+
+### Time Range
+
+`[*].preferenceTargets.*.timeRange`: a block of keys; optional.
+
+True when the processing computer's local time of day is between begin and end; an end before the begin crosses midnight.
+
+If left out: The targeting item is not a time range condition; it holds exactly one kind.
+
+Search words: time of day, business hours, night, schedule.
+
+### Begin
+
+`[*].preferenceTargets.*.timeRange.begin`: text, matching `^([01][0-9]|2[0-3]):[0-5][0-9]$`; required.
+
+The time of day the range starts, quoted as HH:mm.
+
+Search words: start time, from.
+
+### End
+
+`[*].preferenceTargets.*.timeRange.end`: text, matching `^([01][0-9]|2[0-3]):[0-5][0-9]$`; required.
+
+The time of day the range ends, quoted as HH:mm. Before begin, the range crosses midnight.
+
+Search words: end time, until.
 
 ### Domain
 
@@ -1295,6 +1511,66 @@ True to match when verbose logging is on; stored as verbLog.
 If left out: The mode is left out, so the target does not require it.
 
 Search words: verbose logging.
+
+### Date Match
+
+`[*].preferenceTargets.*.dateMatch`: a block of keys; optional.
+
+True on the day of the week, day of the month, day of the year or single date named.
+
+If left out: The targeting item is not a date condition; it holds exactly one kind.
+
+Search words: date match, weekday, day of the week, day of the month, holiday.
+
+### Weekly
+
+`[*].preferenceTargets.*.dateMatch.weekly`: one of the values below; optional.
+
+True on this day of the week, named in English in lower case; stored as MON, TUE and so on.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `monday` | Monday | True on every Monday. |
+| `tuesday` | Tuesday | True on every Tuesday. |
+| `wednesday` | Wednesday | True on every Wednesday. |
+| `thursday` | Thursday | True on every Thursday. |
+| `friday` | Friday | True on every Friday. |
+| `saturday` | Saturday | True on every Saturday. |
+| `sunday` | Sunday | True on every Sunday. |
+
+If left out: The target is not a day-of-the-week condition.
+
+Search words: weekday, day of the week.
+
+### Monthly
+
+`[*].preferenceTargets.*.dateMatch.monthly`: a whole number, at least 1 day of the month, at most 31 day of the month; optional.
+
+True on this day of every month, 1 to 31.
+
+If left out: The target is not a day-of-the-month condition.
+
+Search words: day of the month.
+
+### Yearly
+
+`[*].preferenceTargets.*.dateMatch.yearly`: text, matching `^\d\d-\d\d$`; optional.
+
+True on this day of every year, written 'MM-DD' and quoted; 02-29 is allowed.
+
+If left out: The target is not a day-of-the-year condition.
+
+Search words: day of the year, annual, holiday.
+
+### On
+
+`[*].preferenceTargets.*.dateMatch.on`: text, matching `^\d{4}-\d\d-\d\d$`; optional.
+
+True on this one day, written 'YYYY-MM-DD' and quoted.
+
+If left out: The target is not a single-date condition.
+
+Search words: single date, calendar date.
 
 ### Item-level targeting
 

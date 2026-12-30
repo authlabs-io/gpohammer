@@ -58,7 +58,7 @@ Search words: audit mode, enforce rules, audit only, turn on applocker, block or
 
 `services`: one of the values below; optional.
 
-Executable collection only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
+Executable and DLL collections only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.
 
 | Value | Label | Meaning |
 |---|---|---|
@@ -72,7 +72,7 @@ Search words: service enforcement, system processes, nonuser processes, SYSTEM a
 
 `systemApps`: one of the values below; optional.
 
-Executable collection only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
+Executable and DLL collections only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.
 
 | Value | Label | Meaning |
 |---|---|---|

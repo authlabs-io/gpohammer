@@ -38,7 +38,7 @@ policy is a file and every change is a pull request. Import the GPOs you already
 minute and bring them into the modern world. Use it to manage Group Policy day to day, and to back
 up, share and copy GPOs.
 
-With Microsoft retiring AGPM, it's also a modern alternative for teams that need to propose, review
+Microsoft's support for AGPM ended in April 2026. GPOHammer is also a modern alternative for teams that need to propose, review
 and approve policy changes that can reach thousands of users. It supports delegation and team
 ownership of different policies and OUs.
 

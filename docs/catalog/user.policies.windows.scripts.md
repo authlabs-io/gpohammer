@@ -66,6 +66,16 @@ If left out: The entry is a command line instead of a stored script.
 
 Search words: script file, stored script, copy script into GPO, show files.
 
+### Folder
+
+`logon.scripts[*].folder`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
+
+The name of a folder in the policy repo's policy/scripts/ folder. Every file in it, at any depth, is stored in the GPO under the first part of the name, and a change to any of them is drift.
+
+If left out: The entry names a single file or a command line instead.
+
+Search words: script folder, subfolder, helper scripts, script files in folder.
+
 ### Name
 
 `logon.scripts[*].name`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
@@ -113,6 +123,16 @@ The script's file name in the policy repo's policy/scripts/ folder. Its bytes ar
 If left out: The entry is a command line instead of a stored script.
 
 Search words: script file, stored script, copy script into GPO, show files.
+
+### Folder
+
+`logon.powerShellScripts[*].folder`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
+
+The name of a folder in the policy repo's policy/scripts/ folder. Every file in it, at any depth, is stored in the GPO under the first part of the name, and a change to any of them is drift.
+
+If left out: The entry names a single file or a command line instead.
+
+Search words: script folder, subfolder, helper scripts, script files in folder.
 
 ### Name
 
@@ -184,6 +204,16 @@ If left out: The entry is a command line instead of a stored script.
 
 Search words: script file, stored script, copy script into GPO, show files.
 
+### Folder
+
+`logoff.scripts[*].folder`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
+
+The name of a folder in the policy repo's policy/scripts/ folder. Every file in it, at any depth, is stored in the GPO under the first part of the name, and a change to any of them is drift.
+
+If left out: The entry names a single file or a command line instead.
+
+Search words: script folder, subfolder, helper scripts, script files in folder.
+
 ### Name
 
 `logoff.scripts[*].name`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
@@ -231,6 +261,16 @@ The script's file name in the policy repo's policy/scripts/ folder. Its bytes ar
 If left out: The entry is a command line instead of a stored script.
 
 Search words: script file, stored script, copy script into GPO, show files.
+
+### Folder
+
+`logoff.powerShellScripts[*].folder`: text, matching `^[^\\/:*?"<>|\u0000-\u001F]*[^\\/:*?"<>|\u0000-\u001F .]$`; optional.
+
+The name of a folder in the policy repo's policy/scripts/ folder. Every file in it, at any depth, is stored in the GPO under the first part of the name, and a change to any of them is drift.
+
+If left out: The entry names a single file or a command line instead.
+
+Search words: script folder, subfolder, helper scripts, script files in folder.
 
 ### Name
 

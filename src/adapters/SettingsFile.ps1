@@ -48,6 +48,8 @@ $script:SettingsFileReadAll = {
     $entry = $null
 
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        & $script:DeclarationYamlCheck
+
         $parseArgs = @{ File = 0; Path = $Path; Reader = $script:SettingsFileReader; Collect = $Collect }
         $one = & $script:DeclarationParse @parseArgs
         $errors.AddRange([object[]]$one.Errors)
@@ -190,6 +192,40 @@ $script:SettingsFileDomain = {
             }
 
             $chosen = $held
+        }
+    }
+
+    $chosen
+}
+
+# The domain a run works in, never empty: the run parameter, else the settings file's domain (see
+# SettingsFileDomain, which also refuses a run parameter that differs from the file), else the logon domain
+# ($env:UserDnsDomain), else the machine's (Get-ADDomain -Current LocalComputer). A machine in no domain, or
+# whose domain cannot be read, is refused Precondition, naming -Domain, the cause kept (decision 591 item 4).
+# The one place the logon domain is read: a command's -Domain parameter has no default.
+$script:SettingsFileRunDomain = {
+    [CmdletBinding()]
+    param ([string]$Path, [string]$Domain)
+
+    $chosen = & $script:SettingsFileDomain -Path $Path -Domain $Domain
+
+    if ([string]::IsNullOrEmpty($chosen)) {
+        $chosen = [string]$env:UserDnsDomain
+    }
+
+    if ([string]::IsNullOrEmpty($chosen)) {
+        $refusal = 'No domain is named and this machine is in no domain, or its domain cannot be read: pass ' +
+        '-Domain with the domain''s DNS name'
+
+        try {
+            $chosen = [string](Get-ADDomain -Current LocalComputer -ErrorAction Stop).DNSRoot
+        } catch {
+            $text = "$refusal ($($_.Exception.Message))"
+            throw [GpoHammerException]::new($text, 'Precondition', $script:SettingsFileAdr, $_.Exception)
+        }
+
+        if ([string]::IsNullOrEmpty($chosen)) {
+            throw [GpoHammerException]::new($refusal, 'Precondition', $script:SettingsFileAdr)
         }
     }
 

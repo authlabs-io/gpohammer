@@ -1115,6 +1115,36 @@ Checked at plan, not by validate: With a sid, plan checks the name still matches
 
 Search words: account name, group name, DOMAIN\name.
 
+### Obtain an impersonation token for another user in the same session
+
+`SeDelegateSessionUserImpersonatePrivilege`: a list, repeats ignored; optional.
+
+Lets the account take an impersonation token for another user signed in to the same session.
+
+If left out: Not configured in this GPO; apply removes the right's list if the GPO holds one. An empty list gives the right to no one.
+
+Search words: impersonation token, same session, delegate session.
+
+### SID
+
+`SeDelegateSessionUserImpersonatePrivilege[*].sid`: text, matching `^S-1-[0-9]+(-[0-9]+)+$`; optional.
+
+A SID such as S-1-5-32-544.
+
+If left out: Not given: the principal is held by its name alone, which each computer resolves (as for a built-in local account).
+
+Search words: SID, security identifier.
+
+### Name
+
+`SeDelegateSessionUserImpersonatePrivilege[*].name`: text, at least 1 character; required.
+
+The account's NT name, DOMAIN\name. With a sid, plan checks it still matches the SID; alone, it is a bare name each computer resolves.
+
+Checked at plan, not by validate: With a sid, plan checks the name still matches the SID in Active Directory.
+
+Search words: account name, group name, DOMAIN\name.
+
 ### Shut down the system
 
 `SeShutdownPrivilege`: a list, repeats ignored; optional.

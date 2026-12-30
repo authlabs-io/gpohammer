@@ -26,8 +26,7 @@ $script:FirewallRuleStringKnown = @{
     FirewallRule           = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($script:FirewallRuleStringData.fields.name), [StringComparer]::Ordinal)
     ConnectionSecurityRule = [System.Collections.Generic.HashSet[string]]::new(
-        [string[]]@(@($script:FirewallRuleStringData.ipsec.ruleFields) +
-            @($script:FirewallRuleStringData.ipsec.refusedRuleFields.name)), [StringComparer]::Ordinal)
+        [string[]]@($script:FirewallRuleStringData.ipsec.ruleFields), [StringComparer]::Ordinal)
     MainModeRule           = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($script:FirewallRuleStringData.ipsec.mainModeRuleFields), [StringComparer]::Ordinal)
 }

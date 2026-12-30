@@ -55,7 +55,8 @@ function Export-AdmxCatalog {
             \\<PDC emulator>\SYSVOL\<domain>\Policies\PolicyDefinitions.
 
         .PARAMETER Domain
-            The domain's DNS name, to find the PDC emulator in. Defaults to the signed-in user's.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read the central store from
@@ -87,7 +88,7 @@ function Export-AdmxCatalog {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -121,17 +122,7 @@ function Export-AdmxCatalog {
             # The domain setting (decision 521): a settings file that names a domain, names this run's.
             $dcFile = Join-Path -Path $full -ChildPath $script:SettingsFileLeaf
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name, or -CentralStore'
-                throw [GpoHammerException]::new($text, 'Precondition', $script:CatalogCommandAdr)
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
             $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName

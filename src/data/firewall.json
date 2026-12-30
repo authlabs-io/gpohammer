@@ -39,7 +39,15 @@
     { "name": "Defer", "rank": 24 },
     { "name": "Security", "rank": 25 },
     { "name": "Security2_9", "rank": 26 },
-    { "name": "Security2", "rank": 27 }
+    { "name": "Security2", "rank": 27 },
+    { "name": "LUOwn", "rank": 28 },
+    { "name": "LOM", "rank": 29 },
+    { "name": "LSM", "rank": 30 }
+  ],
+  "owner": { "word": "owner", "field": "LUOwn" },
+  "mappings": [
+    { "word": "localOnlyMapping", "field": "LOM" },
+    { "word": "looseSourceMapping", "field": "LSM" }
   ],
   "actions": {
     "allowTheConnection": "Allow",
@@ -173,7 +181,7 @@
       "firstAuthentication": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE3}",
       "secondAuthentication": "{E5A5D32A-4BCE-4e4d-B07F-4AB1BA7E5FE4}"
     },
-    "wizardSets": { "computerKerberos": "ComputerKerberos", "userKerberos": "UserKerberos", "empty": "EmptySet" },
+    "wizardSets": { "computerKerberos": "ComputerKerberos", "userKerberos": "UserKerberos", "empty": "EmptySet", "anonymous": "Anonymous" },
     "globals": [
       { "word": "saIdleTimeSeconds", "value": "SAIdlTime", "kind": "number", "min": 300, "max": 3600, "label": "Security association idle time" },
       {
@@ -215,21 +223,14 @@
       { "word": "doNotAuthenticate", "stored": "DoNotSecure" }
     ],
     "ruleFields": [
-      "Action", "Name", "Desc", "Protocol", "Active", "Authz", "Profile", "ByPassTunnel", "EP1_4", "EP1_6",
-      "EP1Port", "EP2_4", "EP2_6", "EP2Port", "LTunnel4", "RTunnel4", "LTunnel6", "RTunnel6", "IFType",
-      "Auth1Set", "Auth2Set", "Crypto2Set"
+      "Action", "Name", "Desc", "SkipVer", "Protocol", "Active", "Authz", "Profile", "ByPassTunnel", "EP1_4",
+      "EP1_6", "EP1Port", "EP2_4", "EP2_6", "EP2Port", "LTunnel4", "RTunnel4", "LTunnel6", "RTunnel6",
+      "LTunnel4_2", "RTunnel4_2", "LTunnel6_2", "RTunnel6_2", "IFType", "Auth1Set", "Auth2Set", "Crypto2Set",
+      "KeyMod", "TunnelType"
     ],
     "mainModeRuleFields": [
       "Active", "Profile", "EP1_4", "EP2_4", "EP1_6", "EP2_6", "Name", "Desc", "Auth1Set", "Crypto1Set", "Platform",
       "Platform2", "EmbedCtxt"
-    ],
-    "refusedRuleFields": [
-      { "name": "SkipVer", "why": "an IKEv2 rule's, which no GPMC dialog writes" },
-      { "name": "KeyMod", "why": "an IKEv2 rule's, which no GPMC dialog writes" },
-      { "name": "LTunnel4_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
-      { "name": "RTunnel4_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
-      { "name": "LTunnel6_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" },
-      { "name": "RTunnel6_2", "why": "a client-to-gateway tunnel's, which no GPMC dialog writes" }
     ],
     "endpointSets": [
       { "word": "localSubnet", "stored": "LocalSubnet" },
@@ -263,6 +264,16 @@
     },
     "quickMode": {
       "pfs": "Disable",
+      "perfectForwardSecrecy": [
+        { "word": "none", "stored": "Disable" },
+        { "word": "dhGroup1", "stored": "ReKeyDH1" },
+        { "word": "dhGroup2", "stored": "ReKeyDH2" },
+        { "word": "dhGroup14", "stored": "ReKeyDH2048" },
+        { "word": "ecdhP256", "stored": "ReKeyECDH256" },
+        { "word": "ecdhP384", "stored": "ReKeyECDH384" },
+        { "word": "sameAsMainMode", "stored": "EnableDHFromPhase1" },
+        { "word": "dhGroup24", "stored": "ReKeyDH24", "value": "2_16PFS" }
+      ],
       "integrityProtocols": [
         { "word": "esp", "stored": "ESP" },
         { "word": "ah", "stored": "AH" },

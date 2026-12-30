@@ -157,8 +157,10 @@ $script:DeclarationSetLayout = {
         }
     }
 
-    # PRD-0014: stored scripts are flat in scripts/, so a folder there is an error record.
+    # PRD-0014: a loose stored script is a file directly in scripts/; decision 616: a folder there is
+    # an owned script folder, kept whole, its tree read by Get-DeclarationSet.
     $scripts = [System.Collections.Generic.List[string]]::new()
+    $scriptFolders = [System.Collections.Generic.List[string]]::new()
     $folder = Join-Path -Path $Path -ChildPath $script:DeclarationSetScripts
 
     if (Test-Path -LiteralPath $folder -PathType Container) {
@@ -166,8 +168,7 @@ $script:DeclarationSetLayout = {
             $where = Join-Path -Path $folder -ChildPath $item.Name
 
             if ($item.PSIsContainer) {
-                $message = 'is a folder; script files go directly in scripts/'
-                $errors.Add((& $script:DeclarationError -File 0 -Path $where -Line 0 -Column 0 -Message $message))
+                $scriptFolders.Add($where)
             } elseif ($item.Extension -ne '.yaml') {
                 $scripts.Add($where)
             }
@@ -175,10 +176,11 @@ $script:DeclarationSetLayout = {
     }
 
     [pscustomobject]@{
-        Errors       = $errors.ToArray()
-        Files        = $files.ToArray()
-        Certificates = $certificates.ToArray()
-        Scripts      = $scripts.ToArray()
+        Errors        = $errors.ToArray()
+        Files         = $files.ToArray()
+        Certificates  = $certificates.ToArray()
+        Scripts       = $scripts.ToArray()
+        ScriptFolders = $scriptFolders.ToArray()
     }
 }
 
@@ -278,6 +280,14 @@ $script:DeclarationSetScriptUse = {
                     if ($one -is [System.Collections.IDictionary] -and $one.Contains('file')) {
                         [pscustomobject]@{
                             File    = [string]$one['file']
+                            Folder  = $null
+                            Segment = [string[]]@($block, 'scripts', [string]$eventPair.Key, $tab, [string]$index)
+                        }
+                    } elseif ($one -is [System.Collections.IDictionary] -and $one.Contains('folder')) {
+                        # Decision 616: a folder entry uses the whole repo folder, not one file.
+                        [pscustomobject]@{
+                            File    = $null
+                            Folder  = [string]$one['folder']
                             Segment = [string[]]@($block, 'scripts', [string]$eventPair.Key, $tab, [string]$index)
                         }
                     }
@@ -487,6 +497,37 @@ $script:DeclarationSetReadAll = {
         $scriptPaths[$leaf] = $file
     }
 
+    # Decision 616: each folder directly in scripts/ holding a file at any depth, by its name, to its tree
+    # (relative path with \, ignoring case, to bytes). An empty folder is ignored: git cannot hold one.
+    $scriptFolders = [System.Collections.Specialized.OrderedDictionary]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $scriptFolderPaths = @{}
+    $scriptRoot = Join-Path -Path $Path -ChildPath $script:DeclarationSetScripts
+    $folderNames = [string[]]@($layout.ScriptFolders | ForEach-Object -Process { Split-Path -Path $_ -Leaf })
+    [array]::Sort($folderNames, [System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($folderName in $folderNames) {
+        $folderPath = Join-Path -Path $scriptRoot -ChildPath $folderName
+        $folderRoot = (Get-Item -LiteralPath $folderPath -Force).FullName
+        $tree = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $treeFile = @(Get-ChildItem -LiteralPath $folderPath -Recurse -File -Force)
+        $relatives = [string[]]@($treeFile | ForEach-Object -Process {
+                [System.IO.Path]::GetRelativePath($folderRoot, $_.FullName).Replace('/', '\')
+            })
+        [array]::Sort($relatives, [System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($relative in $relatives) {
+            $tree[$relative] = [System.IO.File]::ReadAllBytes((Join-Path -Path $folderRoot -ChildPath $relative))
+        }
+
+        if ($tree.Count -gt 0) {
+            $scriptFolders[$folderName] = $tree
+            $scriptFolderPaths[$folderName] = $folderPath
+        }
+    }
+
+    $scriptFoldersUsed = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     $scriptsUsed = [System.Collections.Generic.HashSet[string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
     $scriptFolder = Join-Path -Path $Path -ChildPath $script:DeclarationSetScripts
@@ -639,6 +680,28 @@ $script:DeclarationSetReadAll = {
 
             # PRD-0014: each script entry's file exists.
             foreach ($use in @(& $script:DeclarationSetScriptUse -Content $entry.Content)) {
+                # Decision 616: a folder entry uses its whole repo folder.
+                if ($null -ne $use.Folder) {
+                    if ($scriptFolders.Contains($use.Folder)) {
+                        $null = $scriptFoldersUsed.Add($use.Folder)
+                        continue
+                    }
+
+                    $segment = [string[]](@($use.Segment) + @('folder'))
+                    $location = & $script:DeclarationLocation -Content $entry.Content -Segment $segment
+                    $position = & $script:DeclarationPosition -Root $entry.Root -Segment $segment -Key $false
+                    $wanted = Join-Path -Path $scriptFolder -ChildPath $use.Folder
+                    $errorArgs = @{
+                        File    = $entry.File
+                        Path    = $entry.Path
+                        Line    = $position.Line
+                        Column  = $position.Column
+                        Message = "${location}: names no script folder: '$wanted' does not exist"
+                    }
+                    $errors.Add((& $script:DeclarationError @errorArgs))
+                    continue
+                }
+
                 if ($scriptFiles.ContainsKey($use.File)) {
                     $null = $scriptsUsed.Add($use.File)
                     continue
@@ -720,6 +783,22 @@ $script:DeclarationSetReadAll = {
         $errors.Add((& $script:DeclarationError @errorArgs))
     }
 
+    $unusedFolders = [string[]]@($scriptFolders.Keys | Where-Object -FilterScript {
+            $isWhole -and -not $scriptFoldersUsed.Contains($_)
+        })
+    [array]::Sort($unusedFolders, [System.StringComparer]::Ordinal)
+
+    foreach ($folderName in $unusedFolders) {
+        $errorArgs = @{
+            File    = [int]::MaxValue
+            Path    = $scriptFolderPaths[$folderName]
+            Line    = 0
+            Column  = 0
+            Message = 'is named by no GPO definition''s scripts; delete it, or name it'
+        }
+        $errors.Add((& $script:DeclarationError @errorArgs))
+    }
+
     # Decision 512: with a teams file, the ownership rules hold over the declarations that passed their
     # own checks. A scopes file with errors is reported by its own reader, and its scopes are not read here.
     # Collecting (validate), a teams file's own errors join the others and its rules wait for it to read.
@@ -784,6 +863,7 @@ $script:DeclarationSetReadAll = {
     $set['Bindings'] = & $script:BindingsFileObject -Path $bindingsPath -Entry $bindingsEntry
     $set['CertificateFile'] = $certificateFiles
     $set['ScriptFile'] = $scriptFiles
+    $set['ScriptFolder'] = $scriptFolders
     [pscustomobject]@{
         Errors = $collected.ToArray()
         Set    = [pscustomobject]$set
@@ -805,7 +885,10 @@ function Get-DeclarationSet {
             and CertificateFile, each *.cer file directly in certificates/ by its file name
             (ignoring case) to its certificate in DER, read from PEM or DER (project decision 118);
             and ScriptFile, each file directly in scripts/ but a .yaml one by its file name (ignoring
-            case) to its bytes (PRD-0014). A missing folder holds no declarations or files of its
+            case) to its bytes (PRD-0014); and ScriptFolder, each folder directly in scripts/ holding a
+            file by its name (ignoring case) to its tree, each file at any depth by its path from the
+            folder, with \ (ignoring case), to its bytes (project decision 616; an empty folder is
+            ignored). A missing folder holds no declarations or files of its
             kind.
 
             Refused with one GpoHammerException, Category Schema, at the first stage that finds an
@@ -813,8 +896,7 @@ function Get-DeclarationSet {
               1. citing ADR-0003 rule 10: a file named *.yaml anywhere under the folder but
                  bindings.yaml, scopes.yaml, gpohammer.yaml and directly inside gpos/, wmi-filters/ or
                  links/, each as 'path  message'. Anything that is not a *.yaml file is ignored. Names compare
-                 ignoring case, as Windows compares them. A folder inside scripts/ is refused too,
-                 as script files are flat (project decision 202);
+                 ignoring case, as Windows compares them.
               2. a file's own errors, as Get-Declaration or Get-BindingsFile refuses them;
               3. citing ADR-0004 rules 1 and 11, each as 'file:line:column  message', by file
                  (gpos/, wmi-filters/, then links/) and position: a declaration whose
@@ -828,7 +910,7 @@ function Get-DeclarationSet {
                  definition's certificate naming no certificate file, at its file:, or a thumbprint
                  its file does not hold, at its thumbprint:; a script entry's file: naming no script
                  file (PRD-0014); and, after the rest, a certificate file no GPO definition names
-                 (project decision 118), then a script file none names; and, with a teams file
+                 (project decision 118), then a script file or folder none names; and, with a teams file
                  (teams.yaml, project decision 512), each team ownership rule it breaks, at its
                  value, as Test-TeamOwnership finds them. A binding naming no definition
                  of its kind is an orphan (ADR-0004 rule 8), not an error.
@@ -911,6 +993,27 @@ $script:DeclarationSetWrite = {
         $relative
     }
 
+    # Decision 616: each owned script folder's tree, byte for byte, one relative path per file.
+    $folders = if ($Content.PSObject.Properties['ScriptFolder']) { $Content.ScriptFolder } else { $null }
+
+    if ($null -ne $folders) {
+        foreach ($folderName in @($folders.Keys)) {
+            foreach ($inner in @($folders[$folderName].Keys)) {
+                $relative = [System.IO.Path]::Combine($script:DeclarationSetScripts, $folderName, $inner)
+                $file = Join-Path -Path $Root -ChildPath $relative
+
+                if (-not $Force -and (Test-Path -LiteralPath $file)) {
+                    throw [GpoHammerException]::new("'$file' already exists", 'Precondition',
+                        $script:DeclarationSetAdr)
+                }
+
+                $null = New-Item -ItemType Directory -Path (Split-Path -Path $file -Parent) -Force
+                [System.IO.File]::WriteAllBytes($file, [byte[]]$folders[$folderName][$inner])
+                $relative
+            }
+        }
+    }
+
     $bindingsArgs = @{
         Path      = Join-Path -Path $Root -ChildPath $script:DeclarationSetBindings
         Gpo       = $Content.GpoBinding
@@ -941,7 +1044,7 @@ $script:DeclarationSetStaged = {
             }
 
             foreach ($use in @(& $script:DeclarationSetScriptUse -Content $entry.Content)) {
-                $null = $namedScripts.Add($use.File)
+                $null = $namedScripts.Add([string]$use.File + [string]$use.Folder)
             }
         }
 
@@ -954,6 +1057,13 @@ $script:DeclarationSetStaged = {
         foreach ($file in $layout.Scripts) {
             if (-not $namedScripts.Contains((Split-Path -Path $file -Leaf))) {
                 Remove-Item -LiteralPath $file -Force
+            }
+        }
+
+        # Decision 616: an owned script folder no definition names any longer goes with it, whole.
+        foreach ($folderPath in $layout.ScriptFolders) {
+            if (-not $namedScripts.Contains((Split-Path -Path $folderPath -Leaf))) {
+                Remove-Item -LiteralPath $folderPath -Recurse -Force
             }
         }
 
@@ -1101,6 +1211,27 @@ function Set-DeclarationSet {
 
                         if (-not (Test-Path -LiteralPath $kept)) {
                             Remove-Item -LiteralPath $file -Force
+                        }
+                    }
+
+                    # Decision 616: a script folder the staged read-back removed, or a file of one it no
+                    # longer holds, is removed here too.
+                    foreach ($folderPath in $before.ScriptFolders) {
+                        $folderKept = Join-Path -Path $stage -ChildPath (
+                            [System.IO.Path]::GetRelativePath($Path, $folderPath))
+
+                        if (-not (Test-Path -LiteralPath $folderKept)) {
+                            Remove-Item -LiteralPath $folderPath -Recurse -Force
+                            continue
+                        }
+
+                        foreach ($inner in @(Get-ChildItem -LiteralPath $folderPath -Recurse -File -Force)) {
+                            $innerKept = Join-Path -Path $stage -ChildPath (
+                                [System.IO.Path]::GetRelativePath($Path, $inner.FullName))
+
+                            if (-not (Test-Path -LiteralPath $innerKept)) {
+                                Remove-Item -LiteralPath $inner.FullName -Force
+                            }
                         }
                     }
                 } finally {

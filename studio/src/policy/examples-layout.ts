@@ -36,3 +36,13 @@ export function listExamples(files: string[], dir: string): string[] {
     .map((p) => p.slice(prefix.length))
     .sort()
 }
+
+/** A source's folders(), given every examples file: the folders directly in dir. */
+export function listExampleFolders(files: string[], dir: string): string[] {
+  const prefix = dir.replace(/\/?$/, '/')
+  const names = new Set<string>()
+  for (const p of files.map(repoPath))
+    if (p !== null && p.startsWith(prefix) && p.slice(prefix.length).includes('/'))
+      names.add(p.slice(prefix.length).split('/')[0])
+  return [...names].sort()
+}

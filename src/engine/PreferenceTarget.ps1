@@ -18,8 +18,10 @@ $ErrorActionPreference = 'Stop'
 # 486), and the item's targets: combines those names with -and, -or, -not and
 # parentheses, parsed here and never run (decision 138). GPMC stores no name, so import derives one
 # (decision 136). Only the security group target is built (decision 137); every other kind is
-# refused by its own name. A list's first join is always AND, and a list mixing AND and OR is refused
-# (decisions 134 and 144). Apply once's FilterRunOnce is read from any position at the top level and
+# refused by its own name. A held list reads as a client does: its first join is ignored, and AND
+# runs before OR (decision 598). A declared expression reads as PowerShell does, left to right,
+# and is written with collections where the readings differ (decision 600).
+# Apply once's FilterRunOnce is read from any position at the top level and
 # written last (decision 141).
 
 $script:PreferenceTargetAdr = 'docs/adr/0011-group-policy-preferences.md'
@@ -34,11 +36,14 @@ $script:PreferenceTargetElement = [ordered]@{
     FilterOrgUnit  = 'organizationalUnit'
     FilterOs       = 'operatingSystem'
     FilterComputer = 'computerName'
+    FilterDate     = 'dateMatch'
     FilterUser     = 'user'
     FilterSite     = 'site'
     FilterIpRange  = 'ipAddressRange'
     FilterWmi      = 'wmiQuery'
+    FilterLdap     = 'ldapQuery'
     FilterRegistry = 'registryMatch'
+    FilterTime     = 'timeRange'
     FilterFile     = 'fileMatch'
     FilterTerminal = 'terminalSession'
     FilterDomain   = 'domain'
@@ -51,6 +56,7 @@ $script:PreferenceTargetElement = [ordered]@{
     FilterBattery  = 'battery'
     FilterPortable = 'portable'
     FilterProcMode = 'processingMode'
+    FilterMsi      = 'msiQuery'
 }
 $script:PreferenceTargetKind = @($script:PreferenceTargetElement.Values)
 $script:PreferenceTargetGroupField = @('group', 'groupMemberObjectType', 'mustBeObjectsPrimaryGroup')
@@ -113,10 +119,12 @@ $script:PreferenceTargetNew = {
     }
 }
 
-# One term of a list: a target (Join null, no items), or a collection (Target null).
+# One term of a list: a target (Join null, no items), or a collection (Target null). Inferred marks a
+# collection read from a held list mixing AND and OR, where a client joins the runs of AND by OR
+# (decision 598); it is no collection GPMC wrote.
 $script:PreferenceTargetTerm = {
     [CmdletBinding()]
-    param ([bool]$Not, [object]$Target, [object]$Join, [object[]]$Item)
+    param ([bool]$Not, [object]$Target, [object]$Join, [object[]]$Item, [bool]$Inferred)
 
     [pscustomobject]@{
         PSTypeName = 'GpoHammer.PreferenceTargetTerm'
@@ -124,7 +132,17 @@ $script:PreferenceTargetTerm = {
         Target     = $Target
         Join       = $Join
         Item       = @($Item)
+        Inferred   = $Inferred
     }
+}
+
+# Whether a term is an inferred group; a hand-made term with no Inferred property is not.
+$script:PreferenceTargetIsInferred = {
+    [CmdletBinding()]
+    param ([object]$Term)
+
+    $property = $Term.PSObject.Properties['Inferred']
+    $null -ne $property -and $property.Value -eq $true
 }
 
 # An item's targets: its top-level list, apply once and the hidden targets set aside.
@@ -168,10 +186,12 @@ $script:PreferenceTargetCondition = {
     }
 }
 
-# A list as text, each target given by Leaf: the meaning, import's expression and the table's.
+# A list as text, each target given by Leaf: the meaning, import's expression and the table's. A
+# collection is in parentheses; an inferred group is in Open and Close (decision 598): braces in the
+# meaning, parentheses in import's expression, none in the table.
 $script:PreferenceTargetText = {
     [CmdletBinding()]
-    param ([string]$Join, [object[]]$Item, [scriptblock]$Leaf)
+    param ([string]$Join, [object[]]$Item, [scriptblock]$Leaf, [string]$Open = '(', [string]$Close = ')')
 
     $parts = foreach ($term in $Item) {
         $not = if ($term.Not) { '-not ' } else { '' }
@@ -179,7 +199,54 @@ $script:PreferenceTargetText = {
         if ($null -ne $term.Target) {
             $not + (& $Leaf $term.Target)
         } else {
-            $not + '(' + (& $script:PreferenceTargetText -Join $term.Join -Item $term.Item -Leaf $Leaf) + ')'
+            $textArgs = @{ Join = $term.Join; Item = $term.Item; Leaf = $Leaf; Open = $Open; Close = $Close }
+            $inner = & $script:PreferenceTargetText @textArgs
+
+            if (& $script:PreferenceTargetIsInferred -Term $term) {
+                $not + $Open + $inner + $Close
+            } else {
+                $not + '(' + $inner + ')'
+            }
+        }
+    }
+
+    @($parts) -join " -$Join "
+}
+
+# A list as the shortest PowerShell text that compiles back to it (decision 600), each target given by
+# Leaf. In an AND list a first term that is a collection of OR (a one-item list is AND) goes unbracketed,
+# since an -and after an -or list wraps all before it in a collection. In an OR list a first inferred
+# group goes unbracketed, being the run of AND that PowerShell reads first; a later one is bracketed,
+# so it reads back as a collection with the value the held group has.
+$script:PreferenceTargetImportText = {
+    [CmdletBinding()]
+    param ([string]$Join, [object[]]$Item, [scriptblock]$Leaf)
+
+    $parts = for ($index = 0; $index -lt $Item.Count; $index++) {
+        $term = $Item[$index]
+        $not = if ($term.Not) { '-not ' } else { '' }
+
+        if ($null -ne $term.Target) {
+            $not + (& $Leaf $term.Target)
+        } else {
+            $textArgs = @{ Join = $term.Join; Item = $term.Item; Leaf = $Leaf }
+            $inner = & $script:PreferenceTargetImportText @textArgs
+            $inferred = & $script:PreferenceTargetIsInferred -Term $term
+            $bare = $false
+
+            if ($index -eq 0 -and $Item.Count -ge 2) {
+                if ($Join -ceq 'or') {
+                    $bare = $inferred
+                } else {
+                    $bare = (-not $inferred) -and (-not $term.Not) -and $term.Join -ceq 'or'
+                }
+            }
+
+            if ($bare) {
+                $inner
+            } else {
+                $not + '(' + $inner + ')'
+            }
         }
     }
 
@@ -193,7 +260,7 @@ $script:PreferenceTargetMeaning = {
     param ([object]$ItemTarget)
 
     $leaf = { param ($Target) & $script:PreferenceTargetCondition -Target $Target }
-    & $script:PreferenceTargetText -Join $ItemTarget.Join -Item $ItemTarget.Item -Leaf $leaf
+    & $script:PreferenceTargetText -Join $ItemTarget.Join -Item $ItemTarget.Item -Leaf $leaf -Open '{' -Close '}'
 }
 
 # Every target an item's list names, in order, collections walked.
@@ -239,7 +306,7 @@ $script:PreferenceTargetShown = {
         $text
     }
 
-    & $script:PreferenceTargetText -Join $ItemTarget.Join -Item $ItemTarget.Item -Leaf $leaf
+    & $script:PreferenceTargetText -Join $ItemTarget.Join -Item $ItemTarget.Item -Leaf $leaf -Open '' -Close ''
 }
 
 # A target of a kind other than a security group: its kind and Field, the value its kind's key
@@ -584,6 +651,36 @@ $script:PreferenceTargetFileMatch = [ordered]@{
     folderExists = 'EXISTS'
     fileVersion  = 'VERSION'
 }
+# An MSI query target (decision 603): what its code names, the check it makes, and for each check the
+# fields it takes and the attribute each is held in (GPMC's item, value, min and max). An attribute a
+# check does not take is written as its default, with gte 1 and lte 0 always (probe-g3-msi).
+$script:PreferenceTargetMsiType = [ordered]@{ product = 'PRODUCT'; patch = 'PATCH'; component = 'FILECOMPONENT' }
+$script:PreferenceTargetMsiCheck = [ordered]@{
+    exists           = 'EXISTS'
+    version          = 'VERSION'
+    getProperty      = 'GET_PROPERTY'
+    matchProperty    = 'MATCH_PROPERTY'
+    getInformation   = 'GET_INFORMATION'
+    matchInformation = 'MATCH_INFORMATION'
+}
+$script:PreferenceTargetMsiField = [ordered]@{
+    exists           = [ordered]@{}
+    version          = [ordered]@{ minimum = 'min'; maximum = 'max' }
+    getProperty      = [ordered]@{ property = 'item'; environmentVariable = 'value' }
+    matchProperty    = [ordered]@{ property = 'item'; value = 'value' }
+    getInformation   = [ordered]@{ information = 'item'; environmentVariable = 'value' }
+    matchInformation = [ordered]@{ information = 'item'; value = 'value' }
+}
+$script:PreferenceTargetMsiDefault = [ordered]@{
+    item = ''; value = ''; min = '0.0.0.0'; max = '0.0.0.0'; gte = '1'; lte = '0'
+}
+# The names GPMC's information list offers, in its order.
+$script:PreferenceTargetMsiInformation = @(
+    'PackageName', 'Transforms', 'Language', 'ProductName', 'AssignmentType', 'InstanceType', 'PackageCode',
+    'Version', 'ProductIcon', 'InstalledProductName', 'VersionString', 'HelpLink', 'HelpTelephone',
+    'InstallLocation', 'InstallSource', 'InstallDate', 'Publisher', 'LocalPackage', 'URLInfoAbout',
+    'URLUpdateInfo', 'VersionMinor', 'VersionMajor'
+)
 $script:PreferenceTargetSessionType = [ordered]@{ remoteDesktopServices = 'TS'; all = 'NE' }
 $script:PreferenceTargetSessionMatch = [ordered]@{
     any                = 'NE'
@@ -705,6 +802,27 @@ $script:PreferenceTargetMacRange = {
 # (decision 548), and the processing mode target's tick boxes, each named after GPMC's label, in the
 # order GPMC writes their attributes (decision 559).
 $script:PreferenceTargetDockingOf = [ordered]@{ unknown = 'unknown'; docked = 'docked'; undocked = 'undocked' }
+# A date match target's weekday words and the three letters GPMC writes (decision 603).
+$script:PreferenceTargetWeekday = [ordered]@{
+    monday    = 'MON'
+    tuesday   = 'TUE'
+    wednesday = 'WED'
+    thursday  = 'THU'
+    friday    = 'FRI'
+    saturday  = 'SAT'
+    sunday    = 'SUN'
+}
+# True when the year, month and day make a real date (year 2000 stands for every year).
+$script:PreferenceTargetRealDate = {
+    [CmdletBinding()]
+    param ([int]$Year, [int]$Month, [int]$Day)
+
+    $parsed = [datetime]::MinValue
+    $text = '{0:D4}-{1:D2}-{2:D2}' -f $Year, $Month, $Day
+    $culture = [System.Globalization.CultureInfo]::InvariantCulture
+    $style = [System.Globalization.DateTimeStyles]::None
+    [datetime]::TryParseExact($text, 'yyyy-MM-dd', $culture, $style, [ref]$parsed)
+}
 $script:PreferenceTargetModeOf = [ordered]@{
     synchronous    = 'synchFore'
     asynchronous   = 'asynchFore'
@@ -1378,6 +1496,210 @@ $script:PreferenceTargetRule = @{
         }
         Base    = { 'processingMode' }
     }
+    dateMatch          = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a date match target'
+            $period = @($Node.Attribute | Where-Object -FilterScript { $_.Name -ceq 'period' })
+
+            if ($period.Count -eq 0) {
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-date' -Text (
+                    "has $label without 'period'; GPMC writes it")
+            }
+
+            $names = switch ([string]$period[0].Value) {
+                'WEEKLY' { @('period', 'dow') }
+                'MONTHLY' { @('period', 'day') }
+                'YEARLY' {
+                    $hasYear = @($Node.Attribute | Where-Object -FilterScript { $_.Name -ceq 'year' }).Count -gt 0
+                    if ($hasYear) { @('period', 'day', 'month', 'year') } else { @('period', 'day', 'month') }
+                }
+                default {
+                    & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-date' -Text (
+                        "has $label with period '$($period[0].Value)', which none captured has")
+                }
+            }
+
+            $shape = @{ Node = $Node; Name = $names; Label = $label; Where = $Where }
+            $held = & $script:PreferenceTargetHeldShape @shape -Code 'pref.target-date'
+            $number = {
+                param ([string]$Name, [int]$Low, [int]$High)
+
+                $text = $held[$Name]
+                if ($text -cnotmatch '^\d{1,4}$' -or [int]$text -lt $Low -or [int]$text -gt $High) {
+                    & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-date' -Text (
+                        "has $label with $Name '$text', which is not $Low to $High")
+                }
+
+                [int]$text
+            }
+
+            switch ($held['period']) {
+                'WEEKLY' {
+                    $table = $script:PreferenceTargetWeekday
+                    $word = & $script:PreferenceTargetWordOf -Table $table -Code $held['dow']
+                    if ($null -eq $word) {
+                        & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-date' -Text (
+                            "has $label with dow '$($held['dow'])', which is not one of " +
+                            "$(@($script:PreferenceTargetWeekday.Keys) -join ', ')")
+                    }
+
+                    [ordered]@{ weekly = $word }
+                }
+                'MONTHLY' {
+                    [ordered]@{ monthly = & $number -Name 'day' -Low 1 -High 31 }
+                }
+                default {
+                    $day = & $number -Name 'day' -Low 1 -High 31
+                    $month = & $number -Name 'month' -Low 1 -High 12
+                    $year = 2000
+                    if ($held.ContainsKey('year')) {
+                        $year = & $number -Name 'year' -Low 1 -High 9999
+                    }
+                    $real = & $script:PreferenceTargetRealDate -Year $year -Month $month -Day $day
+
+                    if (-not $real) {
+                        & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-date' -Text (
+                            "has $label with day '$($held['day'])' and month '$($held['month'])'" +
+                            ', which is not a date')
+                    }
+
+                    $text = '{0:D2}-{1:D2}' -f $month, $day
+                    if ($held.ContainsKey('year')) {
+                        [ordered]@{ on = '{0:D4}-{1}' -f $year, $text }
+                    } else {
+                        [ordered]@{ yearly = $text }
+                    }
+                }
+            }
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'dateMatch'
+            $reject = $script:PreferenceTargetDeclaredRefusal
+            $keys = 'weekly', 'monthly', 'yearly', 'on'
+
+            if ($Value -isnot [System.Collections.IDictionary]) {
+                & $reject -Where $Where -Text "has a $kind that is not a map"
+            }
+
+            foreach ($key in $Value.Keys) {
+                if ([string]$key -cnotin $keys) {
+                    & $reject -Where $Where -Text "has $kind field '$key', which is not one of $($keys -join ', ')"
+                }
+            }
+
+            if ($Value.Count -ne 1) {
+                $which = if ($Value.Count -eq 0) { 'none' } else { 'more than one' }
+                & $reject -Where $Where -Text "has $kind with $which of $($keys -join ', ')"
+            }
+
+            $key = [string]@($Value.Keys)[0]
+            $given = $Value[$key]
+            $bad = { & $reject -Where $Where -Text "has $kind $key '$given', which is not a $($args[0])" }
+
+            switch ($key) {
+                'weekly' {
+                    if ($given -isnot [string] -or $given -cnotin @($script:PreferenceTargetWeekday.Keys)) {
+                        & $reject -Where $Where -Text (
+                            "has $kind weekly '$given', which is not one of " +
+                            "$(@($script:PreferenceTargetWeekday.Keys) -join ', ')")
+                    }
+                }
+                'monthly' {
+                    $whole = $given -is [int] -or $given -is [long]
+                    if (-not $whole -or $given -lt 1 -or $given -gt 31) {
+                        & $bad 'whole number from 1 to 31'
+                    }
+
+                    $given = [int]$given
+                }
+                'yearly' {
+                    $part = if ($given -is [string]) { [regex]::Match($given, '^(\d\d)-(\d\d)$') }
+                    $real = $false
+                    if ($part -and $part.Success) {
+                        $date = @{
+                            Year  = 2000
+                            Month = [int]$part.Groups[1].Value
+                            Day   = [int]$part.Groups[2].Value
+                        }
+                        $real = & $script:PreferenceTargetRealDate @date
+                    }
+
+                    if (-not $real) {
+                        & $bad "real date written 'MM-DD'"
+                    }
+                }
+                default {
+                    $part = if ($given -is [string]) { [regex]::Match($given, '^(\d{4})-(\d\d)-(\d\d)$') }
+                    $real = $false
+                    if ($part -and $part.Success) {
+                        $date = @{
+                            Year  = [int]$part.Groups[1].Value
+                            Month = [int]$part.Groups[2].Value
+                            Day   = [int]$part.Groups[3].Value
+                        }
+                        $real = & $script:PreferenceTargetRealDate @date
+                    }
+
+                    if (-not $real) {
+                        & $bad "real date written 'YYYY-MM-DD'"
+                    }
+                }
+            }
+
+            [ordered]@{ $key = $given }
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $key = [string]@($Field.Keys)[0]
+            $value = $Field[$key]
+
+            switch ($key) {
+                'weekly' {
+                    [ordered]@{ period = 'WEEKLY'; dow = [string]$script:PreferenceTargetWeekday[$value] }
+                }
+                'monthly' {
+                    [ordered]@{ period = 'MONTHLY'; day = [string]$value }
+                }
+                'yearly' {
+                    [ordered]@{
+                        period = 'YEARLY'
+                        day    = [string][int]$value.Substring(3, 2)
+                        month  = [string][int]$value.Substring(0, 2)
+                    }
+                }
+                default {
+                    [ordered]@{
+                        period = 'YEARLY'
+                        day    = [string][int]$value.Substring(8, 2)
+                        month  = [string][int]$value.Substring(5, 2)
+                        year   = [string][int]$value.Substring(0, 4)
+                    }
+                }
+            }
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            $key = [string]@($Field.Keys)[0]
+            "date $key $($Field[$key])"
+        }
+        Base    = {
+            param ([object]$Field)
+
+            $key = [string]@($Field.Keys)[0]
+            $value = [string]$Field[$key]
+            if ($key -ceq 'weekly' -or $key -ceq 'monthly') {
+                "date_$value"
+            } else {
+                'date_' + ($value -replace '-', '_')
+            }
+        }
+    }
     operatingSystem    = @{
         Read    = {
             param ([object]$Node, [string]$Where)
@@ -1759,6 +2081,84 @@ $script:PreferenceTargetRule = @{
         }
         Shown   = { param ([object]$Field) "WMI $($Field['query'])" }
         Base    = { 'wmiQuery' }
+    }
+    ldapQuery          = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'an LDAP query target'
+            $shapeArgs = @{
+                Node  = $Node
+                Name  = 'searchFilter', 'binding', 'variableName', 'attribute'
+                Label = $label
+            }
+            $held = & $script:PreferenceTargetHeldShape -Code 'pref.target-attribute' @shapeArgs -Where $Where
+
+            if (($held['attribute'].Length -eq 0) -ne ($held['variableName'].Length -eq 0)) {
+                & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-ldap' -Text (
+                    "has $label with an attribute or an environment variable but not both")
+            }
+
+            $at = @{ Held = $held; Label = $label; Where = $Where }
+            $field = [ordered]@{
+                filter = & $script:PreferenceTargetHeldText -Code 'pref.target-attribute' @at -Name 'searchFilter'
+            }
+            $binding = & $script:PreferenceTargetHeldText -Code 'pref.target-attribute' @at -Name 'binding'
+
+            # GPMC's empty box is written LDAP: and read as no binding (decision 603).
+            if ($binding -cne 'LDAP:') {
+                $field['binding'] = $binding
+            }
+
+            if ($held['attribute'].Length -gt 0) {
+                $field['attribute'] = $held['attribute']
+                $field['environmentVariable'] = $held['variableName']
+            }
+
+            $field
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'ldapQuery'
+            $map = $Value -is [System.Collections.IDictionary]
+            $names = @('filter')
+
+            if ($map -and $Value.Contains('binding')) {
+                $names += 'binding'
+            }
+
+            if ($map -and ($Value.Contains('attribute') -or $Value.Contains('environmentVariable'))) {
+                $names += 'attribute', 'environmentVariable'
+            }
+
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name $names
+            $field = [ordered]@{}
+
+            foreach ($name in $names) {
+                $text = & $script:PreferenceTargetDeclaredText @at -Name $name
+
+                if ($name -cne 'binding' -or $text -cne 'LDAP:') {
+                    $field[$name] = $text
+                }
+            }
+
+            $field
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $both = $Field.Contains('attribute')
+            [ordered]@{
+                searchFilter = $Field['filter']
+                binding      = if ($Field.Contains('binding')) { $Field['binding'] } else { 'LDAP:' }
+                variableName = if ($both) { $Field['environmentVariable'] } else { '' }
+                attribute    = if ($both) { $Field['attribute'] } else { '' }
+            }
+        }
+        Shown   = { param ([object]$Field) "LDAP $($Field['filter'])" }
+        Base    = { 'ldapQuery' }
     }
     registryMatch      = @{
         Read    = {
@@ -2153,6 +2553,179 @@ $script:PreferenceTargetRule = @{
             $path.Substring($path.LastIndexOf('\') + 1)
         }
     }
+    msiQuery           = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'an MSI query target'
+            $at = @{ Label = $label; Where = $Where }
+            $refusal = @{ Where = $Where }
+            $names = 'type', 'subtype', 'code' + @($script:PreferenceTargetMsiDefault.Keys)
+            $held = & $script:PreferenceTargetHeldShape -Code 'pref.target-attribute' @at -Node $Node -Name $names
+            $typeTable = $script:PreferenceTargetMsiType
+            $checkTable = $script:PreferenceTargetMsiCheck
+            $kind = & $script:PreferenceTargetWordOf -Table $typeTable -Code $held['type']
+            $check = & $script:PreferenceTargetWordOf -Table $checkTable -Code $held['subtype']
+
+            if ($null -eq $kind) {
+                & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                    "has $label with type '$($held['type'])', which is not one of" +
+                    " $(@($typeTable.Values) -join ', ')")
+            }
+
+            if ($null -eq $check) {
+                & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                    "has $label with subtype '$($held['subtype'])', which is not one of" +
+                    " $(@($checkTable.Values) -join ', ')")
+            }
+
+            if ($kind -cne 'product' -and $check -cne 'exists') {
+                & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                    "has $label of type $($held['type']) with subtype '$($held['subtype'])'; only EXISTS was" +
+                    ' captured for it')
+            }
+
+            if ($held['code'] -cnotmatch $script:PreferenceTargetGuidPattern) {
+                & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                    "has $label with code '$($held['code'])', which is not a GUID in braces")
+            }
+
+            $taken = $script:PreferenceTargetMsiField[$check]
+
+            foreach ($name in $script:PreferenceTargetMsiDefault.Keys) {
+                $default = $script:PreferenceTargetMsiDefault[$name]
+
+                if ($name -cnotin $taken.Values -and $held[$name] -cne $default) {
+                    & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                        "has $label with $name '$($held[$name])', where GPMC writes '$default'")
+                }
+            }
+
+            if ($check -ceq 'version') {
+                $versionArgs = @{
+                    Minimum = $held['min']
+                    Maximum = $held['max']
+                    Label   = $label
+                    Held    = $true
+                    Where   = $Where
+                }
+                $null = & $script:PreferenceTargetVersionRange -Code 'pref.target-version-range' @versionArgs
+            }
+
+            $field = [ordered]@{ $kind = $held['code']; check = $check }
+
+            foreach ($name in $taken.Keys) {
+                $textArgs = @{ Held = $held; Name = $taken[$name] }
+                $field[$name] = & $script:PreferenceTargetHeldText -Code 'pref.target-attribute' @at @textArgs
+            }
+
+            if ($check -cin 'getInformation', 'matchInformation' -and
+                $field['information'] -cnotin $script:PreferenceTargetMsiInformation) {
+                & $script:PreferenceTargetHeldRefusal @refusal -Code 'pref.target-msi' -Text (
+                    "has $label with information '$($field['information'])', which is not one of" +
+                    " $($script:PreferenceTargetMsiInformation -join ', ')")
+            }
+
+            $field
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'msiQuery'
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            $types = @($script:PreferenceTargetMsiType.Keys)
+
+            if ($Value -isnot [System.Collections.IDictionary]) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text 'has an msiQuery that is not a map'
+            }
+
+            $given = @($types | Where-Object -FilterScript { $Value.Contains($_) })
+
+            if ($given.Count -ne 1) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has msiQuery with $($given.Count) of $($types -join ', '); it takes exactly one")
+            }
+
+            $check = $Value['check']
+            $checkArgs = @{ Table = $script:PreferenceTargetMsiCheck; Word = $check }
+
+            if ($null -eq (& $script:PreferenceTargetCodeOf @checkArgs)) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has msiQuery check '$check', which is not one of" +
+                    " $(@($script:PreferenceTargetMsiCheck.Keys) -join ', ')")
+            }
+
+            if ($given[0] -cne 'product' -and $check -cne 'exists') {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has msiQuery $($given[0]) with check '$check'; only exists is built for it")
+            }
+
+            $names = @($given[0], 'check') + @($script:PreferenceTargetMsiField[$check].Keys)
+            & $script:PreferenceTargetDeclaredShape @at -Name $names
+            $field = [ordered]@{}
+
+            foreach ($name in $names) {
+                $field[$name] = & $script:PreferenceTargetDeclaredText @at -Name $name
+            }
+
+            if ($field[$given[0]] -cnotmatch $script:PreferenceTargetGuidPattern) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has msiQuery $($given[0]) '$($field[$given[0]])', which is not a GUID in braces")
+            }
+
+            if ($check -ceq 'version') {
+                $versionArgs = @{
+                    Minimum = $field['minimum']
+                    Maximum = $field['maximum']
+                    Label   = 'an msiQuery'
+                    Held    = $false
+                    Where   = $Where
+                }
+                $null = & $script:PreferenceTargetVersionRange -Code 'pref.target-declared' @versionArgs
+            }
+
+            if ($check -cin 'getInformation', 'matchInformation' -and
+                $field['information'] -cnotin $script:PreferenceTargetMsiInformation) {
+                & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                    "has msiQuery information '$($field['information'])', which is not one of" +
+                    " $($script:PreferenceTargetMsiInformation -join ', ')")
+            }
+
+            $field
+        }
+        Write   = {
+            param ([object]$Field)
+
+            $kind = @($script:PreferenceTargetMsiType.Keys | Where-Object -FilterScript {
+                    $Field.Contains($_)
+                })[0]
+            $taken = $script:PreferenceTargetMsiField[$Field['check']]
+            $written = [ordered]@{
+                type    = $script:PreferenceTargetMsiType[$kind]
+                subtype = $script:PreferenceTargetMsiCheck[$Field['check']]
+                code    = $Field[$kind]
+            }
+
+            foreach ($name in $script:PreferenceTargetMsiDefault.Keys) {
+                $written[$name] = $script:PreferenceTargetMsiDefault[$name]
+            }
+
+            foreach ($name in $taken.Keys) {
+                $written[$taken[$name]] = $Field[$name]
+            }
+
+            $written
+        }
+        Shown   = {
+            param ([object]$Field)
+
+            $kind = @($script:PreferenceTargetMsiType.Keys | Where-Object -FilterScript {
+                    $Field.Contains($_)
+                })[0]
+            "MSI $kind $($Field[$kind]) $($Field['check'])"
+        }
+        Base    = { 'msiQuery' }
+    }
     terminalSession    = @{
         Read    = {
             param ([object]$Node, [string]$Where)
@@ -2297,6 +2870,60 @@ $script:PreferenceTargetRule = @{
         }
         Base    = { 'terminalSession' }
     }
+    timeRange          = @{
+        Read    = {
+            param ([object]$Node, [string]$Where)
+
+            $label = 'a time range target'
+            $shapeArgs = @{ Node = $Node; Name = 'begin', 'end'; Label = $label }
+            $held = & $script:PreferenceTargetHeldShape -Code 'pref.target-attribute' @shapeArgs -Where $Where
+            $field = [ordered]@{}
+
+            # GPMC writes HH:mm:ss; only 00 seconds are captured (decision 603).
+            foreach ($name in 'begin', 'end') {
+                if ($held[$name] -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]:00$') {
+                    & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-time' -Text (
+                        "has $label with $name '$($held[$name])', which is not HH:mm:00")
+                }
+
+                $field[$name] = $held[$name].Substring(0, 5)
+            }
+
+            $field
+        }
+        Declare = {
+            param ([object]$Value, [string]$Where)
+
+            $kind = 'timeRange'
+            $at = @{ Value = $Value; Kind = $kind; Where = $Where }
+            & $script:PreferenceTargetDeclaredShape @at -Name 'begin', 'end'
+            $field = [ordered]@{}
+
+            foreach ($name in 'begin', 'end') {
+                $text = & $script:PreferenceTargetDeclaredText @at -Name $name
+
+                if ($text -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]$') {
+                    & $script:PreferenceTargetDeclaredRefusal -Where $Where -Text (
+                        "has $kind $name '$text', which is not a time of day as HH:mm")
+                }
+
+                $field[$name] = $text
+            }
+
+            $field
+        }
+        Write   = {
+            param ([object]$Field)
+
+            [ordered]@{ begin = "$($Field['begin']):00"; end = "$($Field['end']):00" }
+        }
+        Shown   = { param ([object]$Field) "time $($Field['begin'])-$($Field['end'])" }
+        Base    = {
+            param ([object]$Field)
+
+            "time_$($Field['begin'].Replace(':', ''))_$($Field['end'].Replace(':', ''))"
+        }
+    }
 }
 
 # A held or declared version range, refused unless two versions with the minimum not above the
@@ -2326,7 +2953,9 @@ $script:PreferenceTargetVersionRange = {
     }
 }
 
-# A held list: its first join AND, the others all one join (decision 144).
+# A held list: its first join read as none (decisions 144, 598). Where the others join all by AND, or
+# all by OR, that is the list's join; where they mix, a client reads each run of AND as one group
+# and joins the runs by OR, so each run of two or more items is an inferred group.
 $script:PreferenceTargetHeldList = {
     [CmdletBinding()]
     param ([object[]]$Node, [string]$Where)
@@ -2343,27 +2972,40 @@ $script:PreferenceTargetHeldList = {
     }
 
     $joins = @($joins)
-
-    if ($joins.Count -gt 0 -and $joins[0] -ceq 'OR') {
-        & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-join-unmeasured' -Text (
-            'has a list of preference targets whose first is joined by OR, which GPMC shows as no join;' +
-            ' what a client does with it is unmeasured')
-    }
-
     $rest = @($joins | Select-Object -Skip 1 | Sort-Object -Unique -CaseSensitive)
+    $join = if ($rest.Count -eq 1) { $rest[0].ToLowerInvariant() } else { 'and' }
+    $terms = @(foreach ($child in $Node) {
+            & $script:PreferenceTargetHeldTerm -Node $child -Where $Where
+        })
 
     if ($rest.Count -gt 1) {
-        & $script:PreferenceTargetHeldRefusal -Where $Where -Code 'pref.target-join-unmeasured' -Text (
-            'has a list of preference targets mixing AND and OR, which is not supported: how GPMC evaluates' +
-            ' it is unmeasured')
+        $join = 'or'
+        $runs = [System.Collections.Generic.List[object]]::new()
+        $run = [System.Collections.Generic.List[object]]::new()
+
+        for ($index = 0; $index -lt $terms.Count; $index++) {
+            if ($index -gt 0 -and $joins[$index] -ceq 'OR') {
+                $runs.Add($run)
+                $run = [System.Collections.Generic.List[object]]::new()
+            }
+
+            $run.Add($terms[$index])
+        }
+
+        $runs.Add($run)
+        $terms = @(foreach ($one in $runs) {
+                if ($one.Count -eq 1) {
+                    $one[0]
+                } else {
+                    $groupArgs = @{
+                        Not = $false; Target = $null; Join = 'and'; Item = $one.ToArray(); Inferred = $true
+                    }
+                    & $script:PreferenceTargetTerm @groupArgs
+                }
+            })
     }
 
-    $join = if ($rest.Count -eq 1) { $rest[0].ToLowerInvariant() } else { 'and' }
-    $terms = foreach ($child in $Node) {
-        & $script:PreferenceTargetHeldTerm -Node $child -Where $Where
-    }
-
-    [pscustomobject]@{ Join = $join; Item = @($terms) }
+    [pscustomobject]@{ Join = $join; Item = $terms }
 }
 
 # One held target or collection.
@@ -2495,31 +3137,65 @@ $script:PreferenceTargetHeldTerm = {
     }
 }
 
-# A declared list: terms joined by one operator, until a ')' or the end (decision 134).
+# A declared list's runs of AND as one list (decision 600): one run is an AND list; more are an OR
+# list, each run of one its own term and each run of two or more an inferred group.
+$script:PreferenceTargetFinishRun = {
+    [CmdletBinding()]
+    param ([object]$RunList)
+
+    if ($RunList.Count -eq 1) {
+        [pscustomobject]@{ Join = 'and'; Item = $RunList[0].ToArray() }
+    } else {
+        $terms = foreach ($one in $RunList) {
+            if ($one.Count -eq 1) {
+                $one[0]
+            } else {
+                $groupArgs = @{
+                    Not = $false; Target = $null; Join = 'and'; Item = $one.ToArray(); Inferred = $true
+                }
+                & $script:PreferenceTargetTerm @groupArgs
+            }
+        }
+        [pscustomobject]@{ Join = 'or'; Item = @($terms) }
+    }
+}
+
+# A declared list: terms joined by -and and -or, read left to right as PowerShell does, until a ')' or
+# the end (decisions 134, 600). An -and after an -or takes everything before it as one collection.
 $script:PreferenceTargetParseList = {
     [CmdletBinding()]
     param ([object]$State)
 
-    $terms = [System.Collections.Generic.List[object]]::new()
-    $terms.Add((& $script:PreferenceTargetParseTerm -State $State))
-    $join = $null
+    $runs = [System.Collections.Generic.List[object]]::new()
+    $first = [System.Collections.Generic.List[object]]::new()
+    $first.Add((& $script:PreferenceTargetParseTerm -State $State))
+    $runs.Add($first)
 
     while ($State.Index -lt $State.Token.Count -and $State.Token[$State.Index] -cin '-and', '-or') {
         $operator = $State.Token[$State.Index].ToLowerInvariant()
         $State.Index++
+        $parsed = & $script:PreferenceTargetParseTerm -State $State
 
-        if ($null -ne $join -and $join -cne $operator) {
-            & $script:PreferenceTargetDeclaredRefusal -Where $State.Where -Text (
-                "has targets '$($State.Text)' mixing -and and -or at one level; put parentheses around one" +
-                ' side')
+        if ($operator -ceq '-or') {
+            $fresh = [System.Collections.Generic.List[object]]::new()
+            $fresh.Add($parsed)
+            $runs.Add($fresh)
+        } elseif ($runs.Count -eq 1) {
+            $runs[0].Add($parsed)
+        } else {
+            $before = & $script:PreferenceTargetFinishRun -RunList $runs
+            $collectionArgs = @{
+                Not = $false; Target = $null; Join = $before.Join; Item = $before.Item; Inferred = $false
+            }
+            $wrapped = [System.Collections.Generic.List[object]]::new()
+            $wrapped.Add((& $script:PreferenceTargetTerm @collectionArgs))
+            $wrapped.Add($parsed)
+            $runs.Clear()
+            $runs.Add($wrapped)
         }
-
-        $join = $operator
-        $terms.Add((& $script:PreferenceTargetParseTerm -State $State))
     }
 
-    $listJoin = if ($null -eq $join) { 'and' } else { $join.Substring(1) }
-    [pscustomobject]@{ Join = $listJoin; Item = $terms.ToArray() }
+    & $script:PreferenceTargetFinishRun -RunList $runs
 }
 
 # One declared term: a name or a list in parentheses, either after one -not.
@@ -2600,15 +3276,19 @@ $script:PreferenceTargetFilters = {
     $flag = { param ([bool]$On) if ($On) { '1' } else { '0' } }
     $list = $null
     $list = {
-        param ([string]$Join, [object[]]$Item)
+        param ([string]$Join, [object[]]$Item, [string]$FirstBool = 'AND')
 
         $first = $true
 
         foreach ($term in $Item) {
-            $bool = if ($first) { 'AND' } else { $Join.ToUpperInvariant() }
+            $bool = if ($first) { $FirstBool } else { $Join.ToUpperInvariant() }
             $first = $false
 
-            if ($null -ne $term.Target -and $term.Target.Kind -cne 'securityGroup') {
+            if ($null -eq $term.Target -and (& $script:PreferenceTargetIsInferred -Term $term)) {
+                # An inferred group is no collection: its items are written inline, the first one
+                # taking the join the group would have, the rest AND (decision 600).
+                & $list -Join 'and' -Item $term.Item -FirstBool $bool
+            } elseif ($null -ne $term.Target -and $term.Target.Kind -cne 'securityGroup') {
                 $target = $term.Target
                 $element = @($script:PreferenceTargetElement.Keys | Where-Object -FilterScript {
                         $script:PreferenceTargetElement[$_] -ceq $target.Kind
@@ -2963,7 +3643,14 @@ $script:PreferenceTargetRename = {
             & $script:PreferenceTargetTerm -Not $term.Not -Target $renamed -Join $null -Item @()
         } else {
             $inner = @(& $script:PreferenceTargetRename -Item $term.Item -Names $Names -Where $Where)
-            & $script:PreferenceTargetTerm -Not $term.Not -Target $null -Join $term.Join -Item $inner
+            $groupArgs = @{
+                Not      = $term.Not
+                Target   = $null
+                Join     = $term.Join
+                Item     = $inner
+                Inferred = (& $script:PreferenceTargetIsInferred -Term $term)
+            }
+            & $script:PreferenceTargetTerm @groupArgs
         }
     }
 }
@@ -3000,8 +3687,9 @@ function Get-PreferenceTarget {
 
             Refused, Category Codec, naming the item: a second Filters element or one with
             attributes or comments; a FilterRunOnce not as GPMC writes it or twice; a target kind
-            other than a security group or a collection (decision 137); a list whose first join is
-            OR, or which mixes AND and OR (decisions 134, 144); a hidden target in a collection; an
+            other than a security group or a collection (decision 137); a join neither AND nor OR
+            (a first join is ignored and a mixed list read as its AND runs, decision 598); a
+            hidden target in a collection; an
             empty collection; and a security group target with an attribute or child not captured,
             localGroup other than 0, no group, or a sid that is not a SID (decision 140).
 
@@ -3556,7 +4244,7 @@ function ConvertTo-PreferenceTarget {
             $byCondition[(& $script:PreferenceTargetCondition -Target $Held)].Name
         }
         $expressions = foreach ($one in $ItemTarget) {
-            [string](& $script:PreferenceTargetText -Join $one.Join -Item $one.Item -Leaf $leaf)
+            [string](& $script:PreferenceTargetImportText -Join $one.Join -Item $one.Item -Leaf $leaf)
         }
 
         [pscustomobject]@{

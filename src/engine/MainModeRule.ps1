@@ -273,25 +273,6 @@ $script:MainModeRuleText = {
     }
 }
 
-# The main mode crypto sets the held rules name (their Crypto1Set), which Get-IpsecSettings reads
-# (decision 568 item 3). A record that is not one string names none; Get-MainModeRule refuses it.
-$script:MainModeRuleCryptoSet = {
-    [CmdletBinding()]
-    param ([object[]]$Record)
-
-    foreach ($item in $Record) {
-        $text = & $script:MainModeRuleText -Item $item
-
-        if ($null -ne $text) {
-            foreach ($one in (Get-FirewallRuleString -Text $text -Kind MainModeRule).Field) {
-                if ($one.Name -ceq 'Crypto1Set') {
-                    $one.Value
-                }
-            }
-        }
-    }
-}
-
 # A held rule's fields as the declaration they read as (decision 568): Rule; SetRef, the held sets
 # it names as { Kind, Subkey }; Cleanup, why apply writes it again though its words are declared as
 # they are (a Platform condition, a named set holding a Name), or $null. Refused, Category

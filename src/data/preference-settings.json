@@ -658,7 +658,7 @@
               "name": "protocol",
               "declared": "protocol",
               "kind": "choice",
-              "words": { "PROTOCOL_RAWTCP_TYPE": "raw" },
+              "words": { "PROTOCOL_RAWTCP_TYPE": "raw", "PROTOCOL_LPR_TYPE": "lpr" },
               "optional": true
             },
             { "name": "portNumber", "declared": "portNumber", "kind": "number", "optional": true },

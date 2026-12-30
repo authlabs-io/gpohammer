@@ -269,7 +269,8 @@ function Invoke-Watcher {
             The policy/ folder. A relative path is taken from the current location.
 
         .PARAMETER Domain
-            The domain's DNS name; left out, the signed-in account's.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             A DC to use in place of the PDC emulator.
@@ -299,7 +300,7 @@ function Invoke-Watcher {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]

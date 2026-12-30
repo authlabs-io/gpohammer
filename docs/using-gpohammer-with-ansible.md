@@ -42,7 +42,10 @@ lab/policy/                       the policy folder to apply
 
 On the target host:
 
-- Windows, reachable over WinRM.
+- Windows, reachable over WinRM, joined to the domain, with RSAT installed (a domain controller
+  has it). The commands do not need `-Domain`: they use the domain of the settings file, then the
+  domain of the signed-in user, then the domain of the computer. They refuse a computer in no
+  domain. Pass `-Domain` only for such a computer.
 - An account that can edit GPOs in the domain.
 - Internet access to download the PowerShell MSI, or see [Offline hosts](#offline-hosts).
 
@@ -370,33 +373,81 @@ linkOrders:
 
 - Each `gpos:` entry is a [blueprint import request](blueprints.md#requests-blueprints-through-a-pull-request).
   The `blueprint:` path is relative to the folder that holds `policy/`.
-- Each `linkOrders:` entry is a link order. Its scope must be an OU. Seed refuses a domain root
-  or a site. You link those GPOs after seeding, by the usual means.
-- Each `gpo:` in a link must be the definition name of a GPO that this seed makes.
+- Each `linkOrders:` entry is a link order. Its scope is an OU or the domain head. Seed refuses a
+  site, because a site belongs to the forest.
+- `blockInheritance` is optional. If you omit it, Seed copies the current value of the scope.
+- Seed keeps the links that a scope already holds. It writes them below the links of the seed
+  file, in their current order, with their enabled and enforced flags unchanged. The GPOs of the
+  seed therefore take precedence. At the domain head, a seeded password, lockout or Kerberos
+  policy wins over the Default Domain Policy. Seed keeps each existing link by what it names:
+    - A GPO in this domain: Seed writes a reference definition for it. GPOHammer keeps the link
+      and never changes the settings.
+    - A GPO in another domain: Seed writes a cross-domain link item.
+    - A GPO that no longer exists: Seed keeps no link. It lists a cleanup, and apply removes the
+      link.
+    - A GPO that this seed makes: Seed keeps one link, where the seed file puts it.
+- A blueprint takes over an existing GPO that has the same name. It writes the settings of the
+  blueprint over that GPO. Use this to seed the Default Domain Policy. Plan and apply never
+  delete the Default Domain Policy or the Default Domain Controllers Policy.
+- Each `gpo:` in a link must be the definition name of a GPO that this seed makes. GPOHammer
+  makes that name from `name:`. It writes `name:` in lower case and changes each run of other
+  characters to one hyphen. For example, `prd_comp_x` becomes `prd-comp-x`. If you change `name:`,
+  change the `gpo:` too.
+- You cannot link a GPO to `CN=Computers`. A computer that joins with no OU path lands there.
+  Before the computers join, run `redircmp` to send new computers to an OU. Do this if the
+  computer settings of the seed must reach them.
 - Every placeholder that a blueprint uses needs a value in the seed file. GPOHammer does not use
   the blueprint's header. The three reserved names (`domainNetBios`, `domainDns` and `domainDn`)
   come from the domain.
 - A seed file may use the three reserved names, such as `${domainDn}`. Requirements and Seed fill
   them in each scope and each text value. They use the domain that Seed runs in.
-- GPOHammer refuses a value that still holds `{{` or an unknown `${...}`. Render the file first.
+- GPOHammer refuses a value that still holds `{{` or an unknown `${...}`. It reads values and
+  keys, not comments. Ansible renders a `{{` in a comment too, so keep `{{` out of each comment.
+  Render the file first.
+
+### Export the blueprints with their ADMX files
+
+A definition can name ADMX files that a clean Windows Server install lacks. For these files,
+`Export-GpoBlueprint` copies them from the central store of the domain. It writes them, with
+their en-US ADML files, to an `extra-admx` folder beside the blueprints. Put that folder in git
+with the blueprints. It does not copy files that Windows has already.
 
 ### The play
 
 Use an Ansible `template` task to make the seed file from your inventory variables. Then run
 these steps in order:
 
-1. `-Mode Requirements` lists what the domain lacks. It exits 2 if only creatable items are
+1. `-Mode SetCentralStore` makes the central store on the PDC emulator, or adds the files that it
+   lacks. It never replaces a file. It exits 4 if it refuses, for example when an extra file
+   clashes with a namespace that the store holds. Seed refuses a domain that has no central store.
+2. `-Mode Requirements` lists what the domain lacks. It exits 2 if only creatable items are
    missing.
-2. `microsoft.ad.ou` and `microsoft.ad.group` make those items.
-3. `-Mode Requirements` runs again and exits 0.
-4. `-Mode Seed` writes the definitions and link orders.
-5. Plan exits 2, apply exits 0, and a second plan exits 0.
+3. `microsoft.ad.ou` and `microsoft.ad.group` make those items.
+4. `-Mode Requirements` runs again and exits 0.
+5. `-Mode Seed` writes the definitions and link orders. It also writes `gpohammer.yaml` if the
+   policy folder has none.
+6. Plan exits 2, apply exits 0, and a second plan exits 0. Run these three only if the Seed
+   outcome is `Seeded`. A later run skips them, so the play changes nothing after the first seed.
+
+`-Mode SetCentralStore` uses the `blueprints/extra-admx` folder beside the policy folder when it
+exists. Pass `-ExtraAdmx` to name another folder.
 
 ```yaml
     - name: Render the seed file
       ansible.builtin.template:
         src: "{{ playbook_dir }}/lab/seed.yaml.j2"
         dest: 'C:\GPOHammer-lab\seed.yaml'
+
+    - name: Make or extend the central store
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode SetCentralStore -Path "{{ policy_path }}" -Output Json
+      register: store
+      changed_when: (store.stdout | from_json).Outcome in ['Created', 'Extended']
+      failed_when: store.rc != 0
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
 
     - name: What does the domain lack?
       ansible.windows.win_command: >-
@@ -421,7 +472,7 @@ these steps in order:
 
     - name: Make each missing group
       microsoft.ad.group:
-        name: "{{ item.Name.split('\\')[1] }}"
+        name: '{{ item.Name.split("\\")[1] }}'
         scope: global
         path: "{{ lab_group_ou }}"
         state: present
@@ -448,13 +499,52 @@ these steps in order:
       become: true
       become_method: runas
       become_user: "{{ ansible_user }}"
+
+    - name: Plan the seeded folder
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Plan -Path "{{ policy_path }}" -Output Json
+      register: plan
+      when: (seed.stdout | from_json).Outcome == 'Seeded'
+      changed_when: plan.rc == 2
+      failed_when: plan.rc not in [0, 2]
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
+
+    - name: Apply the seeded folder
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Apply -Path "{{ policy_path }}" -Output Json
+      register: apply
+      when: (seed.stdout | from_json).Outcome == 'Seeded'
+      changed_when: apply.rc == 0
+      failed_when: apply.rc != 0
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
+
+    - name: Plan again, to prove the domain now matches the folder
+      ansible.windows.win_command: >-
+        "{{ pwsh }}" -NoProfile -File "{{ gpohammer_script }}"
+        -Mode Plan -Path "{{ policy_path }}" -Output Json
+      register: replan
+      when: (seed.stdout | from_json).Outcome == 'Seeded'
+      changed_when: false
+      failed_when: replan.rc != 0
+      become: true
+      become_method: runas
+      become_user: "{{ ansible_user }}"
 ```
+
+The task "Make each missing group" puts its Jinja in single quotes. In double quotes, YAML
+changes `\\` to one `\`, and Jinja then fails on `split('\')`.
 
 Two labs can use one template. Each lab needs only its own names in the inventory. The bare names
 and `${domainDn}` follow the domain that Seed runs in. You need no file for each lab.
 
-Put these tasks in place of the task "Copy the policy folder". Then keep the Plan, Apply and
-second Plan tasks.
+Put these tasks in place of the task "Copy the policy folder". Also remove the Plan, Apply and
+second Plan tasks of the first playbook. The last three tasks above replace them.
 
 - **Keep the list's order.** The `microsoft.ad` tasks make an OU only if its parent exists.
   Requirements also lists each missing parent of an OU that it lists, and it puts each parent
@@ -468,6 +558,19 @@ second Plan tasks.
 
 The `Requirement` list in the JSON holds `Kind`, `Name`, `NamedBy` and `State` for each item.
 `State` is `Present`, `Creatable` or `NotCreatable`. The play makes only the `Creatable` items.
+Requirements also lists three kinds that only report. They change no exit code:
+
+- `TakenOver`: an existing GPO that a blueprint of the seed will write over.
+- `KeptLink`: an existing link on a scope of the seed that Seed will keep.
+- `CentralStore`: the PolicyDefinitions folder of the PDC emulator. Its state is `Present` when
+  the folder exists and `Creatable` when it does not. The task "Make or extend the central store"
+  makes it.
+
+Once the domain is seeded, Requirements lists no `TakenOver` and no `KeptLink`. It still lists
+`CentralStore`.
+
+To stop the play before a take-over, filter the list on `Kind` and fail if `TakenOver` is there.
+
 Requirements marks only two kinds as creatable:
 
 - An OU under this domain's own head, and each missing parent OU of it.
@@ -502,6 +605,37 @@ Seed refuses (exit 4) in these cases:
 After seeding, the folder is an ordinary policy folder. You change it with the Studio, with edits
 to a definition, or with plan and apply. Those changes never go back into the blueprints. For a
 new seed, update the blueprints and rebuild the domain.
+
+### The account that runs apply
+
+Apply writes the permissions of each GPO as its definition declares them. It removes each entry
+that the definition does not declare, and the entries of the account that runs apply are not
+excepted. When an account outside Domain Admins makes a GPO, Windows gives that account an entry
+with full control. The definition does not declare that entry, so apply removes it.
+
+Apply writes the settings of a GPO before its permissions. If no entry that stays gives the
+account the right to edit the GPO, the settings and links are written, but these steps fail:
+
+- The status and the WMI filter of that GPO.
+- The read at the end of the run, if the account cannot read the GPO.
+
+Apply then exits 5. Plan refuses that GPO until someone gives the account its access again.
+GPOHammer does not check for this before apply. The definition must declare the account.
+
+Blueprints from another domain do not name the account of your lab. Do one of these:
+
+- Run the GPOHammer tasks as a member of Domain Admins.
+- Put the account in a group that the delegation of each blueprint names. A blueprint exported
+  from a domain with an apply group holds that group as a placeholder. Give the placeholder the
+  name of a lab group in the seed file, and add the account to that group before apply. A bare
+  name is a group of the domain that Seed runs in:
+
+  ```yaml
+  gpos:
+    - blueprint: blueprints/prd-comp-secure-domain.yaml
+      placeholders:
+        group01: GPOHammer-Apply
+  ```
 
 ## Offline hosts
 

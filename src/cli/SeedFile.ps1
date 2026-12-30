@@ -355,9 +355,10 @@ function New-SeedFile {
 
         $first = New-DefinitionName -Name ([string]$items[0].Blueprint.Name)
         $lines.Add('linkOrders: []')
-        $lines.Add('# Link orders, once the GPOs above are right. A scope is an OU, and each gpo is the' +
-            ' definition')
-        $lines.Add('# name of a GPO made above; ${domainDn} is filled from the domain the seed runs in.')
+        $lines.Add('# Link orders, once the GPOs above are right. A scope is an OU or the domain head; a site')
+        $lines.Add('# is refused. Each gpo is a definition name made from a name above: lower case, each run')
+        $lines.Add('# of other characters a hyphen. Links already on a scope are kept below these, and')
+        $lines.Add('# blockInheritance left out keeps the scope''s value. ${domainDn} is filled from the domain.')
         $lines.Add('# linkOrders:')
         $lines.Add('#   - scope: ''OU=Workstations,${domainDn}''')
         $lines.Add('#     links:')

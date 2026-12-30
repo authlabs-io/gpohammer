@@ -87,7 +87,7 @@ Search words: require authentication, request authentication, authentication exe
 
 `[*].authentication`: text or a block of keys; optional.
 
-How the rule authenticates. A word, or a mapping with one key: computerCertificate (ca, signing, store, and optionally accountMapping, excludeCaName, healthCertificate) or advanced (first, and optionally second, lists of methods as for the IPsec defaults). Required unless requirements is doNotAuthenticate, where it is refused.
+How the rule authenticates. A word, or a mapping with one key: computerCertificate (ca, signing, store, and optionally accountMapping, excludeCaName, healthCertificate) or advanced (first, and optionally second, lists of methods as for the IPsec defaults; first and second may each be the word default, the IPsec defaults' set for that side, but not both). Required unless requirements is doNotAuthenticate, where it is refused.
 
 | Value | Label | Meaning |
 |---|---|---|
@@ -104,6 +104,20 @@ Rules:
 - `firewall.authentication-by-requirements`: authentication is required unless requirements is doNotAuthenticate, which refuses it and a tunnel.
 
 Search words: Kerberos, certificate, authentication method, IPsec authentication.
+
+### Data protection (Quick Mode)
+
+`[*].dataProtection`: text or a block of keys; optional.
+
+The quick mode data protection the rule uses: default, or a mapping of integrityAndEncryption (a list of rows), optionally integrity or requireEncryption, and optionally perfectForwardSecrecy, as for the IPsec defaults' dataProtection. perfectForwardSecrecy is none, dhGroup1, dhGroup2, dhGroup14, dhGroup24, ecdhP256, ecdhP384 or sameAsMainMode; it is left out for none. Left out, the rule uses the default. Refused when requirements is doNotAuthenticate.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `default` | Default | Uses the IPsec defaults' data protection. |
+
+If left out: The IPsec defaults' data protection.
+
+Search words: quick mode, ESP, AH, perfect forward secrecy, PFS, phase 2.
 
 ### Protocol type
 
@@ -229,7 +243,7 @@ Search words: network adapter, wired, wi-fi, VPN.
 
 `[*].tunnel`: a block of keys; optional.
 
-Makes the rule an IPsec tunnel between two tunnel endpoints. Needs endpoint1 and endpoint2, and cannot be declared with doNotAuthenticate.
+Makes the rule an IPsec tunnel, as the rule wizard's Tunnel type does. A custom tunnel needs endpoint1 and endpoint2; no tunnel can be declared with doNotAuthenticate.
 
 If left out: The rule is not a tunnel; it uses transport mode.
 
@@ -237,19 +251,51 @@ Rules:
 
 - `firewall.authentication-by-requirements`: authentication is required unless requirements is doNotAuthenticate, which refuses it and a tunnel.
 
+### Tunnel type
+
+`[*].tunnel.type`: one of the values below; required.
+
+The kind of tunnel. custom takes localEndpoint and remoteEndpoint; clientToGateway takes remoteEndpoint only, with the computers behind the gateway in endpoint2; gatewayToClient takes localEndpoint only, with the local computers in endpoint1.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `custom` | Custom configuration | A tunnel between a local and a remote tunnel endpoint. |
+| `clientToGateway` | Client-to-gateway | A tunnel from any client to the remote tunnel endpoint, the gateway. |
+| `gatewayToClient` | Gateway-to-client | A tunnel from the local tunnel endpoint, the gateway, to any client. |
+
+Search words: tunnel type, custom configuration, client-to-gateway, gateway-to-client, VPN.
+
+### Keying module
+
+`[*].tunnel.keyingModule`: one of the values below; optional.
+
+Only ikev2 can be declared, and only with type clientToGateway; it needs first authentication methods of computer certificate and computer Kerberos only, and no second authentication.
+
+| Value | Label | Meaning |
+|---|---|---|
+| `ikev2` | IKEv2 | The tunnel negotiates with IKEv2. |
+
+If left out: The default keying module.
+
+Search words: IKEv2, key module, IKE version.
+
 ### Local tunnel endpoint
 
-`[*].tunnel.localEndpoint`: text, at least 1 character; required.
+`[*].tunnel.localEndpoint`: text, at least 1 character; optional.
 
-The IPv4 or IPv6 address of the tunnel endpoint on the local side of the tunnel.
+The IPv4 or IPv6 address of the tunnel endpoint on the local side of the tunnel. Declared with type custom and gatewayToClient.
+
+If left out: The tunnel has no local tunnel endpoint; the client end of a clientToGateway tunnel is any address.
 
 Search words: tunnel address, tunnel local address, gateway address.
 
 ### Remote tunnel endpoint
 
-`[*].tunnel.remoteEndpoint`: text, at least 1 character; required.
+`[*].tunnel.remoteEndpoint`: text, at least 1 character; optional.
 
-The IPv4 or IPv6 address of the tunnel endpoint on the far side of the tunnel.
+The IPv4 or IPv6 address of the tunnel endpoint on the far side of the tunnel. Declared with type custom and clientToGateway.
+
+If left out: The tunnel has no remote tunnel endpoint; the client end of a gatewayToClient tunnel is any address.
 
 Search words: tunnel address, tunnel remote address, gateway address.
 

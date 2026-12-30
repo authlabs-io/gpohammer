@@ -196,6 +196,11 @@ function Compare-StoredScript {
         .PARAMETER Desired
             The definition's stored scripts, from ConvertFrom-GpoDefinition.
 
+        .PARAMETER Folder
+            The GPO's empty script folders (GpoHammer.StoredScriptFolder, decision 616). Each one no
+            declared file lies below is a Remove, after the held files' Removes, Subject the folder's
+            path in its event folder; Current is the folder object, Desired null.
+
         .EXAMPLE
             $compareArgs = @{ Gpo = 'probe-scripts'; Side = 'User' }
             $compareArgs['Current'] = $template.UserStoredScript
@@ -231,7 +236,12 @@ function Compare-StoredScript {
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
         [PSTypeName('GpoHammer.StoredScript')]
-        [object[]]$Desired
+        [object[]]$Desired,
+
+        # The GPO's empty script folders.
+        [AllowEmptyCollection()]
+        [PSTypeName('GpoHammer.StoredScriptFolder')]
+        [object[]]$Folder = @()
     )
 
     process {
@@ -264,6 +274,27 @@ function Compare-StoredScript {
             if (-not $wantedFiles.Contains($held.File)) {
                 $place = & $where -Stored $held
                 New-DriftItem @place -Action Remove -Current $held -Desired $null
+            }
+        }
+
+        foreach ($emptyFolder in $Folder) {
+            $below = $emptyFolder.File + '\'
+            $isUsed = $false
+
+            foreach ($wantedFile in $wantedFiles) {
+                if ($wantedFile.StartsWith($below, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $isUsed = $true
+                }
+            }
+
+            if (-not $isUsed) {
+                $place = @{
+                    Kind       = 'gpo'
+                    Definition = $storedDefinition
+                    Part       = "$block.scripts.$($emptyFolder.ScriptEvent.ToLowerInvariant())"
+                    Subject    = $emptyFolder.Folder
+                }
+                New-DriftItem @place -Action Remove -Current $emptyFolder -Desired $null
             }
         }
 

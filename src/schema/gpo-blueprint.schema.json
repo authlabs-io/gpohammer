@@ -2298,6 +2298,18 @@
             "Win32_ComputerSystem"
           ]
         },
+        "ldapQuery": {
+          "$ref": "#/$defs/ldapQueryTarget",
+          "x-label": "LDAP Query",
+          "description": "True when an LDAP search with the filter returns a result for the processing computer or user. GPMC's empty binding box is left out.",
+          "x-means": "The targeting item is not an LDAP query condition; it holds exactly one kind.",
+          "x-keywords": [
+            "LDAP",
+            "directory query",
+            "searchFilter",
+            "Active Directory attribute"
+          ]
+        },
         "registryMatch": {
           "$ref": "#/$defs/registryMatchTarget",
           "x-label": "Registry Match",
@@ -2320,6 +2332,18 @@
             "file version"
           ]
         },
+        "msiQuery": {
+          "$ref": "#/$defs/msiQueryTarget",
+          "x-label": "MSI Query",
+          "description": "True when a Windows Installer product, patch or component on the processing computer passes a check: it exists, its version is in a range, or a property or information item is read or matched.",
+          "x-means": "The targeting item is not an MSI query condition; it holds exactly one kind.",
+          "x-keywords": [
+            "Windows Installer",
+            "installed product",
+            "product code",
+            "MSI"
+          ]
+        },
         "terminalSession": {
           "$ref": "#/$defs/terminalSessionTarget",
           "x-label": "Terminal Session",
@@ -2330,6 +2354,18 @@
             "remote desktop",
             "terminal services",
             "client name"
+          ]
+        },
+        "timeRange": {
+          "$ref": "#/$defs/timeRangeTarget",
+          "x-label": "Time Range",
+          "description": "True when the processing computer's local time of day is between begin and end; an end before the begin crosses midnight.",
+          "x-means": "The targeting item is not a time range condition; it holds exactly one kind.",
+          "x-keywords": [
+            "time of day",
+            "business hours",
+            "night",
+            "schedule"
           ]
         },
         "domain": {
@@ -2442,6 +2478,121 @@
             "safe boot",
             "background refresh"
           ]
+        },
+        "dateMatch": {
+          "$ref": "#/$defs/dateMatchTarget",
+          "x-label": "Date Match",
+          "description": "True on the day of the week, day of the month, day of the year or single date named.",
+          "x-means": "The targeting item is not a date condition; it holds exactly one kind.",
+          "x-keywords": [
+            "date match",
+            "weekday",
+            "day of the week",
+            "day of the month",
+            "holiday"
+          ]
+        }
+      }
+    },
+    "dateMatchTarget": {
+      "description": "A date match target (project decision 603): exactly one of weekly, monthly, yearly and on. GPMC takes one weekday a target; several are an OR of targets.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "weekly": {
+          "x-label": "Weekly",
+          "description": "True on this day of the week, named in English in lower case; stored as MON, TUE and so on.",
+          "x-means": "The target is not a day-of-the-week condition.",
+          "x-keywords": [
+            "weekday",
+            "day of the week"
+          ],
+          "x-values": [
+            {
+              "value": "monday",
+              "label": "Monday",
+              "meaning": "True on every Monday."
+            },
+            {
+              "value": "tuesday",
+              "label": "Tuesday",
+              "meaning": "True on every Tuesday."
+            },
+            {
+              "value": "wednesday",
+              "label": "Wednesday",
+              "meaning": "True on every Wednesday."
+            },
+            {
+              "value": "thursday",
+              "label": "Thursday",
+              "meaning": "True on every Thursday."
+            },
+            {
+              "value": "friday",
+              "label": "Friday",
+              "meaning": "True on every Friday."
+            },
+            {
+              "value": "saturday",
+              "label": "Saturday",
+              "meaning": "True on every Saturday."
+            },
+            {
+              "value": "sunday",
+              "label": "Sunday",
+              "meaning": "True on every Sunday."
+            }
+          ],
+          "type": "string",
+          "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+          ]
+        },
+        "monthly": {
+          "x-label": "Monthly",
+          "description": "True on this day of every month, 1 to 31.",
+          "x-means": "The target is not a day-of-the-month condition.",
+          "x-unit": "day of the month",
+          "x-keywords": [
+            "day of the month"
+          ],
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31
+        },
+        "yearly": {
+          "x-label": "Yearly",
+          "description": "True on this day of every year, written 'MM-DD' and quoted; 02-29 is allowed.",
+          "x-means": "The target is not a day-of-the-year condition.",
+          "x-keywords": [
+            "day of the year",
+            "annual",
+            "holiday"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\d\\d-\\d\\d$"
+        },
+        "on": {
+          "x-label": "On",
+          "description": "True on this one day, written 'YYYY-MM-DD' and quoted.",
+          "x-means": "The target is not a single-date condition.",
+          "x-keywords": [
+            "single date",
+            "calendar date"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
         }
       }
     },
@@ -3258,6 +3409,62 @@
         }
       }
     },
+    "ldapQueryTarget": {
+      "description": "An LDAP query target; attribute and environmentVariable come together or not at all (project decision 603).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filter"
+      ],
+      "properties": {
+        "filter": {
+          "x-label": "Search filter",
+          "description": "The LDAP search filter, kept as typed. The target is true when it returns a result.",
+          "x-keywords": [
+            "searchFilter",
+            "objectClass",
+            "objectCategory"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "binding": {
+          "x-label": "Binding",
+          "description": "The LDAP path the search starts at, for example LDAP://DC=example,DC=com.",
+          "x-means": "GPMC's empty box, written LDAP:, the root of the namespace.",
+          "x-keywords": [
+            "LDAP path",
+            "search base"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "attribute": {
+          "x-label": "Attribute",
+          "description": "An attribute of the result to store in an environment variable. Given together with environmentVariable.",
+          "x-means": "No attribute is stored.",
+          "x-keywords": [
+            "LDAP attribute",
+            "store result"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "environmentVariable": {
+          "x-label": "Environment variable name",
+          "description": "The environment variable that receives the attribute. Given together with attribute.",
+          "x-means": "No variable is set.",
+          "x-keywords": [
+            "set variable",
+            "LDAP result variable"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        }
+      }
+    },
     "registryMatchTarget": {
       "description": "A registry match target; which fields it takes follows its match and comparison (project decisions 229 and 230).",
       "type": "object",
@@ -3555,6 +3762,510 @@
         }
       }
     },
+    "msiQueryTarget": {
+      "description": "An MSI query target (project decision 603): exactly one of product, patch or component holds the code, and check says what is tested. A patch or component takes only the exists check.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "check"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "product"
+          ]
+        },
+        {
+          "required": [
+            "patch"
+          ]
+        },
+        {
+          "required": [
+            "component"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "patch"
+                ]
+              },
+              {
+                "required": [
+                  "component"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "check": {
+                "const": "exists"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "exists"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "version"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "minimum",
+              "maximum"
+            ],
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check",
+                "minimum",
+                "maximum"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "getProperty"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "property",
+              "environmentVariable"
+            ],
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check",
+                "property",
+                "environmentVariable"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "matchProperty"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "property",
+              "value"
+            ],
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check",
+                "property",
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "getInformation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "information",
+              "environmentVariable"
+            ],
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check",
+                "information",
+                "environmentVariable"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "const": "matchInformation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "information",
+              "value"
+            ],
+            "propertyNames": {
+              "enum": [
+                "product",
+                "patch",
+                "component",
+                "check",
+                "information",
+                "value"
+              ]
+            }
+          }
+        }
+      ],
+      "properties": {
+        "product": {
+          "x-label": "Product code",
+          "description": "The product code of an installed product, a GUID in braces, kept in the case typed. Give exactly one of product, patch and component.",
+          "x-means": "A patch or component query, which holds its own code.",
+          "x-keywords": [
+            "product GUID",
+            "installed product code"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\\}$"
+        },
+        "patch": {
+          "x-label": "Patch code",
+          "description": "The code of an installed patch, a GUID in braces. A patch takes only the exists check.",
+          "x-means": "A product or component query, which holds its own code.",
+          "x-keywords": [
+            "patch GUID",
+            "installed patch code"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\\}$"
+        },
+        "component": {
+          "x-label": "File component code",
+          "description": "The ID of a file component, a GUID in braces. A component takes only the exists check.",
+          "x-means": "A product or patch query, which holds its own code.",
+          "x-keywords": [
+            "component GUID",
+            "file component ID"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "pattern": "^\\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\\}$"
+        },
+        "check": {
+          "x-label": "Query type",
+          "description": "What is tested about the product, patch or component, and which of the other fields it takes.",
+          "x-keywords": [
+            "installed",
+            "version range",
+            "property",
+            "information"
+          ],
+          "x-values": [
+            {
+              "value": "exists",
+              "label": "Exists",
+              "meaning": "The product, patch or component is installed; takes no other field."
+            },
+            {
+              "value": "version",
+              "label": "Version",
+              "meaning": "The product's version is in the range from minimum to maximum."
+            },
+            {
+              "value": "getProperty",
+              "label": "Get property",
+              "meaning": "Reads the product's property into environmentVariable."
+            },
+            {
+              "value": "matchProperty",
+              "label": "Match property",
+              "meaning": "The product's property equals value."
+            },
+            {
+              "value": "getInformation",
+              "label": "Get information",
+              "meaning": "Reads one of the product's information items into environmentVariable."
+            },
+            {
+              "value": "matchInformation",
+              "label": "Match information",
+              "meaning": "One of the product's information items equals value."
+            }
+          ],
+          "enum": [
+            "exists",
+            "version",
+            "getProperty",
+            "matchProperty",
+            "getInformation",
+            "matchInformation"
+          ]
+        },
+        "minimum": {
+          "x-label": "Minimum version",
+          "description": "The lower end of the version range, four dotted numbers such as 1.0.0.0, included. Taken by a version check.",
+          "x-means": "A check that compares no version.",
+          "x-keywords": [
+            "version range",
+            "at least version"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "maximum": {
+          "x-label": "Maximum version",
+          "description": "The upper end of the version range, four dotted numbers, excluded. The minimum may not be above it. Taken by a version check.",
+          "x-means": "A check that compares no version.",
+          "x-keywords": [
+            "version range",
+            "below version"
+          ],
+          "x-free-text": true,
+          "type": "string"
+        },
+        "property": {
+          "x-label": "Property name",
+          "description": "The Windows Installer property of the product that is read or matched. Taken by a getProperty or matchProperty check.",
+          "x-means": "A check that reads or matches no property.",
+          "x-keywords": [
+            "installer property",
+            "MSI property"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "information": {
+          "x-label": "Information item",
+          "description": "The product information item that is read or matched, one of GPMC's names, in the case shown. Taken by a getInformation or matchInformation check.",
+          "x-means": "A check that reads or matches no information item.",
+          "x-keywords": [
+            "product information",
+            "package name",
+            "install date"
+          ],
+          "x-values": [
+            {
+              "value": "PackageName",
+              "label": "PackageName",
+              "meaning": "GPMC's information item PackageName."
+            },
+            {
+              "value": "Transforms",
+              "label": "Transforms",
+              "meaning": "GPMC's information item Transforms."
+            },
+            {
+              "value": "Language",
+              "label": "Language",
+              "meaning": "GPMC's information item Language."
+            },
+            {
+              "value": "ProductName",
+              "label": "ProductName",
+              "meaning": "GPMC's information item ProductName."
+            },
+            {
+              "value": "AssignmentType",
+              "label": "AssignmentType",
+              "meaning": "GPMC's information item AssignmentType."
+            },
+            {
+              "value": "InstanceType",
+              "label": "InstanceType",
+              "meaning": "GPMC's information item InstanceType."
+            },
+            {
+              "value": "PackageCode",
+              "label": "PackageCode",
+              "meaning": "GPMC's information item PackageCode."
+            },
+            {
+              "value": "Version",
+              "label": "Version",
+              "meaning": "GPMC's information item Version."
+            },
+            {
+              "value": "ProductIcon",
+              "label": "ProductIcon",
+              "meaning": "GPMC's information item ProductIcon."
+            },
+            {
+              "value": "InstalledProductName",
+              "label": "InstalledProductName",
+              "meaning": "GPMC's information item InstalledProductName."
+            },
+            {
+              "value": "VersionString",
+              "label": "VersionString",
+              "meaning": "GPMC's information item VersionString."
+            },
+            {
+              "value": "HelpLink",
+              "label": "HelpLink",
+              "meaning": "GPMC's information item HelpLink."
+            },
+            {
+              "value": "HelpTelephone",
+              "label": "HelpTelephone",
+              "meaning": "GPMC's information item HelpTelephone."
+            },
+            {
+              "value": "InstallLocation",
+              "label": "InstallLocation",
+              "meaning": "GPMC's information item InstallLocation."
+            },
+            {
+              "value": "InstallSource",
+              "label": "InstallSource",
+              "meaning": "GPMC's information item InstallSource."
+            },
+            {
+              "value": "InstallDate",
+              "label": "InstallDate",
+              "meaning": "GPMC's information item InstallDate."
+            },
+            {
+              "value": "Publisher",
+              "label": "Publisher",
+              "meaning": "GPMC's information item Publisher."
+            },
+            {
+              "value": "LocalPackage",
+              "label": "LocalPackage",
+              "meaning": "GPMC's information item LocalPackage."
+            },
+            {
+              "value": "URLInfoAbout",
+              "label": "URLInfoAbout",
+              "meaning": "GPMC's information item URLInfoAbout."
+            },
+            {
+              "value": "URLUpdateInfo",
+              "label": "URLUpdateInfo",
+              "meaning": "GPMC's information item URLUpdateInfo."
+            },
+            {
+              "value": "VersionMinor",
+              "label": "VersionMinor",
+              "meaning": "GPMC's information item VersionMinor."
+            },
+            {
+              "value": "VersionMajor",
+              "label": "VersionMajor",
+              "meaning": "GPMC's information item VersionMajor."
+            }
+          ],
+          "enum": [
+            "PackageName",
+            "Transforms",
+            "Language",
+            "ProductName",
+            "AssignmentType",
+            "InstanceType",
+            "PackageCode",
+            "Version",
+            "ProductIcon",
+            "InstalledProductName",
+            "VersionString",
+            "HelpLink",
+            "HelpTelephone",
+            "InstallLocation",
+            "InstallSource",
+            "InstallDate",
+            "Publisher",
+            "LocalPackage",
+            "URLInfoAbout",
+            "URLUpdateInfo",
+            "VersionMinor",
+            "VersionMajor"
+          ]
+        },
+        "environmentVariable": {
+          "x-label": "Environment variable",
+          "description": "The variable that receives the property or information item. Taken by a getProperty or getInformation check.",
+          "x-means": "A check that reads nothing into a variable.",
+          "x-keywords": [
+            "set variable",
+            "store property"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "x-label": "Value",
+          "description": "The value the property or information item must equal. Taken by a matchProperty or matchInformation check.",
+          "x-means": "A check that matches no value.",
+          "x-keywords": [
+            "expected value",
+            "match value"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "terminalSessionTarget": {
       "description": "A terminal session target; which fields it takes follows its sessionType and match, match left out of sessionType all for any session (project decisions 231, 296).",
       "type": "object",
@@ -3677,6 +4388,37 @@
           ],
           "x-free-text": true,
           "type": "string"
+        }
+      }
+    },
+    "timeRangeTarget": {
+      "description": "A time range target, local time of day (project decision 603).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "begin",
+        "end"
+      ],
+      "properties": {
+        "begin": {
+          "x-label": "Begin",
+          "description": "The time of day the range starts, quoted as HH:mm.",
+          "x-keywords": [
+            "start time",
+            "from"
+          ],
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "end": {
+          "x-label": "End",
+          "description": "The time of day the range ends, quoted as HH:mm. Before begin, the range crosses midnight.",
+          "x-keywords": [
+            "end time",
+            "until"
+          ],
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
         }
       }
     },
@@ -7098,6 +7840,143 @@
               "minLength": 1
             }
           }
+        },
+        "friendlyName": {
+          "x-label": "Friendly name",
+          "$comment": "Property 11 (decision 608).",
+          "description": "The friendly name GPMC's General tab gives the certificate. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "No friendly name is written, as for a certificate imported without one.",
+          "x-keywords": [
+            "friendly name",
+            "certificate name",
+            "general tab"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "x-label": "Description",
+          "$comment": "Property 13 (decision 608).",
+          "description": "The description GPMC's General tab gives the certificate. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "No description is written, as for a certificate imported without one.",
+          "x-keywords": [
+            "certificate description",
+            "general tab"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "purposes": {
+          "x-label": "Purposes",
+          "$comment": "Property 9 (decision 608): none is an empty sequence, a list is a sequence of OIDs.",
+          "description": "none (Disable all purposes for this certificate), or the OIDs of the purposes the certificate may be used for (Enable only the following purposes), as GPMC's General tab offers them. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "All purposes are enabled, as GPMC leaves a certificate it imports.",
+          "x-keywords": [
+            "certificate purposes",
+            "enhanced key usage",
+            "EKU",
+            "enable only the following purposes",
+            "disable all purposes"
+          ],
+          "x-duplicates": "refused",
+          "x-values": [
+            {
+              "value": "none",
+              "label": "Disable all purposes",
+              "meaning": "The certificate is used for no purpose."
+            }
+          ],
+          "x-free-text": true,
+          "type": [
+            "string",
+            "array"
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "const": "none"
+          },
+          "items": {
+            "$ref": "#/$defs/objectIdentifier"
+          },
+          "minItems": 1
+        },
+        "evPolicies": {
+          "x-label": "Extended validation policies",
+          "$comment": "Property 83 (decision 608): each OID is written with GPMC's fixed qualifier 1.3.6.1.4.1.311.60.1.1.",
+          "description": "The certificate policy OIDs of GPMC's Extended Validation tab, each an OID in dotted form. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No extended validation policy is written.",
+          "x-keywords": [
+            "extended validation",
+            "EV",
+            "certificate policy",
+            "policy OID"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/objectIdentifier"
+          }
+        },
+        "crossCertificateUrls": {
+          "x-label": "Cross-certificate URLs",
+          "$comment": "Property 23 (decision 608): after GPMC's fixed sync time of 28800 seconds.",
+          "description": "The URLs of GPMC's Cross-Certificates tab, where a client downloads cross-certificates. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No cross-certificate URL is written.",
+          "x-keywords": [
+            "cross-certificates",
+            "cross certificate download",
+            "AIA"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/certificateUrl"
+          }
+        },
+        "ocspUrls": {
+          "x-label": "OCSP URLs",
+          "$comment": "Property 81 (decision 608): one OCSP access description per URL.",
+          "description": "The URLs of GPMC's OCSP tab, where a client asks about the certificate's revocation. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No OCSP URL is written.",
+          "x-keywords": [
+            "OCSP",
+            "online certificate status protocol",
+            "revocation"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/certificateUrl"
+          }
+        },
+        "disableCrl": {
+          "x-label": "Disable certificate revocation lists",
+          "$comment": "Property 82 (decision 608), written empty.",
+          "description": "True ticks Disable Certificate Revocation Lists on GPMC's OCSP tab. Only true is allowed. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "Certificate revocation lists stay enabled, as GPMC leaves a certificate it imports.",
+          "x-keywords": [
+            "CRL",
+            "revocation list",
+            "disable CRL"
+          ],
+          "x-values": [
+            {
+              "value": true,
+              "label": "Yes",
+              "meaning": "Clients do not use certificate revocation lists for this certificate."
+            }
+          ],
+          "const": true
         }
       }
     },
@@ -7127,8 +8006,155 @@
         },
         "placeholder": {
           "$ref": "#/$defs/certificateReference"
+        },
+        "friendlyName": {
+          "x-label": "Friendly name",
+          "$comment": "Property 11 (decision 608).",
+          "description": "The friendly name GPMC's General tab gives the certificate. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "No friendly name is written, as for a certificate imported without one.",
+          "x-keywords": [
+            "friendly name",
+            "certificate name",
+            "general tab"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "x-label": "Description",
+          "$comment": "Property 13 (decision 608).",
+          "description": "The description GPMC's General tab gives the certificate. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "No description is written, as for a certificate imported without one.",
+          "x-keywords": [
+            "certificate description",
+            "general tab"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "purposes": {
+          "x-label": "Purposes",
+          "$comment": "Property 9 (decision 608): none is an empty sequence, a list is a sequence of OIDs.",
+          "description": "none (Disable all purposes for this certificate), or the OIDs of the purposes the certificate may be used for (Enable only the following purposes), as GPMC's General tab offers them. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "All purposes are enabled, as GPMC leaves a certificate it imports.",
+          "x-keywords": [
+            "certificate purposes",
+            "enhanced key usage",
+            "EKU",
+            "enable only the following purposes",
+            "disable all purposes"
+          ],
+          "x-duplicates": "refused",
+          "x-values": [
+            {
+              "value": "none",
+              "label": "Disable all purposes",
+              "meaning": "The certificate is used for no purpose."
+            }
+          ],
+          "x-free-text": true,
+          "type": [
+            "string",
+            "array"
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "const": "none"
+          },
+          "items": {
+            "$ref": "#/$defs/objectIdentifier"
+          },
+          "minItems": 1
+        },
+        "evPolicies": {
+          "x-label": "Extended validation policies",
+          "$comment": "Property 83 (decision 608): each OID is written with GPMC's fixed qualifier 1.3.6.1.4.1.311.60.1.1.",
+          "description": "The certificate policy OIDs of GPMC's Extended Validation tab, each an OID in dotted form. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No extended validation policy is written.",
+          "x-keywords": [
+            "extended validation",
+            "EV",
+            "certificate policy",
+            "policy OID"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/objectIdentifier"
+          }
+        },
+        "crossCertificateUrls": {
+          "x-label": "Cross-certificate URLs",
+          "$comment": "Property 23 (decision 608): after GPMC's fixed sync time of 28800 seconds.",
+          "description": "The URLs of GPMC's Cross-Certificates tab, where a client downloads cross-certificates. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No cross-certificate URL is written.",
+          "x-keywords": [
+            "cross-certificates",
+            "cross certificate download",
+            "AIA"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/certificateUrl"
+          }
+        },
+        "ocspUrls": {
+          "x-label": "OCSP URLs",
+          "$comment": "Property 81 (decision 608): one OCSP access description per URL.",
+          "description": "The URLs of GPMC's OCSP tab, where a client asks about the certificate's revocation. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes them.",
+          "x-means": "No OCSP URL is written.",
+          "x-keywords": [
+            "OCSP",
+            "online certificate status protocol",
+            "revocation"
+          ],
+          "x-duplicates": "refused",
+          "x-free-text": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/certificateUrl"
+          }
+        },
+        "disableCrl": {
+          "x-label": "Disable certificate revocation lists",
+          "$comment": "Property 82 (decision 608), written empty.",
+          "description": "True ticks Disable Certificate Revocation Lists on GPMC's OCSP tab. Only true is allowed. Only a certificate in the Root, CA, TrustedPublisher, Disallowed or TrustedPeople store takes it.",
+          "x-means": "Certificate revocation lists stay enabled, as GPMC leaves a certificate it imports.",
+          "x-keywords": [
+            "CRL",
+            "revocation list",
+            "disable CRL"
+          ],
+          "x-values": [
+            {
+              "value": true,
+              "label": "Yes",
+              "meaning": "Clients do not use certificate revocation lists for this certificate."
+            }
+          ],
+          "const": true
         }
       }
+    },
+    "objectIdentifier": {
+      "description": "An object identifier in dotted form, such as 1.3.6.1.5.5.7.3.3.",
+      "type": "string",
+      "pattern": "^(?:[01]\\.(?:[0-9]|[1-3][0-9])|2\\.(?:0|[1-9][0-9]{0,17}))(?:\\.(?:0|[1-9][0-9]{0,17}))*$"
+    },
+    "certificateUrl": {
+      "description": "A URL of printable ASCII characters, with no space.",
+      "type": "string",
+      "pattern": "^[!-~]+$"
     },
     "thumbprint": {
       "description": "The certificate's SHA-1 thumbprint, 40 upper-case hexadecimal digits.",
@@ -7260,44 +8286,100 @@
         }
       },
       "else": {
-        "additionalProperties": false,
-        "required": [
-          "commandLine",
-          "parameters"
-        ],
-        "properties": {
-          "commandLine": {
-            "allOf": [
-              {
-                "$ref": "#/$defs/scriptText"
-              },
-              {
-                "minLength": 1
-              }
-            ],
-            "x-label": "Command line",
-            "description": "A program or script run as typed in GPMC's Script Name box, such as a UNC path or a program on the client. Nothing is stored in the GPO and nothing is checked.",
-            "x-means": "The entry is a stored script instead.",
-            "x-keywords": [
-              "unc path",
-              "netlogon script",
-              "run program",
-              "script path"
-            ]
-          },
-          "parameters": {
-            "$ref": "#/$defs/scriptText",
-            "x-label": "Parameters",
-            "description": "The arguments passed to the command, written as on a command line and stored as typed. Empty for none.",
-            "x-means": "Refused: an entry must state its parameters, empty for none.",
-            "x-keywords": [
-              "script arguments",
-              "command line arguments",
-              "script parameters"
-            ]
+        "if": {
+          "required": [
+            "folder"
+          ]
+        },
+        "then": {
+          "additionalProperties": false,
+          "required": [
+            "folder",
+            "name",
+            "parameters"
+          ],
+          "properties": {
+            "folder": {
+              "$ref": "#/$defs/scriptFileName",
+              "x-label": "Folder",
+              "description": "The name of a folder in the policy repo's policy/scripts/ folder. Every file in it, at any depth, is stored in the GPO under the first part of the name, and a change to any of them is drift.",
+              "x-means": "The entry names a single file or a command line instead.",
+              "x-keywords": [
+                "script folder",
+                "subfolder",
+                "helper scripts",
+                "script files in folder"
+              ]
+            },
+            "name": {
+              "$ref": "#/$defs/scriptFolderEntryName",
+              "x-label": "Name",
+              "description": "The command as the ini spells it: a path with at least one backslash, relative to the script event's folder on SYSVOL. Its first part is the stored folder and the rest names a file in the repo folder.",
+              "x-means": "The entry names a single file or a command line instead.",
+              "x-keywords": [
+                "script name",
+                "path in SYSVOL",
+                "subfolder script"
+              ]
+            },
+            "parameters": {
+              "$ref": "#/$defs/scriptText",
+              "x-label": "Parameters",
+              "description": "The arguments passed to the script, written as on a command line and stored as typed. Empty for none.",
+              "x-means": "Refused: an entry must state its parameters, empty for none.",
+              "x-keywords": [
+                "script arguments",
+                "command line arguments",
+                "script parameters"
+              ]
+            }
+          }
+        },
+        "else": {
+          "additionalProperties": false,
+          "required": [
+            "commandLine",
+            "parameters"
+          ],
+          "properties": {
+            "commandLine": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/scriptText"
+                },
+                {
+                  "minLength": 1
+                }
+              ],
+              "x-label": "Command line",
+              "description": "A program or script run as typed in GPMC's Script Name box, such as a UNC path or a program on the client. Nothing is stored in the GPO and nothing is checked.",
+              "x-means": "The entry is a stored script instead.",
+              "x-keywords": [
+                "unc path",
+                "netlogon script",
+                "run program",
+                "script path"
+              ]
+            },
+            "parameters": {
+              "$ref": "#/$defs/scriptText",
+              "x-label": "Parameters",
+              "description": "The arguments passed to the command, written as on a command line and stored as typed. Empty for none.",
+              "x-means": "Refused: an entry must state its parameters, empty for none.",
+              "x-keywords": [
+                "script arguments",
+                "command line arguments",
+                "script parameters"
+              ]
+            }
           }
         }
       }
+    },
+    "scriptFolderEntryName": {
+      "description": "two or more bare file names joined by backslashes: a folder and a path inside it",
+      "type": "string",
+      "pattern": "^[^\\\\/:*?\"<>|\\u0000-\\u001F]*[^\\\\/:*?\"<>|\\u0000-\\u001F .](\\\\[^\\\\/:*?\"<>|\\u0000-\\u001F]*[^\\\\/:*?\"<>|\\u0000-\\u001F .])+$"
     },
     "scriptFileName": {
       "description": "a bare file name: no folder, no character Windows refuses in a name, not ending in a space or a dot",
@@ -8000,7 +9082,7 @@
           "type": "object",
           "x-keys": "advanced-audit-policy.json#/subcategories",
           "additionalProperties": {
-            "$ref": "#/$defs/auditSetting",
+            "$ref": "#/$defs/auditSubcategorySetting",
             "x-means": "Not configured in this GPO; apply removes the subcategory if the GPO holds it."
           }
         },
@@ -8085,6 +9167,36 @@
           }
         }
       }
+    },
+    "auditSubcategorySetting": {
+      "x-values": [
+        {
+          "value": "success",
+          "label": "Success",
+          "meaning": "Logs attempts that succeed."
+        },
+        {
+          "value": "failure",
+          "label": "Failure",
+          "meaning": "Logs attempts that fail."
+        },
+        {
+          "value": "successAndFailure",
+          "label": "Success and Failure",
+          "meaning": "Logs every attempt."
+        },
+        {
+          "value": "noAuditing",
+          "label": "No Auditing",
+          "meaning": "Logs nothing, and turns off what a lower-precedence GPO sets."
+        }
+      ],
+      "enum": [
+        "success",
+        "failure",
+        "successAndFailure",
+        "noAuditing"
+      ]
     },
     "auditSetting": {
       "x-values": [
@@ -8187,10 +9299,10 @@
       }
     },
     "appLocker": {
-      "$comment": "AppLocker (PRD-0023, decision 297): the Machine SrpV2 key, whole; all five rule collections, as GPMC writes them. A block that declares nothing is refused by the value layer (item 9).",
+      "$comment": "AppLocker (PRD-0023, decision 297): the Machine SrpV2 key, whole; the five rule collections GPMC writes, and the managed installer collection when wanted (decision 625). A block that declares nothing is refused by the value layer (item 9).",
       "x-label": "AppLocker",
       "x-node": "computer.policies.windows.security.application-control.applocker",
-      "description": "The GPO's AppLocker policy: which programs, installers, scripts, DLLs and packaged apps may run, as five rule collections. All five are declared once the block is.",
+      "description": "The GPO's AppLocker policy: which programs, installers, scripts, DLLs and packaged apps may run, as five rule collections. All five are declared once the block is; a sixth, managedInstaller, may be added.",
       "x-means": "The GPO holds no AppLocker policy; apply removes every AppLocker record it has.",
       "x-keywords": [
         "application whitelisting",
@@ -8269,6 +9381,21 @@
             "modern apps"
           ],
           "$ref": "#/$defs/ruleCollection"
+        },
+        "managedInstaller": {
+          "x-label": "Managed Installer Rules",
+          "x-node": "computer.policies.windows.security.application-control.applocker.managed-installer",
+          "description": "The rules naming the managed installers, such as the Intune or Configuration Manager agent, whose installs App Control for Business trusts, and whether they are enforced. Optional: leave it out when the GPO holds none. GPMC does not show this collection, but keeps it when it saves the GPO.",
+          "x-means": "The GPO holds no managed installer collection; apply writes no ManagedInstaller key and removes any it holds.",
+          "x-keywords": [
+            "managed installer",
+            "intune",
+            "configuration manager",
+            "app control for business",
+            "wdac",
+            "trusted installer"
+          ],
+          "$ref": "#/$defs/managedInstallerCollection"
         }
       }
     },
@@ -9420,16 +10547,26 @@
             },
             "authenticationMethod": {
               "x-label": "Select Authentication Method",
-              "description": "The method PEAP runs inside its tunnel. Only Secured password (EAP-MSCHAP v2) is supported.",
+              "description": "The method PEAP runs inside its tunnel: declare securedPassword (EAP-MSCHAP v2) or smartCardOrOtherCertificate (EAP-TLS), never both.",
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "securedPassword"
-              ],
+              "minProperties": 1,
+              "maxProperties": 1,
               "properties": {
+                "smartCardOrOtherCertificate": {
+                  "x-label": "Smart Card or other certificate",
+                  "description": "EAP-TLS inside PEAP, with the same fields as the main smartCardOrOtherCertificate method.",
+                  "x-means": "EAP-TLS is not the inner method; securedPassword is declared instead.",
+                  "x-keywords": [
+                    "PEAP inner certificate",
+                    "EAP-TLS inside PEAP"
+                  ],
+                  "$ref": "#/$defs/wiredPolicyCertificate"
+                },
                 "securedPassword": {
                   "x-label": "Secured password (EAP-MSCHAP v2)",
                   "description": "EAP-MSCHAP v2, the user's password.",
+                  "x-means": "EAP-MSCHAP v2 is not the inner method; smartCardOrOtherCertificate is declared instead.",
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
@@ -9489,198 +10626,202 @@
             "certificate authentication",
             "machine certificate"
           ],
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "use",
-            "simpleCertificateSelection",
-            "certificateSelection",
-            "verifyServerCertificate",
-            "dontPromptUserToAuthorizeNewServers",
-            "useDifferentUserName"
+          "$ref": "#/$defs/wiredPolicyCertificate"
+        }
+      }
+    },
+    "wiredPolicyCertificate": {
+      "$comment": "The EAP-TLS method of a wired or wireless policy: the main method, and PEAP's inner method (decision 612 item 2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "use",
+        "simpleCertificateSelection",
+        "certificateSelection",
+        "verifyServerCertificate",
+        "dontPromptUserToAuthorizeNewServers",
+        "useDifferentUserName"
+      ],
+      "properties": {
+        "use": {
+          "x-label": "Use my smart card or a certificate on this computer",
+          "description": "Where the client's certificate comes from.",
+          "x-keywords": [
+            "certificate store",
+            "client certificate"
           ],
-          "properties": {
-            "use": {
-              "x-label": "Use my smart card or a certificate on this computer",
-              "description": "Where the client's certificate comes from.",
-              "x-keywords": [
-                "certificate store",
-                "client certificate"
-              ],
-              "x-values": [
-                {
-                  "value": "smartCard",
-                  "label": "Use my smart card",
-                  "meaning": "The certificate is on the user's smart card."
+          "x-values": [
+            {
+              "value": "smartCard",
+              "label": "Use my smart card",
+              "meaning": "The certificate is on the user's smart card."
+            },
+            {
+              "value": "certificateOnThisComputer",
+              "label": "Use a certificate on this computer",
+              "meaning": "The certificate is in the computer's certificate store."
+            }
+          ],
+          "enum": [
+            "smartCard",
+            "certificateOnThisComputer"
+          ]
+        },
+        "simpleCertificateSelection": {
+          "x-label": "Use simple certificate selection (Recommended)",
+          "description": "True ticks Use simple certificate selection. GPMC has one box for both sources.",
+          "x-keywords": [
+            "automatic certificate selection"
+          ],
+          "type": "boolean"
+        },
+        "certificateSelection": {
+          "x-label": "Advanced (Configure Certificate Selection)",
+          "description": "The Advanced dialog, which narrows the certificates offered by issuer and by Extended Key Usage. The word off leaves it untouched. Declaring it with simpleCertificateSelection true is refused, and so is turning on neither issuers nor any usage.",
+          "x-keywords": [
+            "certificate filtering",
+            "EKU",
+            "issuer"
+          ],
+          "x-values": [
+            {
+              "value": "off",
+              "label": "Untouched",
+              "meaning": "No certificate selection is configured."
+            }
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "const": "off"
+          },
+          "else": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "certificateIssuers",
+              "extendedKeyUsage"
+            ],
+            "properties": {
+              "certificateIssuers": {
+                "x-label": "Certificate Issuer",
+                "description": "The root certification authorities whose certificates are offered, by SHA-1 thumbprint. The word none leaves Certificate Issuer unticked; an empty list is refused.",
+                "x-keywords": [
+                  "issuing CA",
+                  "root CA filter"
+                ],
+                "x-values": [
+                  {
+                    "value": "none",
+                    "label": "Unticked",
+                    "meaning": "Certificate Issuer is not ticked."
+                  }
+                ],
+                "if": {
+                  "type": "string"
                 },
-                {
-                  "value": "certificateOnThisComputer",
-                  "label": "Use a certificate on this computer",
-                  "meaning": "The certificate is in the computer's certificate store."
+                "then": {
+                  "const": "none"
+                },
+                "else": {
+                  "$ref": "#/$defs/wiredPolicyThumbprints"
                 }
-              ],
-              "enum": [
-                "smartCard",
-                "certificateOnThisComputer"
-              ]
-            },
-            "simpleCertificateSelection": {
-              "x-label": "Use simple certificate selection (Recommended)",
-              "description": "True ticks Use simple certificate selection. GPMC has one box for both sources.",
-              "x-keywords": [
-                "automatic certificate selection"
-              ],
-              "type": "boolean"
-            },
-            "certificateSelection": {
-              "x-label": "Advanced (Configure Certificate Selection)",
-              "description": "The Advanced dialog, which narrows the certificates offered by issuer and by Extended Key Usage. The word off leaves it untouched. Declaring it with simpleCertificateSelection true is refused, and so is turning on neither issuers nor any usage.",
-              "x-keywords": [
-                "certificate filtering",
-                "EKU",
-                "issuer"
-              ],
-              "x-values": [
-                {
-                  "value": "off",
-                  "label": "Untouched",
-                  "meaning": "No certificate selection is configured."
-                }
-              ],
-              "if": {
-                "type": "string"
               },
-              "then": {
-                "const": "off"
-              },
-              "else": {
+              "extendedKeyUsage": {
+                "x-label": "Extended Key Usage (EKU)",
+                "description": "Which Extended Key Usage boxes are ticked. Only the boxes are declared; EKU entries added to a box's list are refused.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "certificateIssuers",
-                  "extendedKeyUsage"
+                  "allPurpose",
+                  "clientAuthentication",
+                  "anyPurpose"
                 ],
                 "properties": {
-                  "certificateIssuers": {
-                    "x-label": "Certificate Issuer",
-                    "description": "The root certification authorities whose certificates are offered, by SHA-1 thumbprint. The word none leaves Certificate Issuer unticked; an empty list is refused.",
+                  "allPurpose": {
+                    "x-label": "All Purpose",
+                    "description": "True ticks All Purpose.",
                     "x-keywords": [
-                      "issuing CA",
-                      "root CA filter"
+                      "EKU all purpose"
                     ],
-                    "x-values": [
-                      {
-                        "value": "none",
-                        "label": "Unticked",
-                        "meaning": "Certificate Issuer is not ticked."
-                      }
-                    ],
-                    "if": {
-                      "type": "string"
-                    },
-                    "then": {
-                      "const": "none"
-                    },
-                    "else": {
-                      "$ref": "#/$defs/wiredPolicyThumbprints"
-                    }
+                    "type": "boolean"
                   },
-                  "extendedKeyUsage": {
-                    "x-label": "Extended Key Usage (EKU)",
-                    "description": "Which Extended Key Usage boxes are ticked. Only the boxes are declared; EKU entries added to a box's list are refused.",
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "allPurpose",
-                      "clientAuthentication",
-                      "anyPurpose"
+                  "clientAuthentication": {
+                    "x-label": "Client Authentication and the following EKUs",
+                    "description": "True ticks Client Authentication.",
+                    "x-keywords": [
+                      "EKU client authentication"
                     ],
-                    "properties": {
-                      "allPurpose": {
-                        "x-label": "All Purpose",
-                        "description": "True ticks All Purpose.",
-                        "x-keywords": [
-                          "EKU all purpose"
-                        ],
-                        "type": "boolean"
-                      },
-                      "clientAuthentication": {
-                        "x-label": "Client Authentication and the following EKUs",
-                        "description": "True ticks Client Authentication.",
-                        "x-keywords": [
-                          "EKU client authentication"
-                        ],
-                        "type": "boolean"
-                      },
-                      "anyPurpose": {
-                        "x-label": "AnyPurpose and the following EKUs",
-                        "description": "True ticks AnyPurpose.",
-                        "x-keywords": [
-                          "EKU any purpose"
-                        ],
-                        "type": "boolean"
-                      }
-                    }
+                    "type": "boolean"
+                  },
+                  "anyPurpose": {
+                    "x-label": "AnyPurpose and the following EKUs",
+                    "description": "True ticks AnyPurpose.",
+                    "x-keywords": [
+                      "EKU any purpose"
+                    ],
+                    "type": "boolean"
                   }
                 }
               }
-            },
-            "verifyServerCertificate": {
-              "x-label": "Verify the server's identity by validating the certificate",
-              "description": "True checks the authentication server's certificate. Only true is supported here: false is refused.",
-              "x-keywords": [
-                "server certificate validation",
-                "RADIUS certificate"
-              ],
-              "type": "boolean"
-            },
-            "connectToTheseServers": {
-              "x-label": "Connect to these servers",
-              "description": "The authentication servers to accept, as typed in GPMC: names separated by semicolons. The word none leaves Connect to these servers unticked.",
-              "x-means": "Refused: every field of smartCardOrOtherCertificate is declared.",
-              "x-keywords": [
-                "RADIUS server names",
-                "server name pinning"
-              ],
-              "x-free-text": true,
-              "type": "string",
-              "minLength": 1
-            },
-            "trustedRootCertificationAuthorities": {
-              "x-label": "Trusted Root Certification Authorities",
-              "description": "The root certification authorities the server's certificate must chain to, by SHA-1 thumbprint. An empty list ticks none.",
-              "x-means": "Refused: every field of smartCardOrOtherCertificate is declared.",
-              "x-keywords": [
-                "trusted root CA",
-                "root certificate",
-                "thumbprint"
-              ],
-              "$ref": "#/$defs/wiredPolicyThumbprints"
-            },
-            "dontPromptUserToAuthorizeNewServers": {
-              "x-label": "Don't prompt user to authorize new servers or trusted certification authorities",
-              "description": "True stops the computer asking the user to authorize a new server or trusted CA.",
-              "x-keywords": [
-                "prompt user",
-                "authorize new servers"
-              ],
-              "type": "boolean"
-            },
-            "useDifferentUserName": {
-              "x-label": "Use a different user name for the connection",
-              "description": "True ticks Use a different user name for the connection.",
-              "x-keywords": [
-                "alternate user name",
-                "different username"
-              ],
-              "type": "boolean"
             }
           }
+        },
+        "verifyServerCertificate": {
+          "x-label": "Verify the server's identity by validating the certificate",
+          "description": "True checks the authentication server's certificate. When false, connectToTheseServers and trustedRootCertificationAuthorities are not declared, and apply removes any held.",
+          "x-keywords": [
+            "server certificate validation",
+            "RADIUS certificate"
+          ],
+          "type": "boolean"
+        },
+        "connectToTheseServers": {
+          "x-label": "Connect to these servers",
+          "description": "The authentication servers to accept, as typed in GPMC: names separated by semicolons. The word none leaves Connect to these servers unticked.",
+          "x-means": "Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.",
+          "x-keywords": [
+            "RADIUS server names",
+            "server name pinning"
+          ],
+          "x-free-text": true,
+          "type": "string",
+          "minLength": 1
+        },
+        "trustedRootCertificationAuthorities": {
+          "x-label": "Trusted Root Certification Authorities",
+          "description": "The root certification authorities the server's certificate must chain to, by SHA-1 thumbprint. An empty list ticks none.",
+          "x-means": "Required while verifyServerCertificate is true; not declared when false, and apply removes any held value.",
+          "x-keywords": [
+            "trusted root CA",
+            "root certificate",
+            "thumbprint"
+          ],
+          "$ref": "#/$defs/wiredPolicyThumbprints"
+        },
+        "dontPromptUserToAuthorizeNewServers": {
+          "x-label": "Don't prompt user to authorize new servers or trusted certification authorities",
+          "description": "True stops the computer asking the user to authorize a new server or trusted CA.",
+          "x-keywords": [
+            "prompt user",
+            "authorize new servers"
+          ],
+          "type": "boolean"
+        },
+        "useDifferentUserName": {
+          "x-label": "Use a different user name for the connection",
+          "description": "True ticks Use a different user name for the connection.",
+          "x-keywords": [
+            "alternate user name",
+            "different username"
+          ],
+          "type": "boolean"
         }
       }
     },
     "ruleCollection": {
-      "$comment": "One rule collection (decision 297 items 1 and 5); services and systemApps on executable only, checked by the value layer. Enforcement words: Microsoft Learn, Configure an AppLocker policy for audit only. Extensions: Microsoft Learn, AppLocker rule collection extensions.",
+      "$comment": "One rule collection (decision 297 items 1 and 5, 625); services and systemApps on executable and dll only, checked by the value layer. Enforcement words: Microsoft Learn, Configure an AppLocker policy for audit only. Extensions: Microsoft Learn, AppLocker rule collection extensions.",
       "description": "One rule collection: its enforcement mode and its rules.",
       "type": "object",
       "additionalProperties": false,
@@ -9724,7 +10865,7 @@
         },
         "services": {
           "x-label": "Services",
-          "description": "Executable collection only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.",
+          "description": "Executable and DLL collections only. When declared, the rules also apply to services and other processes that run outside a user's context, on Windows 10, Windows 11 and Windows Server 2016 or later. Microsoft requires it with the managed installer feature.",
           "x-means": "Service enforcement is not set: the rules apply only to code running in a user's context.",
           "x-keywords": [
             "service enforcement",
@@ -9743,7 +10884,7 @@
         },
         "systemApps": {
           "x-label": "System apps",
-          "description": "Executable collection only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.",
+          "description": "Executable and DLL collections only. When declared, Windows system code is allowed automatically. Microsoft says to set it whenever the rules also apply to services, so the computer keeps working.",
           "x-means": "Windows system code is not allowed automatically; the rules must allow it.",
           "x-keywords": [
             "allow windows",
@@ -9759,6 +10900,68 @@
             }
           ],
           "const": "allow"
+        },
+        "rules": {
+          "x-label": "Rules",
+          "description": "The collection's allow and deny rules, each matched by its id. A file no rule covers is blocked once the collection is enforced.",
+          "x-keywords": [
+            "allow rules",
+            "deny rules",
+            "default rules",
+            "rule list"
+          ],
+          "x-unique": [
+            "id"
+          ],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/appLockerRule"
+          }
+        }
+      }
+    },
+    "managedInstallerCollection": {
+      "$comment": "The managed installer collection (decision 625): enforcement and rules as any rule collection, and no services or systemApps, which Windows refuses on it.",
+      "description": "The managed installer rule collection: its enforcement mode and its rules.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enforcement",
+        "rules"
+      ],
+      "properties": {
+        "enforcement": {
+          "x-label": "Enforcement",
+          "description": "Whether the collection's rules are enforced, only evaluated and logged, or the collection is left unconfigured.",
+          "x-keywords": [
+            "audit mode",
+            "enforce rules",
+            "audit only",
+            "turn on applocker",
+            "block or log"
+          ],
+          "x-values": [
+            {
+              "value": "enforce",
+              "label": "Enforce rules",
+              "meaning": "The rules are enforced: a file no allow rule covers, or a deny rule covers, is blocked, and the events are logged."
+            },
+            {
+              "value": "audit",
+              "label": "Audit only",
+              "meaning": "The rules are only evaluated; the events they would cause are written to the AppLocker event logs and nothing is blocked."
+            },
+            {
+              "value": "notConfigured",
+              "label": "Not configured",
+              "meaning": "The collection's Configured box is cleared: no enforcement mode is stored, and the collection's rules stay in the GPO."
+            }
+          ],
+          "enum": [
+            "enforce",
+            "audit",
+            "notConfigured"
+          ]
         },
         "rules": {
           "x-label": "Rules",
@@ -10776,7 +11979,7 @@
         },
         "authentication": {
           "x-label": "Authentication method",
-          "description": "How the rule authenticates. A word, or a mapping with one key: computerCertificate (ca, signing, store, and optionally accountMapping, excludeCaName, healthCertificate) or advanced (first, and optionally second, lists of methods as for the IPsec defaults). Required unless requirements is doNotAuthenticate, where it is refused.",
+          "description": "How the rule authenticates. A word, or a mapping with one key: computerCertificate (ca, signing, store, and optionally accountMapping, excludeCaName, healthCertificate) or advanced (first, and optionally second, lists of methods as for the IPsec defaults; first and second may each be the word default, the IPsec defaults' set for that side, but not both). Required unless requirements is doNotAuthenticate, where it is refused.",
           "x-means": "Required unless requirements is doNotAuthenticate, where it is not declared.",
           "x-keywords": [
             "Kerberos",
@@ -10809,6 +12012,31 @@
               "value": "advanced",
               "label": "Advanced",
               "meaning": "Declared as a mapping holding advanced."
+            }
+          ],
+          "x-free-text": true,
+          "type": [
+            "string",
+            "object"
+          ]
+        },
+        "dataProtection": {
+          "x-label": "Data protection (Quick Mode)",
+          "description": "The quick mode data protection the rule uses: default, or a mapping of integrityAndEncryption (a list of rows), optionally integrity or requireEncryption, and optionally perfectForwardSecrecy, as for the IPsec defaults' dataProtection. perfectForwardSecrecy is none, dhGroup1, dhGroup2, dhGroup14, dhGroup24, ecdhP256, ecdhP384 or sameAsMainMode; it is left out for none. Left out, the rule uses the default. Refused when requirements is doNotAuthenticate.",
+          "x-means": "The IPsec defaults' data protection.",
+          "x-keywords": [
+            "quick mode",
+            "ESP",
+            "AH",
+            "perfect forward secrecy",
+            "PFS",
+            "phase 2"
+          ],
+          "x-values": [
+            {
+              "value": "default",
+              "label": "Default",
+              "meaning": "Uses the IPsec defaults' data protection."
             }
           ],
           "x-free-text": true,
@@ -10991,18 +12219,69 @@
         },
         "tunnel": {
           "x-label": "Tunnel",
-          "description": "Makes the rule an IPsec tunnel between two tunnel endpoints. Needs endpoint1 and endpoint2, and cannot be declared with doNotAuthenticate.",
+          "description": "Makes the rule an IPsec tunnel, as the rule wizard's Tunnel type does. A custom tunnel needs endpoint1 and endpoint2; no tunnel can be declared with doNotAuthenticate.",
           "x-means": "The rule is not a tunnel; it uses transport mode.",
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "localEndpoint",
-            "remoteEndpoint"
+            "type"
           ],
           "properties": {
+            "type": {
+              "x-label": "Tunnel type",
+              "description": "The kind of tunnel. custom takes localEndpoint and remoteEndpoint; clientToGateway takes remoteEndpoint only, with the computers behind the gateway in endpoint2; gatewayToClient takes localEndpoint only, with the local computers in endpoint1.",
+              "x-keywords": [
+                "tunnel type",
+                "custom configuration",
+                "client-to-gateway",
+                "gateway-to-client",
+                "VPN"
+              ],
+              "x-values": [
+                {
+                  "value": "custom",
+                  "label": "Custom configuration",
+                  "meaning": "A tunnel between a local and a remote tunnel endpoint."
+                },
+                {
+                  "value": "clientToGateway",
+                  "label": "Client-to-gateway",
+                  "meaning": "A tunnel from any client to the remote tunnel endpoint, the gateway."
+                },
+                {
+                  "value": "gatewayToClient",
+                  "label": "Gateway-to-client",
+                  "meaning": "A tunnel from the local tunnel endpoint, the gateway, to any client."
+                }
+              ],
+              "enum": [
+                "custom",
+                "clientToGateway",
+                "gatewayToClient"
+              ]
+            },
+            "keyingModule": {
+              "x-label": "Keying module",
+              "description": "Only ikev2 can be declared, and only with type clientToGateway; it needs first authentication methods of computer certificate and computer Kerberos only, and no second authentication.",
+              "x-means": "The default keying module.",
+              "x-keywords": [
+                "IKEv2",
+                "key module",
+                "IKE version"
+              ],
+              "x-values": [
+                {
+                  "value": "ikev2",
+                  "label": "IKEv2",
+                  "meaning": "The tunnel negotiates with IKEv2."
+                }
+              ],
+              "const": "ikev2"
+            },
             "localEndpoint": {
               "x-label": "Local tunnel endpoint",
-              "description": "The IPv4 or IPv6 address of the tunnel endpoint on the local side of the tunnel.",
+              "description": "The IPv4 or IPv6 address of the tunnel endpoint on the local side of the tunnel. Declared with type custom and gatewayToClient.",
+              "x-means": "The tunnel has no local tunnel endpoint; the client end of a clientToGateway tunnel is any address.",
               "x-keywords": [
                 "tunnel address",
                 "tunnel local address",
@@ -11014,7 +12293,8 @@
             },
             "remoteEndpoint": {
               "x-label": "Remote tunnel endpoint",
-              "description": "The IPv4 or IPv6 address of the tunnel endpoint on the far side of the tunnel.",
+              "description": "The IPv4 or IPv6 address of the tunnel endpoint on the far side of the tunnel. Declared with type custom and clientToGateway.",
+              "x-means": "The tunnel has no remote tunnel endpoint; the client end of a gatewayToClient tunnel is any address.",
               "x-keywords": [
                 "tunnel address",
                 "tunnel remote address",
@@ -11917,6 +13197,56 @@
           "description": "The remote users the rule is limited to: it matches connections authenticated as one of the authorized users and not as an excepted one.",
           "x-means": "The rule applies to all remote users.",
           "$ref": "#/$defs/firewallPrincipals"
+        },
+        "owner": {
+          "$ref": "#/$defs/blueprintPrincipal",
+          "x-label": "Owner",
+          "$comment": "Decision 623: LUOwn, NetSecurity's -Owner; one principal, its name checked on every plan.",
+          "description": "The user that owns the rule, as NetSecurity's -Owner sets it. GPMC does not show it.",
+          "x-means": "The rule has no owner.",
+          "x-keywords": [
+            "rule owner",
+            "LUOwn",
+            "-Owner"
+          ]
+        },
+        "localOnlyMapping": {
+          "x-label": "Local-only mapping",
+          "$comment": "Decision 623: LOM=TRUE, NetSecurity's -LocalOnlyMapping. Windows refuses it on TCP.",
+          "description": "Local-only mapping, as NetSecurity's -LocalOnlyMapping sets it; UDP rules only. GPMC does not show it.",
+          "x-means": "Local-only mapping is not set.",
+          "x-keywords": [
+            "LOM",
+            "-LocalOnlyMapping",
+            "UDP mapping"
+          ],
+          "x-values": [
+            {
+              "value": true,
+              "label": "Yes",
+              "meaning": "The rule uses local-only mapping."
+            }
+          ],
+          "const": true
+        },
+        "looseSourceMapping": {
+          "x-label": "Loose source mapping",
+          "$comment": "Decision 623: LSM=TRUE, NetSecurity's -LooseSourceMapping. Windows refuses it inbound and on TCP.",
+          "description": "Loose source mapping, as NetSecurity's -LooseSourceMapping sets it; outbound rules, UDP or any protocol. GPMC does not show it.",
+          "x-means": "Loose source mapping is not set.",
+          "x-keywords": [
+            "LSM",
+            "-LooseSourceMapping",
+            "UDP mapping"
+          ],
+          "x-values": [
+            {
+              "value": true,
+              "label": "Yes",
+              "meaning": "The rule uses loose source mapping."
+            }
+          ],
+          "const": true
         }
       }
     },

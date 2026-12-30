@@ -40,6 +40,10 @@ $script:FirewallProfileVersionReason = "is below $($script:FirewallProfileVersio
 $script:FirewallProfileMissingReason = "is missing beside firewall settings; apply writes $(
     $script:FirewallProfileVersion)"
 $script:FirewallProfileAloneReason = 'is held with no firewall profile or rule; apply removes it'
+$script:FirewallProfileBlockAllReason = 'holds DefaultInboundAction 0 beside DoNotAllowExceptions 1, which GPMC ' +
+'shows as Block all connections; apply writes DefaultInboundAction 1'
+$script:FirewallProfileBlockZeroReason = 'holds DoNotAllowExceptions 0, which GPMC never writes; it overrides ' +
+'Block all connections set by a GPO of lower precedence, which wins once apply removes it'
 $script:FirewallRuleKeySubject = 'FirewallRules key'
 $script:FirewallRuleKeyOnlyReason = 'is a key-only record, which GPMC leaves when the last rule is deleted; ' +
 'apply removes it'
@@ -447,8 +451,10 @@ function Get-FirewallProfile {
 
             Refused, Category Precondition, naming the value: a value the profile's Properties tab
             does not write; one held twice; a value of another type, or a number outside its
-            setting's; DoNotAllowExceptions other than 1 beside DefaultInboundAction 1, which no
-            probe captured.
+            setting's; DoNotAllowExceptions 0 beside DefaultInboundAction 0, or DoNotAllowExceptions
+            above 1, which no probe captured. DoNotAllowExceptions 1 beside DefaultInboundAction 0
+            reads as blockAllConnections and 0 beside 1 as block, each with a Cleanup text on the
+            profile (decision 621).
 
         .PARAMETER Record
             The records under the three profile keys and their Logging keys.
@@ -562,15 +568,28 @@ function Get-FirewallProfile {
             }
 
             $blockAll = [uint32]0
+            $profileCleanup = $null
 
             if ($numbers.TryGetValue($script:FirewallProfileData.blockAllValue, [ref]$blockAll)) {
-                if ($blockAll -ne 1 -or $words['inboundConnections'] -cne 'block') {
+                $inbound = if ($words.Contains('inboundConnections')) { $words['inboundConnections'] }
+
+                if ($blockAll -gt 1 -or ($inbound -cne 'block' -and $inbound -cne 'allow') -or
+                    ($inbound -ceq 'allow' -and $blockAll -eq 0)) {
                     $text = "$profileWhere holds $($script:FirewallProfileData.blockAllValue) $blockAll beside " +
-                    "inbound connections '$($words['inboundConnections'])', which no probe captured"
+                    "inbound connections '$inbound', which no probe captured"
                     & $script:FirewallProfileRefuse -Code 'fw.number-value' -Text $text -Category 'Precondition'
                 }
 
-                $words.inboundConnections = 'blockAllConnections'
+                # Decision 621: the two forms GPMC never writes are read as it shows them.
+                if ($inbound -ceq 'allow') {
+                    $profileCleanup = $script:FirewallProfileBlockAllReason
+                } elseif ($blockAll -eq 0) {
+                    $profileCleanup = $script:FirewallProfileBlockZeroReason
+                }
+
+                if ($blockAll -eq 1) {
+                    $words.inboundConnections = 'blockAllConnections'
+                }
             }
 
             $logged = [ordered]@{}
@@ -600,7 +619,9 @@ function Get-FirewallProfile {
                 $words.logging = $logged
             }
 
-            New-FirewallProfile -Name $profileRow.word -Declaration $words
+            $built = New-FirewallProfile -Name $profileRow.word -Declaration $words
+            $built | Add-Member -NotePropertyName Cleanup -NotePropertyValue $profileCleanup
+            $built
         }
     }
 }
@@ -679,12 +700,19 @@ function Compare-FirewallProfile {
                     Desired    = if ($wants) { $wantedFlat[$subject] } else { $null }
                 }
 
+                # Decision 621: a profile read off GPMC's form carries a cleanup on its inbound setting.
+                $cleanupProperty = if ($held.Count -gt 0 -and $subject -ceq 'inboundConnections') {
+                    $held[0].PSObject.Properties['Cleanup']
+                }
+                $cleanup = if ($null -ne $cleanupProperty) { $cleanupProperty.Value }
+
                 if ($wants -and -not $has) {
                     New-DriftItem @itemArgs -Action Add
                 } elseif ($has -and -not $wants) {
-                    New-DriftItem @itemArgs -Action Remove
-                } elseif ($has -and [string]$heldFlat[$subject] -cne [string]$wantedFlat[$subject]) {
-                    New-DriftItem @itemArgs -Action Change
+                    New-DriftItem @itemArgs -Action Remove -Cleanup $cleanup
+                } elseif ($has -and ([string]$heldFlat[$subject] -cne [string]$wantedFlat[$subject] -or
+                        -not [string]::IsNullOrEmpty($cleanup))) {
+                    New-DriftItem @itemArgs -Action Change -Cleanup $cleanup
                 }
             }
         }
@@ -901,12 +929,6 @@ $script:FirewallKept = {
 
         $ipsecArgs = @{ Record = $read.IpsecRecord; NtAccountName = $NtAccountName; DomainSid = $DomainSid }
         $mainModeRecords = @($read.MainModeRecord)
-
-        # As $script:FirewallHeld reads them (decision 568).
-        if ($mainModeRecords.Count -gt 0) {
-            $ipsecArgs.MainModeCryptoSet = [string[]]@(& $script:MainModeRuleCryptoSet -Record $mainModeRecords)
-        }
-
         $heldSettings = Get-IpsecSettings @ipsecArgs
         $heldConsec = @(Get-ConnectionSecurityRule -Record $read.ConsecRecord -IpsecSettings $heldSettings)
         $heldMainMode = @(if ($mainModeRecords.Count -gt 0) {
@@ -1054,8 +1076,9 @@ $script:FirewallRecordSid = {
         if ($item.Type -eq 1) {
             $text = [System.Text.Encoding]::Unicode.GetString([byte[]]$item.Data)
 
-            foreach ($found in [regex]::Matches($text, ';;;(S-1-\d+(?:-\d+)+)\)')) {
-                $found.Groups[1].Value.ToUpperInvariant()
+            # A rule's principals tab holds its SIDs in SDDL; its owner (LUOwn) holds one bare.
+            foreach ($found in [regex]::Matches($text, ';;;(S-1-\d+(?:-\d+)+)\)|\|LUOwn=(S-1-\d+(?:-\d+)+)\|')) {
+                ($found.Groups[1].Value + $found.Groups[2].Value).ToUpperInvariant()
             }
         }
     }
@@ -1075,6 +1098,13 @@ $script:FirewallDeclaredSid = {
         $rules = @(if ($block -is $map -and $block[$listName] -is $list) { $block[$listName] })
 
         foreach ($rule in $rules) {
+            $owner = if ($rule -is $map) { $rule[$script:FirewallRuleData.owner.word] } else { $null }
+            $ownerSid = if ($owner -is $map) { $owner['sid'] } else { $null }
+
+            if ($ownerSid -is [string] -and $ownerSid -match '^S-1-\d+(-\d+)+$') {
+                $ownerSid.ToUpperInvariant()
+            }
+
             foreach ($tabName in $script:FirewallRulePrincipalField.Keys) {
                 $tab = if ($rule -is $map) { $rule[$tabName] } else { $null }
                 $entries = @(foreach ($part in 'authorized', 'exceptions') {
@@ -1119,25 +1149,39 @@ $script:FirewallCheck = {
 
     $adr = 'docs/adr/0009-security-template-settings.md'
     $tabs = [List[object]]::new()
+    $lists = @('authorized', 'exceptions')
 
     foreach ($one in $Rule) {
         foreach ($tabName in $script:FirewallRulePrincipalField.Keys) {
             $listName = $script:FirewallRuleList[$one.Direction]
             $where = "GPO $Gpo computer.firewall.$listName rule '$($one.Name)' $tabName"
-            $tabs.Add([pscustomobject]@{ Tab = $one.Rule[$tabName]; Where = $where })
+            $tabs.Add([pscustomobject]@{ Tab = $one.Rule[$tabName]; Where = $where; Part = $lists })
+        }
+
+        # The rule's owner (decision 623) is one principal, checked the same way.
+        $ownerWord = $script:FirewallRuleData.owner.word
+
+        if ($one.Rule.Contains($ownerWord)) {
+            $listName = $script:FirewallRuleList[$one.Direction]
+            $where = "GPO $Gpo computer.firewall.$listName rule '$($one.Name)'"
+            $tabs.Add([pscustomobject]@{
+                    Tab = @{ $ownerWord = @($one.Rule[$ownerWord]) }; Where = $where; Part = @($ownerWord)
+                })
         }
     }
 
     foreach ($tunnelName in @(if ($null -ne $IpsecSettings) { 'computers', 'users' })) {
         $tunnel = $IpsecSettings.Tunnel[$tunnelName]
         $where = "GPO $Gpo computer.firewall.ipsecSettings.tunnelAuthorization.$tunnelName"
-        $tabs.Add([pscustomobject]@{ Tab = $(if ($null -ne $tunnel) { $tunnel.Word }); Where = $where })
+        $tabs.Add([pscustomobject]@{
+                Tab = $(if ($null -ne $tunnel) { $tunnel.Word }); Where = $where; Part = $lists
+            })
     }
 
     foreach ($one in $tabs) {
         $tab = $one.Tab
 
-        foreach ($part in @(if ($null -ne $tab) { 'authorized', 'exceptions' })) {
+        foreach ($part in @(if ($null -ne $tab) { $one.Part })) {
             foreach ($principal in @(if ($tab.Contains($part)) { $tab[$part] })) {
                 $sid = $principal['sid']
                 $declaredName = $principal['name']
@@ -1346,9 +1390,9 @@ $script:FirewallDeclared = {
 
 # What a GPO's Machine Registry.pol holds under WindowsFirewall: Version (PolicyVersion or $null),
 # Profile, Rule, IpsecSettings, ConnectionSecurityRule and MainModeRule as the readers give them,
-# the crypto sets main mode rules name read too (decision 568 item 3), RuleKeyOnly (the
-# key-only FirewallRules record, decision 304), and Content, whether it holds any of them (an IPsec
-# set or key-only record counts; the FirewallRules one does not, as it means no rule).
+# every crypto set read too (decision 593 items 3 and 4), RuleKeyOnly (the key-only FirewallRules
+# record, decision 304), and Content, whether it holds any of them (an IPsec set or key-only record
+# counts; the FirewallRules one does not, as it means no rule).
 $script:FirewallHeld = {
     [CmdletBinding()]
     param ([object]$RegistryPol, [System.Collections.IDictionary]$NtAccountName,
@@ -1362,12 +1406,6 @@ $script:FirewallHeld = {
     $heldRules = @(Get-FirewallRule @ruleArgs)
     $ipsecArgs = @{ Record = $read.IpsecRecord; NtAccountName = $NtAccountName; DomainSid = $DomainSid }
     $mainModeRecords = @($read.MainModeRecord)
-
-    # Only a GPO holding main mode rules reaches src/engine/MainModeRule.ps1 (decision 568).
-    if ($mainModeRecords.Count -gt 0) {
-        $ipsecArgs.MainModeCryptoSet = [string[]]@(& $script:MainModeRuleCryptoSet -Record $mainModeRecords)
-    }
-
     $heldSettings = Get-IpsecSettings @ipsecArgs
     $heldConsec = @(Get-ConnectionSecurityRule -Record $read.ConsecRecord -IpsecSettings $heldSettings)
     $heldMainMode = @(if ($mainModeRecords.Count -gt 0) {
@@ -1417,6 +1455,12 @@ $script:FirewallContent = {
 
     foreach ($one in $Held.Profile) {
         $profileWords[$one.Profile] = $one.Setting
+        $profileCleanup = $one.PSObject.Properties['Cleanup']
+
+        if ($null -ne $profileCleanup -and -not [string]::IsNullOrEmpty($profileCleanup.Value)) {
+            $subject = "$($one.Profile).inboundConnections"
+            & $addCleanup -Part 'computer.firewall.profiles' -Subject $subject -Reason $profileCleanup.Value
+        }
     }
 
     if ($profileWords.Count -gt 0) {
@@ -1487,25 +1531,17 @@ $script:FirewallContent = {
             continue
         }
 
+        if ($null -ne $one.Cleanup) {
+            & $addCleanup -Part $script:ConnectionSecurityRuleWhere -Subject $one.Name -Reason $one.Cleanup
+        }
+
         $keptConsec.Add($one)
     }
 
-    $unusedArgs = @{ IpsecSettings = $settings; Held = @($Held.ConnectionSecurityRule); Declared = @() }
-    $unusedArgs.MainModeRule = @($Held.MainModeRule)
-
-    foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs) {
-        $subject = "$($script:ConnectionSecurityRuleData.keys.($unused.Kind))\$($unused.Subkey)"
-        $reason = $script:ConnectionSecurityRuleUnusedReason
-        & $addCleanup -Part $script:ConnectionSecurityRuleWhere -Subject $subject -Reason $reason
-    }
-
-    if ($keptConsec.Count -gt 0) {
-        $block.connectionSecurityRules = @(foreach ($one in $keptConsec) { $one.Rule })
-    }
-
     # Decision 568: main mode rules as connection security rules, a Platform condition or a set's Name
-    # a cleanup.
+    # a cleanup, listed after the sets.
     $keptMainMode = [List[object]]::new()
+    $mainModeCleanup = [List[object]]::new()
 
     foreach ($one in $Held.MainModeRule) {
         $copy = @($keptMainMode | Where-Object -FilterScript { $_.Meaning -ceq $one.Meaning })
@@ -1516,12 +1552,30 @@ $script:FirewallContent = {
         }
 
         if ($null -ne $reason) {
-            & $addCleanup -Part $script:MainModeRuleWhere -Subject $one.Name -Reason $reason
+            $mainModeCleanup.Add([pscustomobject]@{ Subject = $one.Name; Reason = $reason })
         }
 
         if ($copy.Count -eq 0) {
             $keptMainMode.Add($one)
         }
+    }
+
+    # The kept rules are what the import declares, so the sets pair as apply of it pairs them.
+    $unusedArgs = @{ IpsecSettings = $settings; Held = @($Held.ConnectionSecurityRule); Declared = @($keptConsec) }
+    $unusedArgs.MainModeRule = @($Held.MainModeRule)
+    $unusedArgs.DeclaredMainModeRule = @($keptMainMode)
+
+    foreach ($unused in & $script:ConnectionSecurityRuleUnused @unusedArgs) {
+        $subject = "$($script:ConnectionSecurityRuleData.keys.($unused.Kind))\$($unused.Subkey)"
+        & $addCleanup -Part $script:ConnectionSecurityRuleWhere -Subject $subject -Reason $unused.Reason
+    }
+
+    foreach ($pending in $mainModeCleanup) {
+        & $addCleanup -Part $script:MainModeRuleWhere -Subject $pending.Subject -Reason $pending.Reason
+    }
+
+    if ($keptConsec.Count -gt 0) {
+        $block.connectionSecurityRules = @(foreach ($one in $keptConsec) { $one.Rule })
     }
 
     if ($keptMainMode.Count -gt 0) {
@@ -1575,7 +1629,7 @@ $script:FirewallCompare = {
         IpsecSettings = $Held.IpsecSettings
         MainModeRule  = $heldMainMode
     }
-    Compare-ConnectionSecurityRule -Gpo $Gpo @consecArgs
+    Compare-ConnectionSecurityRule -Gpo $Gpo @consecArgs -DesiredMainModeRule $mainMode
 
     # Only a GPO or definition holding main mode rules reaches src/engine/MainModeRule.ps1.
     if ($heldMainMode.Count + $mainMode.Count -gt 0) {

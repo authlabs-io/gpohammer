@@ -473,6 +473,14 @@ $script:IpsecEmptySet = {
     $set
 }
 
+# GPMC's Anonymous set: a first authentication set holding the one method Anonymous, which GPMC writes
+# beside an IKEv2 rule (decision 610 item 4).
+$script:IpsecAnonymousSet = {
+    [CmdletBinding()]
+    param ()
+    & $script:IpsecAuthentication -Declaration @('anonymous') -Side first -SetWhere 'the Anonymous set'
+}
+
 # A declared key exchange (main mode) default as a set (probe-ipsec-04, -07): methods in order, each
 # value under its 2_1 or 2_16 name, each SkipVersion derived from the method and the first method.
 $script:IpsecKeyExchange = {
@@ -581,9 +589,14 @@ $script:IpsecKeyExchange = {
 # an integrity list (both store no integrity-only row).
 $script:IpsecDataProtection = {
     [CmdletBinding()]
-    param ([object]$Declaration, [string]$SetWhere)
+    param ([object]$Declaration, [string]$SetWhere, [switch]$RuleSet)
 
     $optional = @('requireEncryption', 'integrity')
+
+    if ($RuleSet) {
+        $optional += 'perfectForwardSecrecy'
+    }
+
     $dataShapeArgs = @{ Value = $Declaration; Required = @('integrityAndEncryption'); Optional = $optional }
     & $script:IpsecShape @dataShapeArgs -ShapeWhere $SetWhere
     $table = $script:IpsecData.quickMode
@@ -728,8 +741,33 @@ $script:IpsecDataProtection = {
         $word[$listName] = $words.ToArray()
     }
 
-    $head = @(& $script:IpsecPair -Name 'PFS' -Data $table.pfs)
-    & $script:IpsecSet -Kind 'dataProtection' -Word $word -Head $head -Row $rows.ToArray()
+    $pfs = $table.perfectForwardSecrecy | Where-Object -Property word -CEQ -Value 'none'
+
+    if ($RuleSet -and $Declaration.Contains('perfectForwardSecrecy')) {
+        $pfsArgs = @{ Row = @($table.perfectForwardSecrecy); Word = $Declaration['perfectForwardSecrecy'] }
+        $pfs = & $script:IpsecWord @pfsArgs -WordWhere "$SetWhere.perfectForwardSecrecy"
+    }
+
+    $pfsName = 'PFS'
+    $head = [List[object]]::new()
+
+    if ($null -ne $pfs.PSObject.Properties['value']) {
+        $pfsName = $pfs.value
+    }
+
+    $head.Add((& $script:IpsecPair -Name $pfsName -Data $pfs.stored))
+
+    if ($null -ne $pfs.PSObject.Properties['value']) {
+        $head.Add((& $script:IpsecPair -Name 'SkipVersion' -Data '2.15'))
+    }
+
+    if ($pfs.word -cne 'none') {
+        $word.perfectForwardSecrecy = $pfs.word
+    }
+
+    $set = & $script:IpsecSet -Kind 'dataProtection' -Word $word -Head $head.ToArray() -Row $rows.ToArray()
+    $set | Add-Member -NotePropertyName 'PerfectForwardSecrecy' -NotePropertyValue $pfs.word
+    $set
 }
 
 # A set's values as text, sorted, to compare a held set with the one its words write.
@@ -828,16 +866,10 @@ $script:IpsecSetRead = {
             $built = & $script:IpsecKeyExchange -Declaration $declaration -SetWhere $ReadWhere
         }
         'dataProtection' {
-            $pfs = & $field $rest.ToArray() 'PFS'
-
-            if ($pfs -cne $script:IpsecData.quickMode.pfs -or $null -ne (& $field $rest.ToArray() '2_16PFS')) {
-                $text = "$ReadWhere holds perfect forward secrecy '$pfs', which no GPMC dialog sets; " +
-                'GPMC writes ' +
-                "PFS=$($script:IpsecData.quickMode.pfs)"
-                & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
-            }
-
             $table = $script:IpsecData.quickMode
+            $pfsArgs = @{ Row = @($table.perfectForwardSecrecy); StoredWhere = "$ReadWhere PFS" }
+            $pfsStored = & $field $rest.ToArray() 'PFS', '2_16PFS'
+            $pfsWord = & $script:IpsecStored @pfsArgs -Stored $pfsStored
             $integrityWords = [List[object]]::new()
             $encryptionWords = [List[object]]::new()
 
@@ -887,7 +919,12 @@ $script:IpsecSetRead = {
             }
 
             $declaration.integrityAndEncryption = $encryptionWords.ToArray()
-            $built = & $script:IpsecDataProtection -Declaration $declaration -SetWhere $ReadWhere
+
+            if ($pfsWord -cne 'none') {
+                $declaration.perfectForwardSecrecy = $pfsWord
+            }
+
+            $built = & $script:IpsecDataProtection -Declaration $declaration -SetWhere $ReadWhere -RuleSet
         }
         default {
             $side = $Raw.Kind.Replace('Authentication', '')
@@ -1474,7 +1511,17 @@ function New-IpsecSettings {
             & $script:IpsecShape -Value $defaults @shapeArgs -ShapeWhere $defaultsWhere
 
             foreach ($kind in 'keyExchange', 'dataProtection') {
-                if ($defaults.Contains($kind) -and $defaults[$kind] -cne 'default') {
+                $declaredSet = $defaults.Contains($kind) -and $defaults[$kind] -cne 'default'
+
+                if ($declaredSet -and $kind -ceq 'dataProtection' -and
+                    $defaults[$kind] -is [System.Collections.IDictionary] -and
+                    $defaults[$kind].Contains('perfectForwardSecrecy')) {
+                    $text = "$defaultsWhere.dataProtection holds 'perfectForwardSecrecy', which only a " +
+                    'connection security rule''s set takes; the IPsec defaults dialog writes PFS=Disable'
+                    & $script:IpsecRefuse -Text $text -Category 'Schema' -Code 'ipsec.declared-shape'
+                }
+
+                if ($declaredSet) {
                     $builder = $script:IpsecDataProtection
 
                     if ($kind -ceq 'keyExchange') {
@@ -1544,10 +1591,10 @@ function Get-IpsecSettings {
             with a domain alias and no -DomainSid, or
             naming a dead SID; a value that is not one REG_SZ string; a key deeper than a set's
             method subkeys; an index value that is not a default's well-known ID, or that names a
-            subkey the GPO does not hold; a crypto set other than the default (no GPMC dialog
-            writes one), unless it is a main mode crypto set -MainModeCryptoSet names; GPMC's
-            ComputerKerberos, UserKerberos or EmptySet holding other methods; and anything the set
-            codec refuses.
+            subkey the GPO does not hold; the default data protection set holding perfect forward
+            secrecy, which no GPMC dialog sets; GPMC's ComputerKerberos, UserKerberos or EmptySet
+            holding other methods; and anything the set codec refuses. A crypto set other than the
+            default is read, whether or not a rule names it (decision 593 items 3 and 4).
 
         .PARAMETER Record
             The IPsec records, as the firewall's reader sorts them.
@@ -1557,10 +1604,6 @@ function Get-IpsecSettings {
 
         .PARAMETER DomainSid
             The domain's SID, for the domain aliases GPMC writes in the tunnel lists.
-
-        .PARAMETER MainModeCryptoSet
-            The subkeys of the main mode crypto sets the GPO's main mode rules name (decision 568),
-            which are read though no GPMC dialog writes them.
 
         .EXAMPLE
             $held = Get-IpsecSettings -Record $records -NtAccountName $names -DomainSid $domainSid
@@ -1593,12 +1636,7 @@ function Get-IpsecSettings {
         # The domain's SID.
         [Parameter()]
         [AllowEmptyString()]
-        [string]$DomainSid,
-
-        # The main mode crypto sets the GPO's main mode rules name.
-        [Parameter()]
-        [AllowEmptyCollection()]
-        [string[]]$MainModeCryptoSet = @()
+        [string]$DomainSid
     )
 
     process {
@@ -1745,7 +1783,10 @@ function Get-IpsecSettings {
         }
         $sets = @{}
         $wizard = @{
-            firstAuthentication  = @{ $script:IpsecData.wizardSets.computerKerberos = @('computerKerberos') }
+            firstAuthentication  = @{
+                $script:IpsecData.wizardSets.computerKerberos = @('computerKerberos')
+                $script:IpsecData.wizardSets.anonymous        = @('anonymous')
+            }
             secondAuthentication = @{
                 $script:IpsecData.wizardSets.userKerberos = @('userKerberos')
                 $script:IpsecData.wizardSets.empty        = @()
@@ -1770,14 +1811,6 @@ function Get-IpsecSettings {
                 }
 
                 $isDefault = $null -ne $indexed -and $group.Subkey -ieq $indexed
-                # Decision 568 item 3: a main mode rule's crypto set reads; one no rule names stays refused.
-                $ruleSet = $kind -ceq 'keyExchange' -and $MainModeCryptoSet -contains $group.Subkey
-
-                if ($kind -in 'keyExchange', 'dataProtection' -and -not $isDefault -and -not $ruleSet) {
-                    $text = "$setWhere is a crypto set other than the default, which no GPMC dialog writes"
-                    & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
-                }
-
                 $rawRows = @(foreach ($rowKey in $rowKeys) {
                         [pscustomobject]@{ Value = $group.Rows[$rowKey].ToArray() }
                     })
@@ -1789,6 +1822,14 @@ function Get-IpsecSettings {
                     Record = $group.Record.ToArray()
                 }
                 $set = & $script:IpsecSetRead -Raw $rawSet -ReadWhere $setWhere
+
+                if ($isDefault -and $kind -ceq 'dataProtection' -and $set.PerfectForwardSecrecy -cne 'none') {
+                    $held = @($script:IpsecData.quickMode.perfectForwardSecrecy |
+                            Where-Object -Property word -CEQ -Value $set.PerfectForwardSecrecy).stored
+                    $text = "$setWhere holds perfect forward secrecy '$held', which no GPMC dialog sets; " +
+                    "GPMC writes PFS=$($script:IpsecData.quickMode.pfs)"
+                    & $script:IpsecRefuse -Text $text -Category 'Precondition' -Code 'ipsec.uncaptured'
+                }
 
                 if ($wizard.ContainsKey($kind)) {
                     foreach ($wizardName in @($wizard[$kind].Keys)) {
@@ -2001,10 +2042,10 @@ $script:IpsecNewVersion = {
 # the root values; each default kept as held when its meaning is the same, rewritten at the held
 # subkey (Version and Name kept) when not, or written under its well-known ID plus a fresh GUID with
 # its index value; each rule paired as stage 1's are, a kept rule written as held with the sets it
-# names, a new one under a fresh ID with its sets derived (GPMC's ComputerKerberos, UserKerberos
-# and EmptySet kept as held when the GPO holds them); then the main mode rules likewise (decision
-# 568). A default declared as default, a set no rule names and a key-only record are left out, so
-# apply removes them.
+# names, one with a cleanup written again under its ID (decision 593), a new one under a fresh ID
+# with its sets derived (GPMC's ComputerKerberos, UserKerberos and EmptySet kept as held when the
+# GPO holds them); then the main mode rules likewise (decision 568). A default declared as default,
+# a set no rule names and a key-only record are left out, so apply removes them.
 $script:IpsecKept = {
     [CmdletBinding()]
     param ([object]$HeldSettings, [object]$Settings, [object[]]$HeldRule, [object[]]$Rule, [string]$DomainSid,
@@ -2133,78 +2174,133 @@ $script:IpsecKept = {
     $ruleKey = $script:IpsecData.keys.rules
     $emptySet = & $script:IpsecEmptySet
 
+    # Decision 610 item 4: GPMC's Anonymous set, kept as held or written, beside a declared IKEv2 rule.
+    if (@($Rule | Where-Object -FilterScript { $_.Field.Name -ccontains 'KeyMod' }).Count -gt 0) {
+        $anonymousArgs = @{ Kind = 'firstAuthentication'; Subkey = $names.anonymous }
+        & $wizardSet @anonymousArgs -Set (& $script:IpsecAnonymousSet)
+    }
+
+    # Decision 593: a kept rule with no cleanup is written as held with the sets it names. One with a
+    # cleanup (its data protection set holds a Name) is written again under its ID and version,
+    # keeping each set it names that holds no Name. A new rule gets a new ID. A set not kept is
+    # written under a new GUID with no Name, one per rule (no sharing); a default side or default
+    # data protection is its well-known ID.
     foreach ($entry in & $script:ConnectionSecurityRulePairing -Held @($HeldRule) -Declared @($Rule)) {
-        switch ($entry.Action) {
-            'Keep' {
-                $out.Add((& $script:IpsecHeldRecord -Item $entry.Held.Record))
+        if ($entry.Action -ceq 'Remove') {
+            continue
+        }
 
-                foreach ($reference in $entry.Held.SetRef) {
-                    $held = $null
+        $heldConsec = $entry.Held
 
-                    if ($HeldSettings.Set[$reference.Kind].TryGetValue($reference.Subkey, [ref]$held)) {
-                        & $writeHeld -Set $held
-                    }
+        if ($null -ne $heldConsec -and $null -eq $heldConsec.Cleanup) {
+            $out.Add((& $script:IpsecHeldRecord -Item $heldConsec.Record))
+
+            foreach ($reference in $heldConsec.SetRef) {
+                $held = $null
+
+                if ($HeldSettings.Set[$reference.Kind].TryGetValue($reference.Subkey, [ref]$held)) {
+                    & $writeHeld -Set $held
                 }
             }
-            'Add' {
-                $declared = $entry.Declared
-                $fields = [List[object]]::new([object[]]@($declared.Field))
-                $authentication = $declared.Authentication
 
-                if ($null -ne $authentication) {
-                    $first = $null
-                    $second = $null
+            continue
+        }
 
-                    switch ($authentication.Form) {
-                        'default' {
-                            $first = $ids.firstAuthentication
-                            $second = $ids.secondAuthentication
-                        }
-                        'computerAndUserKerberos' {
-                            $first = $names.computerKerberos
-                            $second = $names.userKerberos
-                            & $wizardSet -Kind 'firstAuthentication' -Subkey $first -Set $authentication.First
-                            & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $authentication.Second
-                        }
-                        'computerKerberos' {
-                            $first = $names.computerKerberos
-                            $second = $names.empty
-                            & $wizardSet -Kind 'firstAuthentication' -Subkey $first -Set $authentication.First
-                            & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $emptySet
-                        }
-                        'computerCertificate' {
-                            $first = & $freshSet -Set $authentication.First
-                            $second = $names.empty
-                            & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $emptySet
-                        }
-                        'advanced' {
-                            $first = & $freshSet -Set $authentication.First
+        $keptSet = @{}
 
-                            if ($null -ne $authentication.Second) {
-                                $second = & $freshSet -Set $authentication.Second
-                            }
-                        }
-                    }
+        foreach ($reference in @(if ($null -ne $heldConsec) { $heldConsec.SetRef })) {
+            $named = $null
+            $found = $HeldSettings.Set[$reference.Kind].TryGetValue($reference.Subkey, [ref]$named)
 
-                    $fields.Add((& $script:FirewallRulePair -Name 'Auth1Set' -Value $first))
-
-                    if ($null -ne $second) {
-                        $fields.Add((& $script:FirewallRulePair -Name 'Auth2Set' -Value $second))
-                    }
-
-                    $fields.Add((& $script:FirewallRulePair -Name 'Crypto2Set' -Value $ids.dataProtection))
-                }
-
-                $string = [pscustomobject]@{
-                    PSTypeName = 'GpoHammer.FirewallRuleString'
-                    Version    = $script:IpsecData.ruleVersion
-                    Field      = $fields.ToArray()
-                }
-                $text = Set-FirewallRuleString -FirewallRuleString $string -Kind ConnectionSecurityRule
-                $ruleId = & $NewId
-                $out.Add((& $script:IpsecRecord -Rest $ruleKey -Value $ruleId -Type 1 -Data $text -Fresh $false))
+            if ($found -and $null -eq $named.SetName) {
+                $keptSet[$reference.Kind] = $named
             }
         }
+
+        $setFor = {
+            param ([string]$Kind, [object]$Set)
+            if ($keptSet.ContainsKey($Kind)) {
+                & $writeHeld -Set $keptSet[$Kind]
+                $keptSet[$Kind].Subkey
+            } else {
+                & $freshSet -Set $Set
+            }
+        }
+        $declared = $entry.Declared
+        $fields = [List[object]]::new([object[]]@($declared.Field))
+        $authentication = $declared.Authentication
+
+        if ($null -ne $authentication) {
+            $first = $null
+            $second = $null
+
+            switch ($authentication.Form) {
+                'default' {
+                    $first = $ids.firstAuthentication
+                    $second = $ids.secondAuthentication
+                }
+                'computerAndUserKerberos' {
+                    $first = $names.computerKerberos
+                    $second = $names.userKerberos
+                    & $wizardSet -Kind 'firstAuthentication' -Subkey $first -Set $authentication.First
+                    & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $authentication.Second
+                }
+                'computerKerberos' {
+                    $first = $names.computerKerberos
+                    $second = $names.empty
+                    & $wizardSet -Kind 'firstAuthentication' -Subkey $first -Set $authentication.First
+                    & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $emptySet
+                }
+                'computerCertificate' {
+                    $first = & $setFor -Kind 'firstAuthentication' -Set $authentication.First
+                    $second = $names.empty
+                    & $wizardSet -Kind 'secondAuthentication' -Subkey $second -Set $emptySet
+                }
+                'advanced' {
+                    $first = if ($authentication.FirstDefault) {
+                        $ids.firstAuthentication
+                    } else {
+                        & $setFor -Kind 'firstAuthentication' -Set $authentication.First
+                    }
+
+                    if ($authentication.SecondDefault) {
+                        $second = $ids.secondAuthentication
+                    } elseif ($null -ne $authentication.Second) {
+                        $second = & $setFor -Kind 'secondAuthentication' -Set $authentication.Second
+                    }
+                }
+            }
+
+            $fields.Add((& $script:FirewallRulePair -Name 'Auth1Set' -Value $first))
+
+            if ($null -ne $second) {
+                $fields.Add((& $script:FirewallRulePair -Name 'Auth2Set' -Value $second))
+            }
+
+            $crypto = if ($null -eq $declared.DataProtection) {
+                $ids.dataProtection
+            } else {
+                & $setFor -Kind 'dataProtection' -Set $declared.DataProtection
+            }
+            $fields.Add((& $script:FirewallRulePair -Name 'Crypto2Set' -Value $crypto))
+        }
+
+        $string = [pscustomobject]@{
+            PSTypeName = 'GpoHammer.FirewallRuleString'
+            Version    = $script:IpsecData.ruleVersion
+            Field      = @(& $script:ConnectionSecurityRuleSorted -Field $fields.ToArray())
+        }
+        $ruleId = $null
+
+        if ($null -ne $heldConsec) {
+            $string.Version = $heldConsec.Version
+            $ruleId = $heldConsec.Id
+        } else {
+            $ruleId = & $NewId
+        }
+
+        $text = Set-FirewallRuleString -FirewallRuleString $string -Kind ConnectionSecurityRule
+        $out.Add((& $script:IpsecRecord -Rest $ruleKey -Value $ruleId -Type 1 -Data $text -Fresh $false))
     }
 
     # Decision 568: main mode rules, paired as connection security rules are. A kept rule with no

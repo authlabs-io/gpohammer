@@ -137,12 +137,96 @@ $script:RequirementOwnDomain = {
     $slash -lt 0 -or $Value.Substring(0, $slash) -ieq $NetBiosName
 }
 
+# What a seed will meet in the domain (decision 589 items 3, 4 and 6): { Kind, Name, NamedBy } for each
+# existing GPO a gpos entry takes over (TakenOver, matched by display name ignoring case) and each
+# existing link Seed keeps on a link order's scope (KeptLink, from New-SeedLinkOrder). DnHeld says which
+# scopes exist. A GpoHammerException from New-SeedLinkOrder passes up, as Seed would refuse the file.
+$script:RequirementSeedMeet = {
+    [CmdletBinding()]
+    param ([object]$Seed, [object]$Pdc, [string]$RepoFolder, [object]$DnHeld)
+
+    $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
+    $server = $Pdc.Name
+    $container = @(Get-GroupPolicyContainer -Server $server)
+    $byDisplay = [System.Collections.Generic.Dictionary[string, object]]::new($ignoreCase)
+
+    foreach ($gpoContainer in $container) {
+        $byDisplay[[string]$gpoContainer.DisplayName] = $gpoContainer
+    }
+
+    # Each gpos entry's GPO name: the request's, else the blueprint's.
+    $seeded = @{}
+    $gpoAt = 1
+
+    foreach ($request in $Seed.Gpo) {
+        $gpoName = ''
+
+        if ($request.Contains('name')) {
+            $gpoName = [string]$request['name']
+        } else {
+            $blueprintPath = [System.IO.Path]::Combine($RepoFolder, [string]$request['blueprint'])
+
+            if (Test-Path -LiteralPath $blueprintPath -PathType Leaf) {
+                $gpoName = [string](Get-GpoBlueprint -Path $blueprintPath).Name
+            }
+        }
+
+        if ($gpoName.Length -gt 0) {
+            $seeded[(New-DefinitionName -Name $gpoName)] = $gpoName
+
+            if ($byDisplay.ContainsKey($gpoName)) {
+                [pscustomobject]@{
+                    Kind    = 'TakenOver'
+                    Name    = [string]$byDisplay[$gpoName].DisplayName
+                    NamedBy = "gpos[$gpoAt]"
+                }
+            }
+        }
+
+        $gpoAt++
+    }
+
+    $scopeName = [string[]]@($Seed.LinkOrder | ForEach-Object -Process { [string]$_['scope'] } |
+            Where-Object -FilterScript {
+                $DnHeld.ContainsKey($_) -and $DnHeld[$_]
+            })
+    $scopeName = [string[]]@($scopeName | Select-Object -Unique)
+    $scopeRead = @()
+
+    if ($scopeName.Count -gt 0) {
+        $scopeRead = @(Get-Scope -Server $server -DistinguishedName $scopeName)
+    }
+
+    $linkAt = 1
+
+    foreach ($linkOrder in $Seed.LinkOrder) {
+        $scope = $scopeRead | Where-Object -FilterScript {
+            $_.DistinguishedName -ieq [string]$linkOrder['scope']
+        } | Select-Object -First 1
+
+        if ($null -ne $scope) {
+            $mergeArgs = @{ SeedLinkOrder = $linkOrder; Scope = $scope; Container = $container; Seeded = $seeded }
+
+            foreach ($kept in @((New-SeedLinkOrder @mergeArgs).Kept)) {
+                [pscustomobject]@{
+                    Kind    = 'KeptLink'
+                    Name    = $kept.Scope + ': ' + $kept.Gpo
+                    NamedBy = "linkOrders[$linkAt]"
+                }
+            }
+        }
+
+        $linkAt++
+    }
+}
+
 # Every requirement the set and the seed file name, looked up and given its state (decision 581 item
 # 2), one per kind and name (ignoring case), the first to name it giving NamedBy. A seed file group
 # placeholder naming an account of another class is refused, every one listed.
 $script:RequirementCollect = {
     [CmdletBinding()]
-    param ([object]$Set, [object]$Seed, [object]$Pdc, [string]$SeedPath)
+    param ([object]$Set, [object]$Seed, [object]$Pdc, [string]$SeedPath, [string]$RepoFolder,
+        [bool]$Seeded)
 
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
     $server = $Pdc.Name
@@ -242,6 +326,14 @@ $script:RequirementCollect = {
         }
     }
 
+    # What the seed will meet (decision 589 item 6): GPOs it takes over and links it keeps.
+    $seedMeet = @()
+
+    if ($null -ne $Seed -and -not $Seeded) {
+        $meetArgs = @{ Seed = $Seed; Pdc = $Pdc; RepoFolder = $RepoFolder; DnHeld = $dnHeld }
+        $seedMeet = @(& $script:RequirementSeedMeet @meetArgs)
+    }
+
     # The states, one requirement per kind and name.
     $seen = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
     $items = [System.Collections.Generic.List[object]]::new()
@@ -287,6 +379,13 @@ $script:RequirementCollect = {
         }
     }
 
+    foreach ($one in $seedMeet) {
+        if ($seen.Add($one.Kind + "`n" + $one.Name)) {
+            $itemArgs = @{ Kind = $one.Kind; Name = $one.Name; NamedBy = $one.NamedBy }
+            $items.Add((& $script:RequirementItem @itemArgs -State 'Present'))
+        }
+    }
+
     foreach ($one in $seedAsk) {
         $class = $classOf[$one.Name]
         $wanted = $one.Kind.ToLowerInvariant()
@@ -306,6 +405,20 @@ $script:RequirementCollect = {
             $itemArgs = @{ Kind = $one.Kind; Name = $one.Name; NamedBy = 'SeedFile' }
             $items.Add((& $script:RequirementItem @itemArgs -State $state))
         }
+    }
+
+    # The PDC's central store, report-only (decision 591 item 3): listed whenever a seed file is given,
+    # Present or Creatable, and left out of Outcome by Get-Requirement.
+    if ($null -ne $Seed) {
+        $storePath = & $script:CentralStoreCopySysvol -Server $Pdc.Name -DnsRoot $Pdc.Domain
+        $storeState = 'Creatable'
+
+        if (Test-Path -LiteralPath $storePath -PathType Container) {
+            $storeState = 'Present'
+        }
+
+        $itemArgs = @{ Kind = 'CentralStore'; Name = $storePath; NamedBy = 'SeedFile' }
+        $items.Add((& $script:RequirementItem @itemArgs -State $storeState))
     }
 
     if ($wrongGroup.Count -gt 0) {
@@ -376,7 +489,19 @@ function Get-Requirement {
                 Computer. A missing group of this domain is Creatable; a missing user or computer, a
                 group of another domain, or a user or computer of the wrong class is NotCreatable. A
                 group placeholder naming an account of another class is refused. Value and cert
-                placeholders are not items, and no blueprint is read.
+                placeholders are not items;
+              - with -SeedFile, what the seed will meet in the domain, named by a gpos or linkOrders
+                entry, both always Present, so neither changes Outcome or ExitCode: Kind TakenOver,
+                each existing GPO a seed entry will write over (matched by display name, ignoring
+                case; a blueprint is read only to find the name of an entry that gives none), and
+                Kind KeptLink, each existing link on a seed link order's scope that Seed keeps
+                below the seed's own links, Name '<scope>: <definition name>' or
+                '<scope>: <domain>/{GUID}'. A seed whose kept links give two GPOs one definition
+                name is refused. Once the folder is seeded for this domain, neither kind is listed;
+              - with -SeedFile, the domain's central store, report-only: Kind CentralStore, Name the
+                PDC emulator's SYSVOL PolicyDefinitions path, Present when the folder exists and
+                Creatable when not, so it never changes Outcome or ExitCode. It is listed when the
+                folder is seeded too.
             State is Present, Creatable or NotCreatable.
 
             A GpoHammerException from any step is a refusal: a Refused result with no items, and no
@@ -389,8 +514,8 @@ function Get-Requirement {
             A seed file, whose link orders and principal placeholders are checked as well.
 
         .PARAMETER Domain
-            The domain's DNS name, whose PDC emulator is read. Left out, the settings file's domain,
-            else the signed-in user's (USERDNSDOMAIN); a run with none is refused.
+            The domain's DNS name. Left out, the settings file's domain, else the signed-in user's domain,
+            else the domain this computer is in; a computer in no domain is refused.
 
         .PARAMETER OverridePdcEmulator
             An override of the PDC emulator: read from this domain controller of the domain instead,
@@ -424,7 +549,7 @@ function Get-Requirement {
 
         # The domain's DNS name.
         [Parameter()]
-        [string]$Domain = $env:UserDnsDomain,
+        [string]$Domain,
 
         # A DC to use in place of the PDC emulator.
         [Parameter()]
@@ -456,17 +581,7 @@ function Get-Requirement {
             # The domain setting (decision 521), and the DC, as a run finds them.
             $dcFile = [System.IO.Path]::Combine($full, $script:SettingsFileLeaf)
             $givenDomain = if ($PSBoundParameters.ContainsKey('Domain')) { $Domain } else { '' }
-            $domainName = & $script:SettingsFileDomain -Path $dcFile -Domain $givenDomain
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $domainName = $Domain
-            }
-
-            if ([string]::IsNullOrEmpty($domainName)) {
-                $text = 'No domain is named and the signed-in user has none; pass -Domain with the domain''s DNS' +
-                ' name'
-                throw [GpoHammerException]::new($text, 'Precondition', 'docs/adr/0005-sysvol-write-model.md')
-            }
+            $domainName = & $script:SettingsFileRunDomain -Path $dcFile -Domain $givenDomain
 
             $dcName = & $script:SettingsFileController -Path $dcFile -Override $OverridePdcEmulator
             $pdc = Get-PdcEmulator -Domain $domainName -OverridePdcEmulator $dcName
@@ -487,16 +602,21 @@ function Get-Requirement {
             }
 
             $collectArgs = @{ Set = $set; Seed = $seed; Pdc = $pdc; SeedPath = [string]$seedFull }
+            $collectArgs.RepoFolder = Split-Path -Path $full -Parent
+            $collectArgs.Seeded = $seeded.State -ceq 'ThisDomain'
             $found = [object[]](& $script:RequirementCollect @collectArgs)
         } catch [GpoHammerException] {
             $refusal = New-RefusalRecord -Exception $_.Exception
         }
 
+        # The central store item is report-only: it never changes Outcome (decision 591 item 3).
+        $counted = @($found | Where-Object -FilterScript { $_.Kind -cne 'CentralStore' })
+
         $outcome = if ($null -ne $refusal) {
             'Refused'
-        } elseif (@($found | Where-Object -Property State -CEQ -Value 'NotCreatable').Count -gt 0) {
+        } elseif (@($counted | Where-Object -Property State -CEQ -Value 'NotCreatable').Count -gt 0) {
             'Unmet'
-        } elseif (@($found | Where-Object -Property State -CEQ -Value 'Creatable').Count -gt 0) {
+        } elseif (@($counted | Where-Object -Property State -CEQ -Value 'Creatable').Count -gt 0) {
             'Creatable'
         } else {
             'Met'
